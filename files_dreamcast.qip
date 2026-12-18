@@ -1,5 +1,5 @@
-set_global_assignment -name SYSTEMVERILOG_FILE Naomi.sv
-set_global_assignment -name SDC_FILE Naomi.sdc
+set_global_assignment -name SYSTEMVERILOG_FILE Dreamcast.sv
+set_global_assignment -name SDC_FILE Dreamcast.sdc
 set_global_assignment -name QIP_FILE rtl/pll.qip
 set_global_assignment -name SEARCH_PATH rtl
 
@@ -13,9 +13,6 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/afifo.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/sh4_l2.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu_bridge.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/fsca_unit.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/naomi_cart.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/m2crypt.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/x76f100.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/aw2d_ddrarb.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/sdram_main.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/aica_sdram.sv
@@ -44,8 +41,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/sh4/sh4_cpu.sv
 # Holly: system block, DMA engines; the PowerVR2 glue and the 2D renderer
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/holly_sb.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/holly_ch2.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/naomi_mie.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/naomi_maple.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/holly_maple.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/holly_g2dma.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/bg_bias.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/ta_fifo.sv

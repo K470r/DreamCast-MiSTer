@@ -91,7 +91,7 @@ wire        fs_int = (ar == 2'd1) && (scale_sel != 3'd0) && (HDMI_WIDTH != 12'd0
 // test menu). The DV1 / CRT build (MISTER_DEBUG_NOHDMI: no HDMI scaler) leaves out what only the scaler uses, as the
 // Atomiswave core's: the HDMI deinterlace, Aspect ratio and Scale lines, video_freak, and the scandoubler (31 kHz VGA).
 localparam CONF_STR = {
-	"Naomi;;",
+	"Dreamcast;;",
 	"O[2],Video,480i,240p;",
 	"D1O[3],480i fields,Normal,Swapped;",
 	"D1O[6],480i flicker filter,On,Off;",

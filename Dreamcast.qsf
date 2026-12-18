@@ -4,7 +4,7 @@
 #
 # WARNING WARNING WARNING:
 # Do not add files to project in Quartus IDE! It will mess this file!
-# Add the files manually to files_naomi.qip file.
+# Add the files manually to files_dreamcast.qip file.
 #
 # --------------------------------------------------------------------------
 
@@ -52,13 +52,11 @@ set_global_assignment -name SEED 5
 
 
 
-# the NAOMI core: the shared RTL built for the NAOMI's memories, ROM board and JVS I/O (docs/naomi.md)
-set_global_assignment -name VERILOG_MACRO "NAOMI=1"
+# el core de Dreamcast: el RTL compartido (aw_*) con el mapa de memoria de Dreamcast (docs/dreamcast.md)
+set_global_assignment -name VERILOG_MACRO "DREAMCAST=1"
 # sound RAM (8 MB) in the SDRAM module (rtl/aica_sdram.sv), as the Atomiswave core's releases since 2026-12-11: no
 # wave cache and no ARM data cache in front of DDR3 (room); the core then needs the SDRAM module
 set_global_assignment -name VERILOG_MACRO "AW_SND_SDRAM=1"
-# the ROM board's X76F100 serial chip (naomi_cart.sv): only for a game whose header asks for it (byte 42C = 1)
-#set_global_assignment -name VERILOG_MACRO "NAOMI_ROMID=1"
 
 #enable it only if 8bit indexed mode is used in core
 #set_global_assignment -name VERILOG_MACRO "MISTER_FB_PALETTE=1"
@@ -306,5 +304,5 @@ set_location_assignment PIN_AG23 -to BTN_RESET
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to LED_*
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to BTN_*
 set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to BTN_*
-source files_naomi.qip
+source files_dreamcast.qip
 set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_id Top
