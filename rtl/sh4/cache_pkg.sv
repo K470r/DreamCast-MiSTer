@@ -37,7 +37,7 @@ function automatic logic cacheable(input logic [31:0] addr);
     //cache returned the old values.
     cacheable = (addr[31:29] != 3'b101) && (addr[31:29] != 3'b111) &&
                 !((addr[28:24] == 5'd0) && (addr[23:22] != 2'd0))
-`ifdef NAOMI
+`ifdef SH4_ORA
     //NAOMI: the BIOS sets CCR.ORA and uses the operand cache's RAM half at 0x7C000000-0x7FFFFFFF; that RAM is
     //outside this cache, on the bus (aw_bus.sv), so the area is not cached
                 && !(addr[31:26] == 6'b011111)

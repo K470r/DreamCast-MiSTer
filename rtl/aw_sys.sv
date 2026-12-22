@@ -40,8 +40,13 @@ module aw_sys
 	                                    // is read (key, cartridge size) and then the machine starts
 	output logic        hdr_ok,         // the header read "AWG1"
 
-	input  logic [15:0] pad [0:3],      // AW key bits, 1 = pressed (holly_maple.sv)
+	input  logic [15:0] pad [0:3],      // AW key bits, 1 = pressed (holly_maple.sv); DREAMCAST: the pad's button bits
 	input  logic [3:0]  pad_present,
+`ifdef DREAMCAST
+	input  logic [15:0] pad_trig [0:3], // the pads' triggers and sticks (holly_maple.sv)
+	input  logic [31:0] pad_axis [0:3],
+	input  logic [1:0]  cable,          // the video cable as port A tells the BIOS: 0 VGA, 2 RGB, 3 composite
+`endif
 	input  logic [3:0]  coin,
 
 	input  logic        p240,
@@ -192,6 +197,8 @@ module aw_sys
 		.a_push, .a_data, .a_pair, .a_data2, .a_full, .a_slow, .irl, .sar2, .dmatcr2, .chcr2, .dmaor, .ch2_done, .ch2_len(ch2_moved),
 `ifdef NAOMI
 		.pdtra(pa), .pdtra_in({12'd0, id_sda, 3'b001})
+`elsif DREAMCAST
+		.pdtra(), .pdtra_in({6'd0, cable, 8'd0})        // (bits 3:0: sh4_periph.sv)
 `else
 		.pdtra(), .pdtra_in(16'h0001)
 `endif
@@ -364,9 +371,10 @@ module aw_sys
 	logic [31:0] c2dstat_end;
 	wire  [28:0] sb_off = r_addr - 29'h005F_6800;
 	logic [159:0] sb_dbg;
+	logic        gd_irq;                // the GD-ROM's (DREAMCAST)
 	holly_sb u_sb (
 		.clk, .rst(rst_core), .req(r_req[0]), .we(r_we), .widx(sb_off[12:2]), .wdata(r_wdata), .ack(ack[0]), .rdata(rd[0]),
-		.nrm_ev, .ext_lvl({2'b00, aica_irq, 1'b0}), .err_ev(28'd0), .irl,
+		.nrm_ev, .ext_lvl({2'b00, aica_irq, gd_irq}), .err_ev(28'd0), .irl,
 		.c2dstat, .c2dlen, .c2d_start, .c2d_done, .c2dstat_end,
 		.mdstar, .md_start, .md_done,
 		.gdstar, .gdlen, .gddir, .gd_start, .gd_done,
@@ -434,6 +442,15 @@ module aw_sys
 		.vblank, .m_rd(m_rd[15]), .m_we(m_we[15]), .m_addr(m_addr[15]), .m_burst(m_burst[15]), .m_wdata(m_wdata[15]),
 		.m_be(m_be[15]), .m_busy(m_busy[15]));
 `endif
+`elsif DREAMCAST
+	// the GD-ROM drive on G1 (for now with no disc: dc_gdrom.sv); its DMA master (9) idle
+	dc_gdrom u_gdrom (
+		.clk, .rst(rst_core), .r_req(r_req[1]), .r_we, .r_addr(r_addr[7:0]), .r_wdata(r_wdata[15:0]), .r_ack(ack[1]),
+		.r_rdata(rd[1]), .irq(gd_irq), .gd_start, .gd_done
+	);
+	assign m_rd[9] = 1'b0; assign m_we[9] = 1'b0; assign m_addr[9] = '0; assign m_burst[9] = 8'd1;
+	assign m_wdata[9] = '0; assign m_be[9] = '0;
+	assign cart_key = 8'd0; assign cart_size = 32'd0;
 `else
 	aw_cart #(.CART_BASE(CART_BASE), .MAIN_BASE(MAIN_BASE)) u_cart (
 		.clk, .rst(rst_core), .key(cart_key), .rom_size(cart_size),
@@ -523,6 +540,9 @@ module aw_sys
 `ifdef NAOMI
 	assign ack[3] = 1'b0;               // (none on the NAOMI: aw_bus sends nothing to device 3)
 	assign rd[3] = 32'd0;
+`elsif DREAMCAST
+	assign ack[3] = 1'b0;               // (the Dreamcast's modem is not fitted: aw_bus sends nothing to device 3)
+	assign rd[3] = 32'd0;
 `else
 	aw_io #(.CLK_HZ(CLK_HZ)) u_io (
 		.clk, .rst(rst_core), .r_req(r_req[3]), .r_we, .r_addr(r_addr[10:0]), .r_wdata, .r_ack(ack[3]), .r_rdata(rd[3]), .coin,
@@ -577,6 +597,13 @@ module aw_sys
 		.p1(pad[0]), .p2(pad[1]), .coin(coin[1:0]), .test(pad[2][0]),
 		.ee_ld_we(ee_we && ee_sel == 2'd0), .ee_ld_a(ee_a[6:0]), .ee_ld_d(ee_d),
 		.dbg_ch_valid(mie_ch_v), .dbg_ch(mie_ch),
+		.m_rd(m_rd[10]), .m_we(m_we[10]), .m_addr(m_addr[10]), .m_burst(m_burst[10]), .m_wdata(m_wdata[10]),
+		.m_be(m_be[10]), .m_busy(m_busy[10]), .m_rvalid(m_rvalid[10]), .m_rdata(r_maple)
+	);
+`elsif DREAMCAST
+	holly_maple u_maple (
+		.clk, .rst(rst_core), .start(md_start), .mdstar, .mmsel, .present(pad_present), .pad, .axis(pad_axis),
+		.trig(pad_trig), .gun(4'd0), .gun_trig(4'd0), .occ_set(), .occ_bus(), .occ_end(1'b0), .done(md_done),
 		.m_rd(m_rd[10]), .m_we(m_we[10]), .m_addr(m_addr[10]), .m_burst(m_burst[10]), .m_wdata(m_wdata[10]),
 		.m_be(m_be[10]), .m_busy(m_busy[10]), .m_rvalid(m_rvalid[10]), .m_rdata(r_maple)
 	);
@@ -736,8 +763,14 @@ module aw_sys
 				if (m_rvalid[12])
 				begin
 					hbeat <= 1'b1;
+`ifdef DREAMCAST
+					// (no header: the read only waits for the port; the BIOS and the flash are where boot0 / boot1 put them)
+					if (hbeat) begin hph <= 2'd3; vclr <= 20'd0; end
+					hdr_ok <= 1'b1;
+`else
 					if (!hbeat) begin hdr_ok <= m_rdata[31:0] == 32'h3147_5741; cart_key <= m_rdata[39:32]; end
 					else begin cart_size <= m_rdata[31:0]; hph <= 2'd3; vclr <= 20'd0; end
+`endif
 				end
 			2'd3:
 				if (!m_busy[12])

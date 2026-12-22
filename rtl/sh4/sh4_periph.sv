@@ -233,15 +233,33 @@ always_ff @(posedge i_CLK) begin
 end
 wire    [31:0]  sw_m = smask(sw_i) & {{8{sw_b[3]}}, {8{sw_b[2]}}, {8{sw_b[1]}}, {8{sw_b[0]}}};
 logic   [31:0]  rd;
+`ifdef DREAMCAST
+logic   [3:0]   dc_pa_lo;
+always_comb begin
+    case (pctra[3:0])
+        4'h8:    dc_pa_lo = 4'd3;
+        4'hB:    dc_pa_lo = (pdtra[3:0] == 4'd2) ? 4'd0 : 4'd3;
+        4'hC:    dc_pa_lo = (pdtra[3:0] == 4'd2) ? 4'd3 : 4'd0;
+        default: dc_pa_lo = 4'd0;
+    endcase
+end
+`endif
+
 always_comb begin
     rd = 32'd0;
     case(a)
-`ifdef NAOMI
+`ifdef SH4_VER
         32'hFF00_0030: rd = 32'h0402_05C1;              //the CPU's version (undocumented), a real SH7091's (Flycast)
 `endif
         32'hFF80_0028: rd = 32'd17;                     //RFCR, as Flycast holds it
         32'hFF80_002C: rd = pctra;
+`ifdef DREAMCAST
+        //Dreamcast: bits 9:8 the video cable from outside (i_PDTRA_IN), bits 3:0 as the console's port answers the
+        //BIOS's probe by PCTRA and PDTRA (the values Flycast and Chankast give)
+        32'hFF80_0030: rd = {16'd0, i_PDTRA_IN[15:4], dc_pa_lo};
+`else
         32'hFF80_0030: rd = {16'd0, i_PDTRA_IN};
+`endif
         32'hFFA0_0040: rd = dmaor;
         32'hFFD0_0004: rd = {16'd0, ipra};
         32'hFFD8_0004: rd = {24'd0, tstr};
