@@ -63,6 +63,7 @@ static int hpsPct = 0, hpsLen = 0, hpsLeft = 0;    // ráfagas de tráfico del A
 static int field;
 static std::string stopOn;      // --until: termina cuando una línea del SCIF contiene este texto
 static bool stopNow;
+static int stopAfter = 0;      // --after n: campos que sigue corriendo después de --until
 // salidas
 static std::string outDir = "dcsim_out";
 static FILE *fScif, *fPc, *fRegs, *fExc;
@@ -112,7 +113,7 @@ static void cpuEdge()
 		const char c = (char)t->dbg_scif_data;
 		static std::string line;
 		if (fScif) fputc(c, fScif);
-		if (c == '\n') { printf("SCIF: %s\n", line.c_str()); if (!stopOn.empty() && line.find(stopOn) != std::string::npos) stopNow = true; line.clear(); } else if (c != '\r') line += c;
+		if (c == '\n') { printf("SCIF [campo %d]: %s\n", field, line.c_str()); if (!stopOn.empty() && line.find(stopOn) != std::string::npos) stopNow = true; line.clear(); } else if (c != '\r') line += c;
 	}
 }
 // avanza un flanco; devuelve true si fue del reloj del sistema
@@ -201,7 +202,8 @@ static void usage()
 "  --fst a b         ondas FST en los campos [a,b) (solo binario dcsim_trace)\n"
 "  --dump n zona     vuelca main|vram|snd|flash|all en el campo n\n"
 "  --stats n         informe de velocidad cada n campos (30)\n"
-"  --until texto     termina cuando el SCIF imprime una línea con ese texto (pruebas)\n");
+"  --until texto     termina cuando el SCIF imprime una línea con ese texto (pruebas)\n"
+"  --after n         con --until: sigue n campos más (para ver la imagen que queda)\n");
 }
 
 int main(int argc, char** argv)
@@ -243,6 +245,7 @@ int main(int argc, char** argv)
 		else if (a == "--dump") { const int f = atoi(nx()); dumps.push_back({f, nx()}); }
 		else if (a == "--stats") statsEvery = atoi(nx());
 		else if (a == "--until") stopOn = nx();
+		else if (a == "--after") stopAfter = atoi(nx());
 		else if (a[0] == '+') ;   // argumentos de Verilator
 		else { fprintf(stderr, "opción desconocida %s (--help)\n", a.c_str()); return 2; }
 	}
@@ -326,8 +329,9 @@ int main(int argc, char** argv)
 	u64 fieldClk0 = 0;
 	printf("arranque: %d campos, SH-4 %.2f MHz, sistema %.2f MHz, DDR3 latencia %d ocupación %d%%%s\n", fields, 1e6 / pCpu, 1e6 / pSys,
 		ddr.lat, ddr.busyPct, hpsMode ? ", carga por el HPS" : "");
-	while (field < fields && sysClocks < maxClocks && !stopNow)
+	while (field < fields && sysClocks < maxClocks)
 	{
+		if (stopNow) { if (!stopAfter) break; fields = std::min(fields, field + stopAfter); stopAfter = 0; stopNow = false; stopOn.clear(); }
 		if (!step()) continue;
 		// pads del guion
 		t->pad0 = maple_at(maple, field, 0); t->pad1 = maple_at(maple, field, 1);

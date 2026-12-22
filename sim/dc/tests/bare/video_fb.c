@@ -14,20 +14,29 @@ u16 pattern(int x, int y)
 }
 int main(void)
 {
+	REG32(0xFF000038) = (0x05000000 >> 26) << 2;     // QACR0/1: área 1 (memoria de video)
+	REG32(0xFF00003C) = (0x05000000 >> 26) << 2;
 	// de a dos pixeles por escritura de 32 bits, y cada fila calculada una sola vez
-	volatile u32 *fb = (volatile u32 *)0xA5000000;
-	static u32 row[320];
+		static u32 row[320];
 	for (int y = 0; y < 480; y++)
 	{
 		if (y == 0 || y == 1 || (y & 63) < 2 || y >= 320)
 			for (int x = 0; x < 640; x += 2) row[x / 2] = pattern(x, y) | (u32)pattern(x + 1, y) << 16;
-		for (int i = 0; i < 320; i++) fb[y * 320 + i] = row[i];
+		// por las store queues (32 bytes por ráfaga), como los juegos: también prueba QACR, SQ y PREF
+		for (int i = 0; i < 320; i += 8)
+		{
+			const u32 dst = 0x05000000 + (u32)(y * 320 + i) * 4;
+			volatile u32 *sq = (volatile u32 *)(0xE0000000 | (dst & 0x03FFFFE0));
+			for (int k = 0; k < 8; k++) sq[k] = row[i + k];
+			__asm__ volatile ("pref @%0" : : "r"(sq) : "memory");
+		}
 	}
 	PVR(0x50) = 0;                                    // FB_R_SOF1: líneas pares
 	PVR(0x54) = 640 * 2;                              // FB_R_SOF2: impares
 	PVR(0x5C) = (640 * 2 / 4 - 1) | ((240 - 1) << 10) | ((640 * 2 / 4 + 1) << 20);   // FB_R_SIZE
 	PVR(0xD0) = 0x150;                                // SPG_CONTROL: NTSC entrelazado
 	PVR(0x44) = 1 | (1 << 2);                         // FB_R_CTRL: activo, RGB565
+	PVR(0xE8) = 0x00160000;                           // VO_CONTROL: quita el blanking del video (tras el reset vale 1)
 	dc_puts("frame buffer listo\n");
 	return 0;
 }

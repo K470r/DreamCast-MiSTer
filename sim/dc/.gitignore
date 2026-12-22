@@ -10,3 +10,5 @@ tests/**/out/
 *.chd
 *.cdi
 *.iso
+tests/out/
+__pycache__/
