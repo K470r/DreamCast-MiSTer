@@ -273,7 +273,7 @@ module aica_top
 		// power-up sets RTC_INIT); MiSTer's time, when it comes, sets it
 		if (!rst) rtc_pwr <= 1'b1;
 		if (rst) begin rsec <= '0; rtc_en <= 1'b0; if (!rtc_pwr) rtc <= RTC_INIT; end
-		if (rtc_ld) begin rtc <= rtc_ld_val; rsec <= '0; end
+		if (rtc_ld) begin rtc <= rtc_ld_val; rsec <= '0; rtc_pwr <= 1'b1; end   // (a later reset keeps it)
 `else
 		if (rst) begin rtc <= RTC_INIT; rsec <= '0; rtc_en <= 1'b0; end
 `endif
