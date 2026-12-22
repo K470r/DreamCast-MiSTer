@@ -159,6 +159,7 @@ wire   [7:0] ioctl_dout;
 wire  [31:0] joystick_0, joystick_1, joystick_2, joystick_3;
 
 wire         ioctl_upload;
+wire  [64:0] rtc_hps;
 wire  [15:0] joystick_l_analog_0, joystick_l_analog_1, joystick_l_analog_2, joystick_l_analog_3;
 
 hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1)) hps_io   // (the menu text in a block RAM: room)
@@ -178,6 +179,7 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1)) hps_io   // (the menu text in a
 	.joystick_1(joystick_1),
 	.joystick_2(joystick_2),
 	.joystick_3(joystick_3),
+	.RTC(rtc_hps),
 	.joystick_l_analog_0(joystick_l_analog_0),
 	.joystick_l_analog_1(joystick_l_analog_1),
 	.joystick_l_analog_2(joystick_l_analog_2),
@@ -283,6 +285,11 @@ end endgenerate
 // the cable port A reports: the OSD's RGB, composite or VGA (the core puts out 15 kHz either way for now)
 wire  [1:0] cable = (status[18:17] == 2'd1) ? 2'd3 : (status[18:17] == 2'd2) ? 2'd0 : 2'd2;
 
+// the console's clock from MiSTer's (dc_rtc.sv): the first time Main_MiSTer sends after power-up
+wire        rtc_ld;
+wire [31:0] rtc_secs;
+dc_rtc u_rtc (.clk(clk_sys), .rtc(rtc_hps), .ld(rtc_ld), .secs(rtc_secs));
+
 ///////////////////////   THE MACHINE   ///////////////////////
 
 wire        ce_pix, hblank, vblank, hsync, vsync, field;
@@ -299,6 +306,7 @@ aw_sys #(.PCLK_NUM(275), .PCLK_DEN(405), .PCLK_RT(1), .CLK_HZ(81_000_000)) u_sys
 (
 	.clk_cpu(clk_cpu), .clk(clk_sys), .rst_mem(~pll_locked), .rst(hold), .hdr_ok(hdr_ok), .pclk_num(cpu_pclk),
 	.pad(pad), .pad_present(4'b1111), .coin(4'd0), .pad_trig(pad_trig), .pad_axis(pad_axis), .cable(cable),
+	.rtc_ld(rtc_ld), .rtc_ld_val(rtc_secs),
 	.p240(status[2]), .swap(status[3]), .filt(~status[6]), .flip(status[16]), .elastic(1'b1), .ta_late(1'b0), .ddr_wovr(3'b000), .spg_fast(1'b0), .l2_dis(1'b0),
 	.ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb,
 	.audio_l, .audio_r, .audio_att(status[15:14]),

@@ -46,6 +46,8 @@ module aw_sys
 	input  logic [15:0] pad_trig [0:3], // the pads' triggers and sticks (holly_maple.sv)
 	input  logic [31:0] pad_axis [0:3],
 	input  logic [1:0]  cable,          // the video cable as port A tells the BIOS: 0 VGA, 2 RGB, 3 composite
+	input  logic        rtc_ld,         // MiSTer's time for the AICA's RTC, once (dc_rtc.sv)
+	input  logic [31:0] rtc_ld_val,
 `endif
 	input  logic [3:0]  coin,
 
@@ -565,6 +567,9 @@ module aw_sys
 		.clk, .rst,
 		.r_req(r_req[4]), .r_we, .r_addr(r_addr[14:0]), .r_wdata, .r_be, .r_ack(ack[4]), .r_rdata(rd[4]),
 		.t_req(r_req[5]), .t_we(r_we), .t_addr(r_addr[3:0]), .t_wdata(r_wdata), .t_ack(ack[5]), .t_rdata(rd[5]),
+`ifdef DREAMCAST
+		.rtc_ld, .rtc_ld_val,
+`endif
 		.sh4_irq(aica_irq), .audio_l, .audio_r, .audio_tick, .out_att(audio_att), .snd_wr(sw_q), .snd_wr_word(sw_w[SND_W-1:0]), .dbg_snd(snd_ev),
 		.m_rd(m_rd[2]), .m_we(m_we[2]), .m_addr(m_addr[2]), .m_burst(m_burst[2]), .m_wdata(m_wdata[2]), .m_be(m_be[2]),
 		.m_busy(m_busy[2]), .m_rvalid(m_rvalid[2]), .m_rdata,

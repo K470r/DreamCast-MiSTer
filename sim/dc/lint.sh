@@ -19,7 +19,7 @@ echo "== aw_sys"
 verilator --lint-only --sv $DEFS --timescale 1ns/1ps $WAIVE sim/sh4/hs3/verilator_waivers.vlt -I$R --top-module aw_sys $FILES
 echo "== emu (top)"
 verilator --lint-only --sv $DEFS --timescale 1ns/1ps $WAIVE sim/sh4/hs3/verilator_waivers.vlt -I$R -I$B -Isys --top-module emu \
-	$FILES sim/dc/lint_stubs.sv sys/hps_io.sv sys/hq2x.sv sys/scandoubler.v sys/video_freak.sv sys/arcade_video.v \
+	$FILES sim/dc/lint_stubs.sv rtl/dc_rtc.sv sys/hps_io.sv sys/hq2x.sv sys/scandoubler.v sys/video_freak.sv sys/arcade_video.v \
 	sys/video_cleaner.sv sys/gamma_corr.sv sys/scanlines.v Dreamcast.sv
 echo "== dc_gdrom (estricto)"
 verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL $R/dc_gdrom.sv

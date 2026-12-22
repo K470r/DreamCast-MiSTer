@@ -69,6 +69,7 @@ static int hpsPct = 0, hpsLen = 0, hpsLeft = 0;    // ráfagas de tráfico del A
 static int field;
 static std::string stopOn;      // --until: termina cuando una línea del SCIF contiene este texto
 static bool stopNow;
+static long long rtcSet = -1;       // --rtc: segundos desde 1950 (o "now") para el reloj del AICA, como lo carga MiSTer
 static u64 maxExc = 0;          // --max-exc n: termina si el SH-4 toma más de n excepciones (bucles de error)
 static int stopAfter = 0;      // --after n: campos que sigue corriendo después de --until
 // salidas
@@ -256,6 +257,7 @@ static void usage()
 "  --hps-traffic pct len   ráfagas del ARM ocupando la DDR3: pct %% del tiempo, len relojes cada una\n"
 "  --spg-fast        acelera las esperas del generador de sincronía hasta que el renderizador dibuje\n"
 "  --maple f         guion de mandos por campo (ver inc/maple_script.h)\n"
+"  --rtc s|now       hora del reloj del AICA al arrancar (segundos desde 1950, o la del equipo), como MiSTer\n"
 "  --cable vga|rgb|compuesto  lo que el puerto A le dice a la BIOS (por defecto compuesto)\n"
 "Salidas (en --out dir, por defecto dcsim_out):\n"
 "  --every n         PNG de la salida de video cada n campos     --fb   además PNG del frame buffer\n"
@@ -317,6 +319,7 @@ int main(int argc, char** argv)
 		else if (a == "--max-exc") maxExc = strtoull(nx(), nullptr, 0);
 		else if (a == "--save-at") { saveAt = atoi(nx()); savePref = nx(); }
 		else if (a == "--restore") loadPref = nx();
+		else if (a == "--rtc") { const std::string c = nx(); rtcSet = c == "now" ? (long long)time(nullptr) + 631152000LL : std::stoll(c); }
 		else if (a == "--cable") { const std::string c = nx(); cable = c == "vga" ? 0 : c == "rgb" ? 2 : 3; }
 		else if (a[0] == '+') ;   // argumentos de Verilator
 		else { fprintf(stderr, "opción desconocida %s (--help)\n", a.c_str()); return 2; }
@@ -388,7 +391,7 @@ int main(int argc, char** argv)
 #endif
 	t->pad_present = 0x1; t->spg_fast = spgFast; t->p240 = 0; t->audio_att = 0;
 #ifdef DC_MAP_DREAMCAST
-	t->cable = cable; t->axis0 = t->axis1 = t->axis2 = t->axis3 = 0x80808080u;
+	t->cable = cable; t->rtc_ld = 0; t->rtc_ld_val = rtcSet >= 0 ? (u32)rtcSet : 0; t->axis0 = t->axis1 = t->axis2 = t->axis3 = 0x80808080u;
 #endif
 	VideoCapture vc;
 	WavWriter ww;
@@ -407,6 +410,8 @@ int main(int argc, char** argv)
 		for (int i = 0; i < 40; i++) step();
 		if (hpsMode) hpsLoad();
 		else for (auto& b : blobs) for (size_t k = 0; k < b.d.size(); k++) ddr.wr8(b.at + k, b.d[k]);
+		// la hora de MiSTer, como la manda Main_MiSTer al arrancar el core (Dreamcast.sv: dc_rtc.sv)
+		if (rtcSet >= 0) { t->rtc_ld = 1; for (int i = 0; i < 4; i++) step(); t->rtc_ld = 0; for (int i = 0; i < 4; i++) step(); }
 		t->rst = 0;
 	}
 	if (wav) ww.open(outDir + "/audio.wav", 44100);

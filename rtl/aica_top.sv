@@ -42,6 +42,10 @@ module aica_top
 	output logic        r_ack,
 	output logic [31:0] r_rdata,
 	input  logic        t_req,          // the RTC
+`ifdef DREAMCAST
+	input  logic        rtc_ld,         // (DREAMCAST) MiSTer's time, once (dc_rtc.sv): seconds since 1950
+	input  logic [31:0] rtc_ld_val,
+`endif
 	input  logic        t_we,
 	input  logic [3:0]  t_addr,
 	input  logic [31:0] t_wdata,
@@ -240,6 +244,7 @@ module aica_top
 	// ---------------------------------------------------------------- the RTC
 	logic [31:0] rtc, rsec;
 	logic        rtc_en;
+	logic        rtc_pwr = 1'b0;            // (DREAMCAST) the machine has run since power-up
 	always_ff @(posedge clk)
 	begin
 		t_ack <= 1'b0;
@@ -263,7 +268,15 @@ module aica_top
 					default: t_rdata <= '0;
 				endcase
 		end
+`ifdef DREAMCAST
+		// the console's clock runs on its battery: a reset of the machine keeps it (only the first reset after
+		// power-up sets RTC_INIT); MiSTer's time, when it comes, sets it
+		if (!rst) rtc_pwr <= 1'b1;
+		if (rst) begin rsec <= '0; rtc_en <= 1'b0; if (!rtc_pwr) rtc <= RTC_INIT; end
+		if (rtc_ld) begin rtc <= rtc_ld_val; rsec <= '0; end
+`else
 		if (rst) begin rtc <= RTC_INIT; rsec <= '0; rtc_en <= 1'b0; end
+`endif
 	end
 
 `ifdef AW_SND_SDRAM
