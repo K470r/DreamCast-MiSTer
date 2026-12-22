@@ -6,6 +6,7 @@ stub/stub_bios.bin
 tests/**/out/
 # nunca BIOS, flash ni juegos en el repo
 *.bin
+!tests/kos/*.ref.png
 *.gdi
 *.chd
 *.cdi

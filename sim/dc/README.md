@@ -94,10 +94,14 @@ con PSNR, pixeles distintos y una imagen de diferencias. Flycast no es el chip: 
 Primera diferencia encontrada: al expandir RGB565 a 24 bits, Flycast rellena los bits bajos con ceros (como manda
 FB_R_CTRL.fb_concat = 0 en el chip) y el core repite los bits altos; por eso la tolerancia por defecto es 8.
 
-## Velocidad medida (contenedor de 4 núcleos, un hilo)
+## Velocidad medida (contenedor de 4 núcleos)
 
-- ~200.000 relojes del sistema por segundo: unos 6,7 s por campo de video, el 0,25 % del tiempo real.
-- Un segundo de Dreamcast son unos 6,7 minutos de simulación; por eso existen los estados guardables.
+- Un hilo: ~200.000 relojes del sistema por segundo, unos 6,5 a 7 s por campo de video (0,25 % del tiempo real).
+  Un segundo de Dreamcast son unos 7 minutos de simulación; por eso existen los estados guardables.
+- Con más hilos de Verilator va más lento (2 hilos: 14,9 s por campo; 3 hilos: 20,1 s): el core tiene dos relojes y
+  se evalúa en cada flanco, y la sincronización entre hilos cuesta más de lo que reparte. Lo mejor es un hilo por
+  corrida y varias corridas a la vez (las pruebas, por ejemplo).
+- `--savable` (estados) no cuesta velocidad; las ondas FST sí (unas 3 veces más lento mientras graban).
 
 ## Quartus
 

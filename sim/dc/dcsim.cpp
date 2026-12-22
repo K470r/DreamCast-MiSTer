@@ -214,7 +214,11 @@ static int stateField(StateFile& st, VideoCapture& vc, WavWriter& ww, u64& nextS
 }
 static bool saveState(const std::string& n, VideoCapture& vc, WavWriter& ww, u64& ns)
 {
+#ifdef DC_SAVABLE
 	VerilatedSave os; os.open((n + ".rtl").c_str()); os << *t; os.close();
+#else
+	fprintf(stderr, "este binario se compiló sin SAVABLE: no puede guardar estados\n"); return false;
+#endif
 	StateFile st; if (!st.open(n + ".banco", true)) return false;
 	const bool ok = stateField(st, vc, ww, ns); st.close();
 	printf("campo %d: estado guardado en %s.rtl y %s.banco\n", field, n.c_str(), n.c_str());
@@ -222,7 +226,11 @@ static bool saveState(const std::string& n, VideoCapture& vc, WavWriter& ww, u64
 }
 static bool loadState(const std::string& n, VideoCapture& vc, WavWriter& ww, u64& ns)
 {
+#ifdef DC_SAVABLE
 	VerilatedRestore is; is.open((n + ".rtl").c_str()); is >> *t; is.close();
+#else
+	fprintf(stderr, "este binario se compiló sin SAVABLE: no puede cargar estados\n"); return false;
+#endif
 	StateFile st; if (!st.open(n + ".banco", false)) { fprintf(stderr, "no se puede abrir %s.banco\n", n.c_str()); return false; }
 	const bool ok = stateField(st, vc, ww, ns); st.close();
 	if (ok) printf("estado %s cargado: campo %d, reloj %llu\n", n.c_str(), field, (unsigned long long)sysClocks);

@@ -13,7 +13,8 @@ R=$S/../../rtl
 MEM=${MEM:-snd}; MAP=${MAP:-compat}; THREADS=${THREADS:-1}; SAVABLE=${SAVABLE-1}
 case $MEM in snd) VD=+define+AW_SND_SDRAM; CD=-DAW_SND_SDRAM;; main) VD=+define+AW_MAIN_SDRAM; CD=-DAW_MAIN_SDRAM;; *) VD=; CD=;; esac
 if [ "$MAP" = dreamcast ]; then VD="$VD +define+DREAMCAST"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA=""; else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
-if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trace-structs --trace-depth ${TRACE_DEPTH:-99}"; CD="$CD -DDC_TRACE"; else B=$S/obj; EXE=dcsim; TR=""; fi
+[ -n "$SAVABLE" ] && CD="$CD -DDC_SAVABLE"
+if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trace-structs --trace-depth ${TRACE_DEPTH:-99}"; CD="$CD -DDC_TRACE"; else B=${BDIR:-$S/obj}; EXE=dcsim; TR=""; fi
 mkdir -p $B
 SH4="$(ls $R/sh4/*_pkg.sv) $R/sh4_fpu.sv $R/sh4_fvec.sv $(ls $R/sh4/*.sv | grep -v _pkg.sv | tr '\n' ' ')"
 cp $R/fsca_quarter.hex $B/
