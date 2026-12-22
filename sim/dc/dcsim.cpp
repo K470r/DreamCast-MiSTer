@@ -61,7 +61,7 @@ static Ddr3Port ddr;
 static SdramModel sdm;
 #endif
 #ifdef DC_TRACE
-static VerilatedFstC* fst;
+static VerilatedFstC* fstw;
 #endif
 static u64 sysClocks, cpuClocks, simPs, nextCpu, nextSys, pCpu = 13889, pSys = 12346;   // 72 MHz y 81 MHz
 static u64 retired, excCount;
@@ -86,7 +86,7 @@ static void sysEdge()
 	t->ddr_busy = ddr.busy; t->ddr_dout_ready = ddr.doutReady; t->ddr_dout = ddr.dout;
 	t->clk = 0; t->eval();
 #ifdef DC_TRACE
-	if (fst) fst->dump(simPs);
+	if (fstw) fstw->dump(simPs);
 #endif
 	ddr.after(t->ddr_rd, t->ddr_we, t->ddr_addr, t->ddr_burst, t->ddr_din, t->ddr_be);
 	t->clk = 1; t->eval();
@@ -94,7 +94,7 @@ static void sysEdge()
 	t->sd_dq_i = sdm.edge(t->sd_cmd, t->sd_ba, t->sd_a, t->sd_dq_o, t->sd_dq_oe);
 #endif
 #ifdef DC_TRACE
-	if (fst) fst->dump(simPs + pSys / 2);
+	if (fstw) fstw->dump(simPs + pSys / 2);
 #endif
 	sysClocks++;
 }
@@ -417,12 +417,12 @@ int main(int argc, char** argv)
 		// ---- fin de un campo
 		field++;
 #ifdef DC_TRACE
-		if (field == fstFrom && !fst)
+		if (field == fstFrom && !fstw)
 		{
-			fst = new VerilatedFstC; t->trace(fst, 99); fst->open((outDir + "/wave.fst").c_str());
+			fstw = new VerilatedFstC; t->trace(fstw, 99); fstw->open((outDir + "/wave.fst").c_str());
 			printf("campo %d: grabando ondas en wave.fst\n", field);
 		}
-		if (field == fstTo && fst) { fst->close(); delete fst; fst = nullptr; printf("campo %d: wave.fst cerrado\n", field); }
+		if (field == fstTo && fstw) { fstw->close(); delete fstw; fstw = nullptr; printf("campo %d: wave.fst cerrado\n", field); }
 #endif
 		std::vector<u8> fr; int w, h; vc.frame(fr, w, h);
 		if (every && field % every == 0)
@@ -492,7 +492,7 @@ int main(int argc, char** argv)
 	printf("fin: %d campos, %llu relojes del sistema, %llu instrucciones, %.1f s (%.1f s por campo), PC final %08X\n", field,
 		(unsigned long long)sysClocks, (unsigned long long)retired, total, field > field0 ? total / (field - field0) : 0.0, (u32)t->dbg[7]);
 #ifdef DC_TRACE
-	if (fst) fst->close();
+	if (fstw) fstw->close();
 #endif
 	for (FILE* f : {fScif, fPc, fRegs, fExc}) if (f) fclose(f);
 	t->final();
