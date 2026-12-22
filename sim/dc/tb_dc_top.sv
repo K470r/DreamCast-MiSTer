@@ -74,6 +74,7 @@ module tb_dc_top (
 	output logic        dbg_exc_valid,
 	output logic [31:0] dbg_exc_pc,
 	output logic [31:0] dbg_exc_ev,
+	output logic [31:0] dbg_exc_aa,     // the faulting access's address (address errors)
 	output logic        dbg_scif_valid,
 	output logic [7:0]  dbg_scif_data
 `ifdef AW_SDRAM_PINS
@@ -117,6 +118,7 @@ module tb_dc_top (
 	assign dbg_exc_valid = u_sys.exc_v;
 	assign dbg_exc_pc = u_sys.exc_pc;
 	assign dbg_exc_ev = u_sys.exc_ev;
+	assign dbg_exc_aa = u_sys.exc_aa;
 	assign dbg_scif_valid = u_sys.u_cpu.o_SCIF_TX_VALID;
 	assign dbg_scif_data = u_sys.u_cpu.o_SCIF_TX_DATA;
 endmodule

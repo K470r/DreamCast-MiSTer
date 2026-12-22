@@ -114,7 +114,7 @@ static void cpuEdge()
 		excCount++;
 		if (maxExc && excCount == maxExc) { printf("SH-4: %llu excepciones, se corta la corrida (--max-exc)\n", (unsigned long long)excCount); stopNow = true; stopAfter = 0; }
 		if (fExc && excCount < 100000)
-			fprintf(fExc, "campo %d reloj %llu: excepción EXPEVT %03X en PC %08X\n", field, (unsigned long long)cpuClocks, t->dbg_exc_ev, t->dbg_exc_pc);
+			fprintf(fExc, "campo %d reloj %llu: excepción EXPEVT %03X en PC %08X, dirección %08X\n", field, (unsigned long long)cpuClocks, t->dbg_exc_ev, t->dbg_exc_pc, t->dbg_exc_aa);
 	}
 	if (t->dbg_scif_valid)
 	{
@@ -377,6 +377,12 @@ int main(int argc, char** argv)
 		if (n > 0) { exe[n] = 0; std::string d = exe; d = d.substr(0, d.rfind('/')) + "/fsca_quarter.hex"; if (symlink(d.c_str(), "fsca_quarter.hex")) {} }
 	}
 	t = new Vtb_dc_top;
+#ifdef AW_SND_SDRAM
+	// rtl/aica_sdram.sv programa ráfagas de una sola palabra (modo 0x220); con el valor por defecto del modelo (4, el de
+	// rtl/sdram_main.sv) cada WRITE escribía cuatro medias palabras y la RAM de sonido quedaba con la mitad alta
+	// repetida (la BIOS de Sega fallaba al cargar el programa del ARM). Empieza en ceros, como la DDR3 del modelo.
+	sdm.bl = 1; sdm.clear();
+#endif
 #ifdef DC_TRACE
 	Verilated::traceEverOn(true);
 #endif
@@ -469,7 +475,27 @@ int main(int argc, char** argv)
 				const std::string z = dp.second, base = outDir + "/mem_";
 				if (z == "main" || z == "all") dumpRegion(base + "main_" + std::to_string(field) + ".bin", MAIN_AT, MAIN_LEN);
 				if (z == "vram" || z == "all") dumpRegion(base + "vram_" + std::to_string(field) + ".bin", VRAM_AT, VRAM_LEN);
+#ifdef AW_SND_SDRAM
+				// la RAM de sonido vive en el módulo SDRAM (no en la DDR3)
+				if (z == "snd" || z == "all")
+				{
+					const std::string nm = base + "snd_" + std::to_string(field) + ".bin";
+					if (FILE* f = fopen(nm.c_str(), "wb"))
+					{
+						for (u32 a = 0; a < SND_LEN; a++)
+						{
+							// rtl/aica_sdram.sv: halfword h at bank h[21:20], row h[19:9], column h[8:0]
+							const u32 h = a >> 1;
+							const uint16_t v = sdm.mem[sdm.idx((int)((h >> 20) & 3), (int)((h >> 9) & 0x7FF), (int)(h & 511))];
+							fputc((a & 1) ? (v >> 8) : (v & 0xFF), f);
+						}
+						fclose(f);
+						printf("campo %d: %s escrito (del módulo SDRAM)\n", field, nm.c_str());
+					}
+				}
+#else
 				if (z == "snd" || z == "all") dumpRegion(base + "snd_" + std::to_string(field) + ".bin", SND_AT, SND_LEN);
+#endif
 				if (z == "flash" || z == "all") dumpRegion(base + "flash_" + std::to_string(field) + ".bin", FLASH_AT, FLASH_LEN);
 			}
 		if (statsEvery && field % statsEvery == 0)
