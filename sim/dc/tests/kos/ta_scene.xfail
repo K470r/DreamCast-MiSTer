@@ -1,0 +1,1 @@
+KallistiOS arma el fondo de la escena con una conversión a double (pvr_begin_queued_render) y el SH-4 del core no tiene doble precisión: slot illegal instruction
