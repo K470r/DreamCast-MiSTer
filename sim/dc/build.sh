@@ -5,14 +5,18 @@
 #   THREADS=n             hilos de Verilator (por defecto 1; medir con bench.sh)
 #   MEM=snd|main|ddr      RAM de sonido en SDRAM (snd, como el core en la placa), principal en SDRAM, o todo en DDR3
 #   SAVABLE=1             permite --save-at/--load (estados); por defecto encendido, SAVABLE= para apagarlo
-#   MAP=compat|dreamcast  mapa de memoria (compat: la rama Atomiswave de aw_sys.sv con sim/dc/compat/; dreamcast: fase 1)
+#   MAP=dreamcast|compat  mapa de memoria (dreamcast: el core, con los macros de Dreamcast.qsf; compat: la rama
+#                         Atomiswave de aw_sys.sv con sim/dc/compat/, sin GD-ROM ni mando de Dreamcast)
 set -e
 export PATH=/opt/verilator/bin:$PATH
 S=$(cd "$(dirname "$0")" && pwd)
 R=$S/../../rtl
-MEM=${MEM:-snd}; MAP=${MAP:-compat}; THREADS=${THREADS:-1}; SAVABLE=${SAVABLE-1}
+MEM=${MEM:-snd}; MAP=${MAP:-dreamcast}; THREADS=${THREADS:-1}; SAVABLE=${SAVABLE-1}
 case $MEM in snd) VD=+define+AW_SND_SDRAM; CD=-DAW_SND_SDRAM;; main) VD=+define+AW_MAIN_SDRAM; CD=-DAW_MAIN_SDRAM;; *) VD=; CD=;; esac
-if [ "$MAP" = dreamcast ]; then VD="$VD +define+DREAMCAST"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA=""; else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
+if [ "$MAP" = dreamcast ]; then
+	# los macros de Dreamcast.qsf que tocan el RTL (como sim/dc/lint.sh)
+	VD="$VD +define+DREAMCAST +define+SH4_ORA +define+CH2_YUV +define+SB_MMSEL1 +define+SH4_VER"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA="$R/dc_gdrom.sv"
+else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
 [ -n "$SAVABLE" ] && CD="$CD -DDC_SAVABLE"
 if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trace-structs --trace-depth ${TRACE_DEPTH:-99}"; CD="$CD -DDC_TRACE"; else B=${BDIR:-$S/obj}; EXE=dcsim; TR=""; fi
 mkdir -p $B

@@ -13,7 +13,7 @@ for e in $LIST; do
 	[ -f "$e" ] || { echo "no existe la prueba"; continue; }
 	n=$(basename $e .elf); o=$S/tests/out/$n; mkdir -p $o
 	X=""; [ -f ${e%.elf}.args ] && X=$(cat ${e%.elf}.args)       # opciones propias de la prueba (p. ej. --after 6)
-	( cd $o && $S/obj/dcsim --stub $S/stub/stub_bios.bin --exe $e --fields ${F_OVERRIDE:-$FIELDS} --stats 0 --until DCTEST --out $o $X ${DCSIM_ARGS:-} > $o/run.log 2>&1 )
+	( cd $o && $S/obj/dcsim --stub $S/stub/stub_bios.bin --exe $e --fields ${F_OVERRIDE:-$FIELDS} --stats 0 --until DCTEST --max-exc ${MAX_EXC:-2000} --out $o $X ${DCSIM_ARGS:-} > $o/run.log 2>&1 )
 	t=$(grep -o ', [0-9.]* s (' $o/run.log | head -1 | tr -dc '0-9.')
 	chk=${e%.elf}.check.py; extra=""
 	if [ -f $chk ] && grep -q "DCTEST PASS" $o/run.log; then python3 $chk $o > $o/check.log 2>&1 || { extra="(la comprobación de imagen o sonido falló: $(tail -2 $o/check.log | head -1))"; sed -i 's/DCTEST PASS/DCTEST PASS (imagen mal)/' $o/run.log; }; fi

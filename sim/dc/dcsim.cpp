@@ -69,6 +69,7 @@ static int hpsPct = 0, hpsLen = 0, hpsLeft = 0;    // ráfagas de tráfico del A
 static int field;
 static std::string stopOn;      // --until: termina cuando una línea del SCIF contiene este texto
 static bool stopNow;
+static u64 maxExc = 0;          // --max-exc n: termina si el SH-4 toma más de n excepciones (bucles de error)
 static int stopAfter = 0;      // --after n: campos que sigue corriendo después de --until
 // salidas
 static std::string outDir = "dcsim_out";
@@ -111,6 +112,7 @@ static void cpuEdge()
 	if (t->dbg_exc_valid)
 	{
 		excCount++;
+		if (maxExc && excCount == maxExc) { printf("SH-4: %llu excepciones, se corta la corrida (--max-exc)\n", (unsigned long long)excCount); stopNow = true; stopAfter = 0; }
 		if (fExc && excCount < 100000)
 			fprintf(fExc, "campo %d reloj %llu: excepción EXPEVT %03X en PC %08X\n", field, (unsigned long long)cpuClocks, t->dbg_exc_ev, t->dbg_exc_pc);
 	}
@@ -243,7 +245,8 @@ static void usage()
 "dcsim: simulador del core de Dreamcast para MiSTer (Verilator)\n"
 "Carga (el HPS):\n"
 "  --bios f          BIOS (volcado propio; nunca va al repo)     --flash f   flash de 128 KB\n"
-"  --image f         imagen cruda de DDR3 desde 0x24000000 (modo compatibilidad: cabecera AWG1 + BIOS + cartucho)\n"
+"  --image f         imagen cruda de DDR3 desde 0x24000000 (en el mapa de Dreamcast: BIOS y flash; en el de\n"
+"                    compatibilidad: cabecera AWG1 + BIOS + cartucho)\n"
 "  --exe f           programa SH-4 (.elf o .bin en 0x8C010000) con el arranque mínimo (--stub stub.bin)\n"
 "  --load hps|prefill  por el puerto del cargador (como el ARM) o directo en la DDR3 (por defecto prefill)\n"
 "Corrida:\n"
@@ -253,6 +256,7 @@ static void usage()
 "  --hps-traffic pct len   ráfagas del ARM ocupando la DDR3: pct %% del tiempo, len relojes cada una\n"
 "  --spg-fast        acelera las esperas del generador de sincronía hasta que el renderizador dibuje\n"
 "  --maple f         guion de mandos por campo (ver inc/maple_script.h)\n"
+"  --cable vga|rgb|compuesto  lo que el puerto A le dice a la BIOS (por defecto compuesto)\n"
 "Salidas (en --out dir, por defecto dcsim_out):\n"
 "  --every n         PNG de la salida de video cada n campos     --fb   además PNG del frame buffer\n"
 "  --video           video.mp4 de la salida de video (ffmpeg)    --wav  audio.wav\n"
@@ -262,6 +266,7 @@ static void usage()
 "  --stats n         informe de velocidad cada n campos (30)\n"
 "  --until texto     termina cuando el SCIF imprime una línea con ese texto (pruebas)\n"
 "  --after n         con --until: sigue n campos más (para ver la imagen que queda)\n"
+"  --max-exc n       termina si el SH-4 toma n excepciones (un programa atascado en errores)\n"
 "Estados (para no repetir lo lento):\n"
 "  --save-at n pref  guarda el estado completo al terminar el campo n en pref.rtl y pref.banco\n"
 "  --restore pref    arranca desde un estado guardado (la carga del HPS se omite); --fields cuenta desde allí\n");
@@ -275,6 +280,7 @@ int main(int argc, char** argv)
 	bool hpsMode = false, fbPng = false, video = false, wav = false, spgFast = false;
 	std::string biosF, flashF, imageF, exeF, stubF, mapleF, savePref, loadPref;
 	int saveAt = -1;
+	int cable = 3;                            // compuesto, como la mayoría de las consolas
 	std::vector<std::pair<int, std::string>> dumps;
 	for (int i = 1; i < argc; i++)
 	{
@@ -308,8 +314,10 @@ int main(int argc, char** argv)
 		else if (a == "--stats") statsEvery = atoi(nx());
 		else if (a == "--until") stopOn = nx();
 		else if (a == "--after") stopAfter = atoi(nx());
+		else if (a == "--max-exc") maxExc = strtoull(nx(), nullptr, 0);
 		else if (a == "--save-at") { saveAt = atoi(nx()); savePref = nx(); }
 		else if (a == "--restore") loadPref = nx();
+		else if (a == "--cable") { const std::string c = nx(); cable = c == "vga" ? 0 : c == "rgb" ? 2 : 3; }
 		else if (a[0] == '+') ;   // argumentos de Verilator
 		else { fprintf(stderr, "opción desconocida %s (--help)\n", a.c_str()); return 2; }
 	}
@@ -331,7 +339,7 @@ int main(int argc, char** argv)
 		if (!readFile(imageF, d)) { fprintf(stderr, "no se puede leer %s\n", imageF.c_str()); return 2; }
 		blobs.push_back({HDR_AT, d, "imagen"});
 	}
-	else blobs.push_back({HDR_AT, hdr, "cabecera"});
+	else if (HAS_HDR) blobs.push_back({HDR_AT, hdr, "cabecera"});
 	if (!biosF.empty() || !stubF.empty())
 	{
 		const std::string& bf = biosF.empty() ? stubF : biosF;
@@ -373,6 +381,9 @@ int main(int argc, char** argv)
 	Verilated::traceEverOn(true);
 #endif
 	t->pad_present = 0x1; t->spg_fast = spgFast; t->p240 = 0; t->audio_att = 0;
+#ifdef DC_MAP_DREAMCAST
+	t->cable = cable; t->axis0 = t->axis1 = t->axis2 = t->axis3 = 0x80808080u;
+#endif
 	VideoCapture vc;
 	WavWriter ww;
 	u64 nextSample = 0;

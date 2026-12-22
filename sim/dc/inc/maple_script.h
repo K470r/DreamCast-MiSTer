@@ -16,9 +16,17 @@ struct MapleEvent { int from, to, port; uint16_t bits; };
 
 static inline uint16_t maple_bit(const char* n)
 {
+#ifdef DC_MAP_DREAMCAST
+	// bits del mando del Dreamcast (holly_maple.sv con DREAMCAST)
+	struct { const char* n; uint16_t b; } t[] = {
+		{"C", 1 << 0}, {"B", 1 << 1}, {"A", 1 << 2}, {"START", 1 << 3}, {"UP", 1 << 4}, {"DOWN", 1 << 5},
+		{"LEFT", 1 << 6}, {"RIGHT", 1 << 7}, {"Z", 1 << 8}, {"Y", 1 << 9}, {"X", 1 << 10}, {"D", 1 << 11}};
+#else
+	// bits de Atomiswave (modo compatibilidad)
 	struct { const char* n; uint16_t b; } t[] = {
 		{"X", 1 << 0}, {"B", 1 << 1}, {"A", 1 << 2}, {"START", 1 << 3}, {"UP", 1 << 4}, {"DOWN", 1 << 5},
 		{"LEFT", 1 << 6}, {"RIGHT", 1 << 7}, {"Y", 1 << 10}, {"D", 1 << 9}, {"SERVICE", 1 << 13}, {"TEST", 1 << 14}};
+#endif
 	for (auto& e : t) if (!strcasecmp(n, e.n)) return e.b;
 	if (!strncmp(n, "0x", 2)) return (uint16_t)strtoul(n, nullptr, 16);
 	fprintf(stderr, "maple: botón desconocido %s\n", n);

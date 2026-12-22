@@ -1,24 +1,25 @@
 // dcmap.h: dónde vive cada memoria de la máquina dentro de la DDR3 (rtl/aw_pkg.sv) y los nombres de las zonas de
 // registros del Dreamcast, para el simulador dcsim.cpp.
 //
-// Hoy el árbol corre en modo de compatibilidad (la rama no NAOMI de aw_sys.sv, con aw_cart/aw_io de Atomiswave en
-// sim/dc/compat/): sus memorias ya tienen los tamaños del Dreamcast (16 MB principal, 8 MB de video, 2 MB de sonido).
-// Cuando la fase 1 defina el mapa propio del Dreamcast en aw_pkg.sv (macro DREAMCAST), se compila con
-// -DDC_MAP_DREAMCAST y estos valores deben copiarse de allí.
+// Por defecto el mapa del Dreamcast (aw_pkg.sv con DREAMCAST, fase 1): BIOS de 2 MB y flash de 128 KB que el HPS
+// deja en la DDR3, sin cabecera de imagen. MAP=compat compila la rama Atomiswave de aw_sys.sv (con aw_cart/aw_io de
+// sim/dc/compat/), que tiene los mismos tamaños de memoria y la cabecera "AWG1".
 #pragma once
 #include <cstdint>
 #include <cstdio>
 
 namespace dcmap {
 #ifdef DC_MAP_DREAMCAST
-// TODO fase 1: copiar de rtl/aw_pkg.sv (rama DREAMCAST) cuando exista
-static const uint64_t HDR_AT  = 0x24000000, BIOS_AT = 0x24020000, BIOS_LEN = 0x200000;
-static const uint64_t FLASH_AT = 0x24220000, FLASH_LEN = 0x20000;
+// rtl/aw_pkg.sv, rama DREAMCAST
+static const bool HAS_HDR = false;
+static const uint64_t HDR_AT  = 0x24240000, BIOS_AT = 0x24000000, BIOS_LEN = 0x200000;
+static const uint64_t FLASH_AT = 0x24200000, FLASH_LEN = 0x20000;
 static const uint64_t MAIN_AT = 0x38100000, MAIN_LEN = 0x1000000;
 static const uint64_t VRAM_AT = 0x39100000, VRAM_LEN = 0x800000;
 static const uint64_t SND_AT  = 0x39900000, SND_LEN  = 0x200000;
 #else
 // compatibilidad (aw_pkg.sv sin NAOMI)
+static const bool HAS_HDR = true;
 static const uint64_t HDR_AT  = 0x24000000, BIOS_AT = 0x24020000, BIOS_LEN = 0x20000;
 static const uint64_t FLASH_AT = 0x39B00000, FLASH_LEN = 0x20000;   // (la SRAM de respaldo hace de flash)
 static const uint64_t MAIN_AT = 0x38100000, MAIN_LEN = 0x1000000;

@@ -23,10 +23,10 @@ ocupación), los tiempos de la FPGA (para eso está Quartus, abajo) y la velocid
 | Herramientas | `tools/` | comparación de imágenes, informe contra Flycast |
 | Quartus | `../quartus/`, `.github/workflows/quartus.yml` | compilar en GitHub Actions y medir recursos y tiempos |
 
-Modo de compatibilidad: mientras la fase 1 no tenga el mapa de memoria propio del Dreamcast, el simulador compila la
-rama Atomiswave de `aw_sys.sv` con `compat/aw_cart.sv` y `compat/aw_io.sv` (sus memorias ya tienen los tamaños del
-Dreamcast: 16 MB principal, 8 MB de video, 2 MB de sonido). Cuando exista el mapa propio: `MAP=dreamcast ./build.sh`
-y copiar las direcciones a `inc/dcmap.h`.
+Mapa de memoria: por defecto el del Dreamcast (fase 1: `DREAMCAST` y los demás macros de `Dreamcast.qsf`, con el
+GD-ROM sin disco y el mando estándar), con la BIOS y la flash donde las deja el HPS (`inc/dcmap.h`, copiado de
+`rtl/aw_pkg.sv`). `MAP=compat ./build.sh` compila en cambio la rama Atomiswave de `aw_sys.sv` con
+`compat/aw_cart.sv` y `compat/aw_io.sv`, que fue lo que se usó antes de la fase 1.
 
 ## Requisitos
 
@@ -61,6 +61,8 @@ Opciones principales (`./obj/dcsim --help` da todas):
 | `--cpu-mhz`, `--sys-mhz` | relojes (72 y 81 MHz por defecto, como el core) |
 | `--ddr-lat`, `--ddr-busy`, `--hps-traffic pct largo` | la DDR3 compartida con el ARM |
 | `--maple guion` | mandos por campo (`inc/maple_script.h`): `300+30 0 RIGHT A` |
+| `--cable vga\|rgb\|compuesto` | lo que el puerto A le dice a la BIOS (por defecto compuesto) |
+| `--max-exc n` | corta si el SH-4 toma n excepciones (las pruebas usan 2000) |
 | `--every n`, `--fb`, `--video`, `--wav` | cuadros PNG del conector (y del frame buffer), MP4, audio WAV |
 | `--trace-pc a b`, `--trace-regs a b` | cada PC retirado y cada acceso a registro (con su zona: SB, PVR, TA, AICA, GDROM, MAPLE...) |
 | `--fst a b` | ondas FST para GTKWave en esos campos (binario `obj_trace/dcsim_trace`) |
@@ -98,10 +100,9 @@ llamadas a la BIOS):
   en `pvr_begin_queued_render`, así que ningún programa de KOS con el PVR pasa de su primer cuadro.
 - **RGB565 a 24 bits:** el core repite los bits altos en los bajos; el chip pone ahí FB_R_CTRL.fb_concat (Flycast
   igual). Diferencia de hasta 7 por canal.
-- **Cable:** KallistiOS lee el tipo de cable como VGA (en Flycast, compuesto). Habrá que fijarlo en el puerto A cuando
-  el core tenga su opción de cable.
-- **Maple:** KallistiOS no encuentra ningún mando en el modo de compatibilidad (el Maple de Atomiswave responde con su
-  propio formato); queda para la fase 2.
+- **Cable y mando (resuelto en la fase 1):** con el mapa de compatibilidad KallistiOS veía un cable VGA y ningún mando;
+  con el de la fase 1 ve el cable que se elija (`--cable`) y un "Dreamcast Controller" en A0.
+- **Región:** sin flash cargada, KallistiOS no encuentra la partición 0 y da región -2 (esperado con el arranque mínimo).
 
 ## Comparación con Flycast
 

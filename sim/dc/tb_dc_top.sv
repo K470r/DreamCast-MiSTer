@@ -1,4 +1,4 @@
-// tb_dc_top.sv: la máquina entera (rtl/aw_sys.sv, sin el framework sys/ de MiSTer) con puertos planos para el simulador
+// tb_dc_top.sv: la máquina entera (rtl/aw_sys.sv con DREAMCAST, o la rama Atomiswave en modo compatibilidad, sin el framework sys/ de MiSTer) con puertos planos para el simulador
 // dcsim.cpp. Expone lo que el ARM (HPS) y el framework ven en la placa: el puerto DDR3, el cargador (ioctl), la NVRAM,
 // la salida de video tal como sale al conector (rgb, ce_pix, sincronías, blanking, campo) y el audio, más sondas de
 // depuración tomadas por jerarquía (instrucción retirada del SH-4, excepciones, serie SCIF, accesos a registros, nivel
@@ -18,6 +18,11 @@ module tb_dc_top (
 	output logic        hdr_ok,
 	input  logic [15:0] pad0, pad1, pad2, pad3,
 	input  logic [3:0]  pad_present,
+`ifdef DREAMCAST
+	input  logic [15:0] trig0, trig1, trig2, trig3,   // gatillos de cada mando (holly_maple.sv)
+	input  logic [31:0] axis0, axis1, axis2, axis3,   // palancas (0x80 al centro)
+	input  logic [1:0]  cable,                        // lo que el puerto A le dice a la BIOS: 0 VGA, 2 RGB, 3 compuesto
+`endif
 	input  logic [3:0]  coin,
 	input  logic        spg_fast,
 	input  logic        p240,
@@ -83,7 +88,17 @@ module tb_dc_top (
 );
 	logic [15:0] pads [0:3];
 	assign pads[0] = pad0; assign pads[1] = pad1; assign pads[2] = pad2; assign pads[3] = pad3;
-	aw_sys u_sys (.clk_cpu, .pclk_num(9'd50), .clk, .rst_mem, .rst, .hdr_ok, .pad(pads), .pad_present, .coin,
+`ifdef DREAMCAST
+	logic [15:0] trigs [0:3];
+	logic [31:0] axes [0:3];
+	assign trigs[0] = trig0; assign trigs[1] = trig1; assign trigs[2] = trig2; assign trigs[3] = trig3;
+	assign axes[0] = axis0; assign axes[1] = axis1; assign axes[2] = axis2; assign axes[3] = axis3;
+`endif
+	aw_sys u_sys (.clk_cpu, .pclk_num(9'd50), .clk, .rst_mem, .rst, .hdr_ok, .pad(pads), .pad_present,
+`ifdef DREAMCAST
+		.pad_trig(trigs), .pad_axis(axes), .cable,
+`endif
+		.coin,
 		.p240, .swap(1'b0), .filt(1'b0), .flip(1'b0), .elastic(1'b0), .ta_late(1'b0), .ddr_wovr(3'b000), .spg_fast,
 		.l2_dis(1'b0), .ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb,
 		.audio_l, .audio_r, .audio_att, .ld_we, .ld_addr, .ld_data, .ld_be, .ld_busy,
