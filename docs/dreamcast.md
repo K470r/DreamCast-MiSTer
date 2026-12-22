@@ -44,3 +44,19 @@ Cada quien copia ahí su propio volcado: `dc_boot.bin` como `boot0.rom` y `dc_fl
 
 Falta para ver la BIOS en pantalla: probarla en simulación con un volcado propio y en la placa (necesita Quartus),
 y guardar la flash en la SD.
+
+## Arranque de la BIOS en el simulador (2026-12-22)
+
+Con la BIOS y la flash propias de Edwin (fuera del repo), cable RGB y sin disco, `sim/dc` corrió 430 campos (unos
+7 segundos de consola) sin una sola excepción del SH-4:
+- Campo 152: la BIOS pregunta al GD-ROM (TEST_UNIT) y ve "sin disco".
+- Campo 160: logo de Dreamcast en pantalla; la BIOS espera 100 cuadros a propósito.
+- Campos 260 a 400: fundido a gris y a negro.
+- Campo 410 en adelante: el fondo animado del menú (el agua azul en 3D), dibujado por el PowerVR2 del core.
+
+Lo que falta mirar: los iconos del menú (aparecen más tarde que el campo 430), una franja oscura bajo el logo donde
+va el texto de licencia, y el sonido del arranque.
+
+Hallazgo del simulador, ya corregido: el modelo de SDRAM usaba ráfagas de 4 con la RAM de sonido (aica_sdram.sv
+programa ráfagas de 1), así que cada escritura repetía la mitad alta y la BIOS fallaba en el campo 134 al cargar el
+programa del ARM.
