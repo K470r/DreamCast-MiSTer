@@ -1,5 +1,5 @@
 # Pruebas con KallistiOS (necesita KOS compilado: source $KOS_BASE/environ.sh). Cada .c da un .elf con el mismo nombre.
-TESTS := ta_scene
+TESTS := kos_init ta_scene
 all: $(TESTS:%=%.elf)
 ifdef KOS_BASE
 include $(KOS_BASE)/Makefile.rules

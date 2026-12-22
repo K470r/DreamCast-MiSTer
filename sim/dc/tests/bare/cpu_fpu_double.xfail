@@ -1,0 +1,1 @@
+el SH-4 del core no tiene doble precisión (FPSCR.PR = 1): docs/sh4.md la lista como pendiente

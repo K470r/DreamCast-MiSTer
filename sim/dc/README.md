@@ -81,6 +81,27 @@ la imagen o el sonido que quedó). Hoy:
 - `video_fb`: la CPU llena un frame buffer RGB565 por store queues y programa el modo 640x480 NTSC entrelazado como
   KallistiOS; el cuadro capturado del conector se compara pixel a pixel con el esperado.
 - `aica_tone`: la CPU programa el canal 0 del AICA con un seno en bucle; `audio.wav` debe tener 689 Hz en los dos lados.
+- `cpu_fpu_double`: FPU en doble precisión. Falla conocida (`.xfail`): el SH-4 del core aún no la tiene.
+
+Con KallistiOS (`tests/kos/`, necesita `source environ.sh` de KOS; el arranque mínimo responde lo justo a sus
+llamadas a la BIOS):
+
+- `kos_init`: KallistiOS completo hasta `main()` (temporizadores, interrupciones, hilos, Maple, modo de video).
+- `ta_scene`: triángulo Gouraud, cuadrado plano y triángulo translúcido por el TA, comparado con `ta_scene.ref.png`
+  (el mismo programa en Flycast). Falla conocida por la doble precisión: KallistiOS la usa al armar el fondo.
+
+`run_tests.sh` marca `CONOCIDA` lo que falla con un `.xfail` al lado, y avisa si una falla conocida empieza a pasar.
+
+## Lo que el simulador ya encontró en el core
+
+- **Doble precisión:** el SH-4 no ejecuta instrucciones con FPSCR.PR = 1 (da instrucción ilegal). KallistiOS la usa
+  en `pvr_begin_queued_render`, así que ningún programa de KOS con el PVR pasa de su primer cuadro.
+- **RGB565 a 24 bits:** el core repite los bits altos en los bajos; el chip pone ahí FB_R_CTRL.fb_concat (Flycast
+  igual). Diferencia de hasta 7 por canal.
+- **Cable:** KallistiOS lee el tipo de cable como VGA (en Flycast, compuesto). Habrá que fijarlo en el puerto A cuando
+  el core tenga su opción de cable.
+- **Maple:** KallistiOS no encuentra ningún mando en el modo de compatibilidad (el Maple de Atomiswave responde con su
+  propio formato); queda para la fase 2.
 
 ## Comparación con Flycast
 
