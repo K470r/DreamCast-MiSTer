@@ -54,8 +54,12 @@ Con la BIOS y la flash propias de Edwin (fuera del repo), cable RGB y sin disco,
 - Campos 260 a 400: fundido a gris y a negro.
 - Campo 410 en adelante: el fondo animado del menú (el agua azul en 3D), dibujado por el PowerVR2 del core.
 
-Lo que falta mirar: los iconos del menú (aparecen más tarde que el campo 430), una franja oscura bajo el logo donde
-va el texto de licencia, y el sonido del arranque.
+- Campo 570: la pantalla "Set Date/Time" con 11/27/1998 00:00, texto y recuadro translúcido bien dibujados. Es lo que
+  hace una consola con el reloj del AICA en cero (pila gastada): el core todavía no toma la hora de MiSTer.
+
+Lo que falta mirar: una franja oscura bajo el logo donde va el texto de licencia, el sonido del arranque (los campos
+260 a 580 salen en silencio; el sonido de inicio suena antes) y dar al reloj del AICA la hora de MiSTer para que la
+BIOS no pida la fecha.
 
 Hallazgo del simulador, ya corregido: el modelo de SDRAM usaba ráfagas de 4 con la RAM de sonido (aica_sdram.sv
 programa ráfagas de 1), así que cada escritura repetía la mitad alta y la BIOS fallaba en el campo 134 al cargar el
