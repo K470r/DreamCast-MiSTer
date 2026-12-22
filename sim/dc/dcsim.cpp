@@ -24,7 +24,12 @@
 #ifdef DC_TRACE
 #include "verilated_fst_c.h"
 #endif
+// (el estado privado de Ddr3Port y SdramModel se guarda en los estados: se abren solo aquí)
+#define private public
 #include "ddr3port.h"
+#undef private
+#include "verilated_save.h"
+#include "savestate.h"
 #include "dcmap.h"
 #include "elf_load.h"
 #include "maple_script.h"
@@ -50,6 +55,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t
 using namespace dcmap;
 
 static Vtb_dc_top* t;
+struct VideoCapture;
 static Ddr3Port ddr;
 #ifdef DC_SDRAM_PINS
 static SdramModel sdm;
@@ -179,6 +185,50 @@ static void dumpRegion(const std::string& name, u64 at, u64 len)
 	printf("campo %d: %s escrito\n", field, name.c_str());
 }
 
+// estado del banco (todo lo que no es el RTL); el RTL va aparte con VerilatedSave/Restore
+static int stateField(StateFile& st, VideoCapture& vc, WavWriter& ww, u64& nextSample)
+{
+	st.tag("dcsim-1");
+	st.io(sysClocks); st.io(cpuClocks); st.io(simPs); st.io(nextCpu); st.io(nextSys); st.io(pCpu); st.io(pSys);
+	st.io(retired); st.io(excCount); st.io(hpsPct); st.io(hpsLen); st.io(hpsLeft); st.io(field); st.io(nextSample);
+	st.tag("ddr3");
+	st.io(ddr.lat); st.io(ddr.busyPct); st.io(ddr.rng); st.io(ddr.rdBeats); st.io(ddr.wrBeats); st.io(ddr.pages);
+	st.io(ddr.busy); st.io(ddr.doutReady); st.io(ddr.dout); st.io(ddr.wleft); st.io(ddr.waddr);
+	{
+		uint64_t n = ddr.rq.size(); st.io(n);
+		if (!st.writing) ddr.rq.resize(n);
+		for (auto& r : ddr.rq) { st.io(r.data); st.io(r.left); st.io(r.wait); st.io(r.at); }
+	}
+#ifdef DC_SDRAM_PINS
+	st.tag("sdram");
+	st.io(sdm.rdcap); st.io(sdm.bl); st.io(sdm.refFirst); st.io(sdm.refRun); st.io(sdm.mem); st.io(sdm.cyc); st.io(sdm.modeOk);
+	st.io(sdm.initRefs); st.io(sdm.errors); st.io(sdm.firstErr); st.io(sdm.nAct); st.io(sdm.nRd); st.io(sdm.nWr); st.io(sdm.nPre);
+	st.io(sdm.nRef); st.io(sdm.bank); st.io(sdm.tRef); st.io(sdm.tMrs); st.io(sdm.tRw); st.io(sdm.lastRef); st.io(sdm.rq);
+	st.io(sdm.rdBusFrom); st.io(sdm.rdBusTo); st.io(sdm.wLeft); st.io(sdm.wBank); st.io(sdm.wRow); st.io(sdm.wCol); st.io(sdm.rdFirst);
+#endif
+	st.tag("video");
+	vc.state(st);
+	(void)ww;
+	st.tag("fin");
+	return st.ok;
+}
+static bool saveState(const std::string& n, VideoCapture& vc, WavWriter& ww, u64& ns)
+{
+	VerilatedSave os; os.open((n + ".rtl").c_str()); os << *t; os.close();
+	StateFile st; if (!st.open(n + ".banco", true)) return false;
+	const bool ok = stateField(st, vc, ww, ns); st.close();
+	printf("campo %d: estado guardado en %s.rtl y %s.banco\n", field, n.c_str(), n.c_str());
+	return ok;
+}
+static bool loadState(const std::string& n, VideoCapture& vc, WavWriter& ww, u64& ns)
+{
+	VerilatedRestore is; is.open((n + ".rtl").c_str()); is >> *t; is.close();
+	StateFile st; if (!st.open(n + ".banco", false)) { fprintf(stderr, "no se puede abrir %s.banco\n", n.c_str()); return false; }
+	const bool ok = stateField(st, vc, ww, ns); st.close();
+	if (ok) printf("estado %s cargado: campo %d, reloj %llu\n", n.c_str(), field, (unsigned long long)sysClocks);
+	return ok;
+}
+
 static void usage()
 {
 	puts(
@@ -203,7 +253,10 @@ static void usage()
 "  --dump n zona     vuelca main|vram|snd|flash|all en el campo n\n"
 "  --stats n         informe de velocidad cada n campos (30)\n"
 "  --until texto     termina cuando el SCIF imprime una línea con ese texto (pruebas)\n"
-"  --after n         con --until: sigue n campos más (para ver la imagen que queda)\n");
+"  --after n         con --until: sigue n campos más (para ver la imagen que queda)\n"
+"Estados (para no repetir lo lento):\n"
+"  --save-at n pref  guarda el estado completo al terminar el campo n en pref.rtl y pref.banco\n"
+"  --restore pref    arranca desde un estado guardado (la carga del HPS se omite); --fields cuenta desde allí\n");
 }
 
 int main(int argc, char** argv)
@@ -212,7 +265,8 @@ int main(int argc, char** argv)
 	int fields = 120, every = 0, statsEvery = 30;
 	u64 maxClocks = ~0ull;
 	bool hpsMode = false, fbPng = false, video = false, wav = false, spgFast = false;
-	std::string biosF, flashF, imageF, exeF, stubF, mapleF;
+	std::string biosF, flashF, imageF, exeF, stubF, mapleF, savePref, loadPref;
+	int saveAt = -1;
 	std::vector<std::pair<int, std::string>> dumps;
 	for (int i = 1; i < argc; i++)
 	{
@@ -246,6 +300,8 @@ int main(int argc, char** argv)
 		else if (a == "--stats") statsEvery = atoi(nx());
 		else if (a == "--until") stopOn = nx();
 		else if (a == "--after") stopAfter = atoi(nx());
+		else if (a == "--save-at") { saveAt = atoi(nx()); savePref = nx(); }
+		else if (a == "--restore") loadPref = nx();
 		else if (a[0] == '+') ;   // argumentos de Verilator
 		else { fprintf(stderr, "opción desconocida %s (--help)\n", a.c_str()); return 2; }
 	}
@@ -309,21 +365,30 @@ int main(int argc, char** argv)
 	Verilated::traceEverOn(true);
 #endif
 	t->pad_present = 0x1; t->spg_fast = spgFast; t->p240 = 0; t->audio_att = 0;
-	nextCpu = pCpu; nextSys = pSys;
-	t->rst_mem = 1; t->rst = 1;
-	for (int i = 0; i < 40; i++) step();
-	t->rst_mem = 0;
-	for (int i = 0; i < 40; i++) step();
-	if (hpsMode) hpsLoad();
-	else for (auto& b : blobs) for (size_t k = 0; k < b.d.size(); k++) ddr.wr8(b.at + k, b.d[k]);
-	t->rst = 0;
-
 	VideoCapture vc;
 	WavWriter ww;
+	u64 nextSample = 0;
+	nextCpu = pCpu; nextSys = pSys;
+	if (!loadPref.empty())
+	{
+		if (!loadState(loadPref, vc, ww, nextSample)) return 2;
+		fields += field;
+	}
+	else
+	{
+		t->rst_mem = 1; t->rst = 1;
+		for (int i = 0; i < 40; i++) step();
+		t->rst_mem = 0;
+		for (int i = 0; i < 40; i++) step();
+		if (hpsMode) hpsLoad();
+		else for (auto& b : blobs) for (size_t k = 0; k < b.d.size(); k++) ddr.wr8(b.at + k, b.d[k]);
+		t->rst = 0;
+	}
 	if (wav) ww.open(outDir + "/audio.wav", 44100);
 	FILE* ff = nullptr;
 	auto t0 = std::chrono::steady_clock::now(), tLast = t0;
-	u64 lastSys = 0, lastRet = 0, nextSample = 0;
+	u64 lastSys = sysClocks, lastRet = retired;
+	const int field0 = field;
 	const u64 samplePs = 1000000000000ull / 44100;
 	std::map<std::string, u64> regCount;
 	u64 fieldClk0 = 0;
@@ -404,6 +469,7 @@ int main(int argc, char** argv)
 			tLast = now; lastSys = sysClocks; lastRet = retired; regCount.clear();
 		}
 		(void)fieldClk0;
+		if (field == saveAt) saveState(savePref, vc, ww, nextSample);
 	}
 	std::vector<u8> fr; int w, h; vc.frame(fr, w, h);
 	png_write(outDir + "/frames/last.png", w, h, fr.data());
@@ -411,6 +477,7 @@ int main(int argc, char** argv)
 	if (ff) pclose(ff);
 	ww.close();
 	const double total = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+	const u64 lastSysAll = 0, lastRetAll = 0;   // (cuentas desde el arranque: un estado cargado trae las suyas)
 	FILE* js = fopen((outDir + "/stats.json").c_str(), "w");
 	if (js)
 	{
@@ -418,12 +485,12 @@ int main(int argc, char** argv)
 			"  \"excepciones\": %llu,\n  \"segundos\": %.2f,\n  \"relojes_por_segundo\": %.0f,\n  \"mips_simulados\": %.4f,\n"
 			"  \"segundos_por_campo\": %.3f,\n  \"ddr3_lecturas\": %llu,\n  \"ddr3_escrituras\": %llu,\n  \"video\": \"%dx%d%s\"\n}\n",
 			field, (unsigned long long)sysClocks, (unsigned long long)cpuClocks, (unsigned long long)retired, (unsigned long long)excCount,
-			total, sysClocks / total, retired / total / 1e6, field ? total / field : 0.0, (unsigned long long)ddr.rdBeats,
+			total, (sysClocks - lastSysAll) / total, (retired - lastRetAll) / total / 1e6, field > field0 ? total / (field - field0) : 0.0, (unsigned long long)ddr.rdBeats,
 			(unsigned long long)ddr.wrBeats, w, h, vc.interlaced ? "i" : "p");
 		fclose(js);
 	}
 	printf("fin: %d campos, %llu relojes del sistema, %llu instrucciones, %.1f s (%.1f s por campo), PC final %08X\n", field,
-		(unsigned long long)sysClocks, (unsigned long long)retired, total, field ? total / field : 0.0, (u32)t->dbg[7]);
+		(unsigned long long)sysClocks, (unsigned long long)retired, total, field > field0 ? total / (field - field0) : 0.0, (u32)t->dbg[7]);
 #ifdef DC_TRACE
 	if (fst) fst->close();
 #endif

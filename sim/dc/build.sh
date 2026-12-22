@@ -4,19 +4,20 @@
 #   TRACE=1 ./build.sh    -> obj_trace/dcsim_trace (con ondas FST para GTKWave; más lento)
 #   THREADS=n             hilos de Verilator (por defecto 1; medir con bench.sh)
 #   MEM=snd|main|ddr      RAM de sonido en SDRAM (snd, como el core en la placa), principal en SDRAM, o todo en DDR3
+#   SAVABLE=1             permite --save-at/--load (estados); por defecto encendido, SAVABLE= para apagarlo
 #   MAP=compat|dreamcast  mapa de memoria (compat: la rama Atomiswave de aw_sys.sv con sim/dc/compat/; dreamcast: fase 1)
 set -e
 export PATH=/opt/verilator/bin:$PATH
 S=$(cd "$(dirname "$0")" && pwd)
 R=$S/../../rtl
-MEM=${MEM:-snd}; MAP=${MAP:-compat}; THREADS=${THREADS:-1}
+MEM=${MEM:-snd}; MAP=${MAP:-compat}; THREADS=${THREADS:-1}; SAVABLE=${SAVABLE-1}
 case $MEM in snd) VD=+define+AW_SND_SDRAM; CD=-DAW_SND_SDRAM;; main) VD=+define+AW_MAIN_SDRAM; CD=-DAW_MAIN_SDRAM;; *) VD=; CD=;; esac
 if [ "$MAP" = dreamcast ]; then VD="$VD +define+DREAMCAST"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA=""; else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
 if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trace-structs --trace-depth ${TRACE_DEPTH:-99}"; CD="$CD -DDC_TRACE"; else B=$S/obj; EXE=dcsim; TR=""; fi
 mkdir -p $B
 SH4="$(ls $R/sh4/*_pkg.sv) $R/sh4_fpu.sv $R/sh4_fvec.sv $(ls $R/sh4/*.sv | grep -v _pkg.sv | tr '\n' ' ')"
 cp $R/fsca_quarter.hex $B/
-verilator --cc --exe --build -j ${VJ:-4} -O3 --sv $VD $TR --threads $THREADS --timescale 1ns/1ps \
+verilator --cc --exe --build -j ${VJ:-4} -O3 --sv $VD $TR ${SAVABLE:+--savable} --threads $THREADS --timescale 1ns/1ps \
 	-Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-PINMISSING \
 	$S/../sh4/hs3/verilator_waivers.vlt -I$R --top-module tb_dc_top -Mdir $B -o $EXE \
 	-CFLAGS "-I$S/inc -I$S/../common -O2 -std=c++17 $CD" -LDFLAGS -lz \

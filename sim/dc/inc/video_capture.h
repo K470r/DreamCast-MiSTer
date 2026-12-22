@@ -14,6 +14,7 @@ struct VideoCapture
 	bool hbPrev = true, vbPrev = true, inLine = false, interlaced = false, fieldBit = false;
 	uint64_t fields = 0, hsyncs = 0, pixClocks = 0, lastFieldClk = 0, fieldPeriodClk = 0, lineCount = 0;
 	int lastLines = 0;
+	bool pfld = false; int alt = 0;          // para detectar si el bit de campo alterna (entrelazado)
 	// llamar en cada flanco del reloj del sistema; devuelve true cuando termina un campo
 	bool clock(uint64_t clk, bool ce, bool hb, bool vb, bool fld, uint32_t rgb)
 	{
@@ -25,8 +26,7 @@ struct VideoCapture
 			if (lastFieldClk) fieldPeriodClk = clk - lastFieldClk;
 			lastFieldClk = clk; lastLines = (int)lineCount;
 			// entrelazado si el bit de campo alterna
-			static bool pf = false; static int alt = 0;
-			alt = (fieldBit != pf) ? std::min(alt + 1, 4) : 0; pf = fieldBit; interlaced = alt >= 2;
+			alt = (fieldBit != pfld) ? std::min(alt + 1, 4) : 0; pfld = fieldBit; interlaced = alt >= 2;
 			// tejer el cuadro
 			for (int r = 0; r < actH && r < H; r++)
 			{
@@ -48,6 +48,12 @@ struct VideoCapture
 		}
 		vbPrev = vb;
 		return done;
+	}
+	template <class S> void state(S& st)
+	{
+		st.io(fieldBuf); st.io(frameBuf); st.io(x); st.io(y); st.io(maxX); st.io(maxY); st.io(actW); st.io(actH);
+		st.io(hbPrev); st.io(vbPrev); st.io(inLine); st.io(interlaced); st.io(fieldBit); st.io(fields); st.io(hsyncs);
+		st.io(pixClocks); st.io(lastFieldClk); st.io(fieldPeriodClk); st.io(lineCount); st.io(lastLines); st.io(pfld); st.io(alt);
 	}
 	int frameH() const { return interlaced ? actH * 2 : actH; }
 	// copia compacta del cuadro (w x h)
