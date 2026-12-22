@@ -8,7 +8,7 @@ setlocal
 set "QB=%~1"
 if "%QB%"=="" (echo Falta la carpeta bin64 de Quartus & exit /b 1)
 shift
-"%QB%\quartus_sh" -t sys\build_id.tcl || exit /b 1
+"%QB%\quartus_sh" -t sys\build_id.tcl compile Dreamcast Dreamcast || exit /b 1
 "%QB%\quartus_map" Dreamcast -c Dreamcast || exit /b 1
 :loop
 if "%~1"=="" goto end
