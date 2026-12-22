@@ -6,3 +6,4 @@
 *.vlt text eol=lf
 # Binary
 *.rbf binary
+*.bat text eol=crlf
