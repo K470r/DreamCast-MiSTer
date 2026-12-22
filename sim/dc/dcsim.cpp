@@ -340,14 +340,14 @@ int main(int argc, char** argv)
 			bf.c_str(), d.size(), (unsigned long long)BIOS_LEN); d.resize(BIOS_LEN); }
 		std::vector<u8> bios = d;
 		if (!exeF.empty() && biosF.empty())
-		{	// el programa: en la RAM principal; su entrada en el arranque mínimo (offset 0xFC)
+		{	// el programa: en la RAM principal; su entrada en el arranque mínimo (offset 0x1FC)
 			std::vector<u8> mainRam;
 			u32 lo = ~0u, hi = 0;
 			std::map<u32, u8> bytes;
 			const u32 entry = sh4_load_exe(exeF, [&](u32 a, u8 v) { bytes[a] = v; lo = std::min(lo, a); hi = std::max(hi, a); });
 			if (!entry) return 2;
-			if (bios.size() < 0x100) bios.resize(0x100);
-			for (int k = 0; k < 4; k++) bios[0xFC + k] = (u8)(entry >> (8 * k));
+			if (bios.size() < 0x200) bios.resize(0x200);
+			for (int k = 0; k < 4; k++) bios[0x1FC + k] = (u8)(entry >> (8 * k));   // ENTRY del arranque mínimo
 			mainRam.assign(hi - lo + 1, 0);
 			for (auto& kv : bytes) mainRam[kv.first - lo] = kv.second;
 			blobs.push_back({MAIN_AT + (lo & 0xFFFFFF), mainRam, "programa"});

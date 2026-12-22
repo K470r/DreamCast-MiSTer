@@ -8,6 +8,6 @@ all: $(TESTS:%=%.elf) ../../stub/stub_bios.bin
 %.elf: %.c crt0.S dc_test.h link.ld
 	$(CC) $(CFLAGS) -T link.ld -Wl,--build-id=none -o $@ crt0.S $< -lgcc
 ../../stub/stub_bios.bin: ../../stub/stub_bios.S
-	$(CC) -ml $(MCPU) -nostdlib -c -o /tmp/stub_bios.o $< && $(subst gcc,objcopy,$(CC)) -O binary /tmp/stub_bios.o $@
+	$(CC) -ml $(MCPU) -nostdlib -Wl,-Ttext=0xA0000000 -Wl,--build-id=none -o /tmp/stub_bios.elf $< && $(subst gcc,objcopy,$(CC)) -O binary -j .text /tmp/stub_bios.elf $@
 clean:
 	rm -f *.elf
