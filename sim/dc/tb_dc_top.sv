@@ -1,0 +1,108 @@
+// tb_dc_top.sv: la máquina entera (rtl/aw_sys.sv, sin el framework sys/ de MiSTer) con puertos planos para el simulador
+// dcsim.cpp. Expone lo que el ARM (HPS) y el framework ven en la placa: el puerto DDR3, el cargador (ioctl), la NVRAM,
+// la salida de video tal como sale al conector (rgb, ce_pix, sincronías, blanking, campo) y el audio, más sondas de
+// depuración tomadas por jerarquía (instrucción retirada del SH-4, excepciones, serie SCIF, accesos a registros, nivel
+// de interrupción). Las sondas no cambian el diseño: Verilator solo las lee.
+`ifdef AW_MAIN_SDRAM
+`define AW_SDRAM_PINS
+`endif
+`ifdef AW_SND_SDRAM
+`define AW_SDRAM_PINS
+`endif
+`default_nettype none
+module tb_dc_top (
+	input  logic        clk_cpu,
+	input  logic        clk,
+	input  logic        rst_mem,
+	input  logic        rst,
+	output logic        hdr_ok,
+	input  logic [15:0] pad0, pad1, pad2, pad3,
+	input  logic [3:0]  pad_present,
+	input  logic [3:0]  coin,
+	input  logic        spg_fast,
+	input  logic        p240,
+	input  logic [1:0]  audio_att,
+	// video, como sale hacia el conector
+	output logic        ce_pix,
+	output logic        hblank,
+	output logic        vblank,
+	output logic        hsync,
+	output logic        vsync,
+	output logic        field,
+	output logic [23:0] rgb,
+	output logic signed [15:0] audio_l, audio_r,
+	// cargador (HPS -> DDR3 por ioctl), mientras rst
+	input  logic        ld_we,
+	input  logic [25:0] ld_addr,
+	input  logic [63:0] ld_data,
+	input  logic [7:0]  ld_be,
+	output logic        ld_busy,
+	// NVRAM (guardado en la SD)
+	input  logic        nv_clr, nv_dl, nv_wr, nv_ul,
+	input  logic [16:0] nv_addr,
+	input  logic [7:0]  nv_wdata,
+	output logic [7:0]  nv_rdata,
+	output logic        nv_stall,
+	output logic        sram_wr,
+	// DDR3 (puerto Avalon del HPS)
+	input  logic        ddr_busy,
+	output logic [7:0]  ddr_burst,
+	output logic [28:0] ddr_addr,
+	input  logic [63:0] ddr_dout,
+	input  logic        ddr_dout_ready,
+	output logic        ddr_rd,
+	output logic [63:0] ddr_din,
+	output logic [7:0]  ddr_be,
+	output logic        ddr_we,
+	// depuración
+	output logic [255:0] dbg,
+	output logic [191:0] dbg2,
+	output logic        dbg_reg, dbg_reg_we,
+	output logic [28:0] dbg_reg_addr,
+	output logic [31:0] dbg_reg_wdata,
+	output logic [39:0] dbg_ta,
+	output logic        dbg_ack,
+	output logic [31:0] dbg_rdata,
+	output logic [3:0]  dbg_irl,
+	output logic        dbg_ret_valid,     // en clk_cpu
+	output logic [31:0] dbg_ret_pc,
+	output logic        dbg_exc_valid,
+	output logic [31:0] dbg_exc_pc,
+	output logic [31:0] dbg_exc_ev,
+	output logic        dbg_scif_valid,
+	output logic [7:0]  dbg_scif_data
+`ifdef AW_SDRAM_PINS
+	,
+	output logic [12:0] sd_a,
+	output logic [1:0]  sd_ba,
+	output logic [3:0]  sd_cmd,
+	output logic [15:0] sd_dq_o,
+	output logic        sd_dq_oe,
+	input  logic [15:0] sd_dq_i
+`endif
+);
+	logic [15:0] pads [0:3];
+	assign pads[0] = pad0; assign pads[1] = pad1; assign pads[2] = pad2; assign pads[3] = pad3;
+	aw_sys u_sys (.clk_cpu, .pclk_num(9'd50), .clk, .rst_mem, .rst, .hdr_ok, .pad(pads), .pad_present, .coin,
+		.p240, .swap(1'b0), .filt(1'b0), .flip(1'b0), .elastic(1'b0), .ta_late(1'b0), .ddr_wovr(3'b000), .spg_fast,
+		.l2_dis(1'b0), .ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb,
+		.audio_l, .audio_r, .audio_att, .ld_we, .ld_addr, .ld_data, .ld_be, .ld_busy,
+		.nv_clr, .nv_dl, .nv_wr, .nv_ul, .nv_addr, .nv_wdata, .nv_rdata, .nv_stall, .sram_wr,
+		.ddr_busy, .ddr_burst, .ddr_addr, .ddr_dout, .ddr_dout_ready, .ddr_rd, .ddr_din, .ddr_be, .ddr_we,
+		.dbg, .dbg2, .dbg3(), .dbg_reg, .dbg_reg_we, .dbg_reg_addr, .dbg_reg_wdata, .dbg_ta
+`ifdef AW_SDRAM_PINS
+		, .sd_a, .sd_ba, .sd_cmd, .sd_dq_o, .sd_dq_oe, .sd_dq_i
+`endif
+		);
+	assign dbg_ack = u_sys.r_ack;
+	assign dbg_rdata = u_sys.r_rdata;
+	assign dbg_irl = u_sys.irl;
+	assign dbg_ret_valid = u_sys.ret_valid;
+	assign dbg_ret_pc = u_sys.ret_pc;
+	assign dbg_exc_valid = u_sys.exc_v;
+	assign dbg_exc_pc = u_sys.exc_pc;
+	assign dbg_exc_ev = u_sys.exc_ev;
+	assign dbg_scif_valid = u_sys.u_cpu.o_SCIF_TX_VALID;
+	assign dbg_scif_data = u_sys.u_cpu.o_SCIF_TX_DATA;
+endmodule
+`default_nettype wire
