@@ -112,7 +112,7 @@ module holly_ch2
 
 	assign ta_valid = (st == S_FIFO) && (fn != 6'd0) && (path == P_POLY);
 	assign ta_data = half ? head[63:32] : head[31:0];
-`ifdef NAOMI
+`ifdef CH2_YUV
 	// The YUV converter, as Flycast's YUV_data and YUV_ConvertMacroBlock (pvr_mem.cpp): the stream comes in macroblocks
 	// of 384 bytes (48 beats: U 8 x 8, V 8 x 8, then the luma's four 8 x 8 blocks, left top, right top, left bottom,
 	// right bottom), each written to video memory (the 64-bit path) as 16 lines of 16 YUV 4:2:2 pixels (U Y0 V Y1 a
@@ -188,7 +188,7 @@ module holly_ch2
 					m_be = dst_w[20] ? 8'hF0 : 8'h0F;
 				end
 			end
-`ifdef NAOMI
+`ifdef CH2_YUV
 			S_YOUT:
 				if (yph == 2'd2)
 				begin
@@ -217,7 +217,7 @@ module holly_ch2
 			fm[fwp[4:0]] <= m_rdata;
 			fwp <= fwp + 6'd1;
 		end
-`ifdef NAOMI
+`ifdef CH2_YUV
 		yuv_done <= 1'b0;
 		yb_q <= yb[yra];
 		if (ypop)
@@ -290,7 +290,7 @@ module holly_ch2
 					half <= !half;
 					if (half) frp <= frp + 6'd1;
 				end
-`ifdef NAOMI
+`ifdef CH2_YUV
 				if (ypop)
 				begin
 					frp <= frp + 6'd1;
@@ -300,7 +300,7 @@ module holly_ch2
 				if (rd_left == 22'd0 && pend == 6'd0 && fn == 6'd0 && !m_rvalid)
 					st <= S_END;
 			end
-`ifdef NAOMI
+`ifdef CH2_YUV
 			S_YOUT:
 			begin
 				pend <= pend - {5'd0, m_rvalid};
@@ -407,7 +407,7 @@ module holly_ch2
 		begin
 			st <= S_IDLE;
 			fwp <= 6'd0; frp <= 6'd0; pend <= 6'd0;
-`ifdef NAOMI
+`ifdef CH2_YUV
 			yi <= '0; ycnt <= '0; yblocks <= '0; yph <= 2'd0;
 `endif
 		end

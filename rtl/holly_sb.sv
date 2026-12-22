@@ -163,7 +163,7 @@ module holly_sb (
 			gdstar <= '0; gdlen <= '0; gddir <= 1'b0; gden <= 1'b0; gdst <= 1'b0;
 			adstag <= '0; adstar <= '0; adlen <= '0; addir <= 1'b0; aden <= 1'b0; adst <= 1'b0;
 			pdst <= 1'b0; sdst <= 1'b0; e1st <= 1'b0; e2st <= 1'b0; ddst <= 1'b0;
-`ifdef NAOMI
+`ifdef SB_MMSEL1
 			// SB_MMSEL is 1 after reset (Flycast's maple_Reset): the NAOMI BIOS never writes it
 			lmmode0 <= 1'b0; lmmode1 <= 1'b0; mmsel <= 1'b1;
 `else

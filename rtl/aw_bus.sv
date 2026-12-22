@@ -114,7 +114,7 @@ module aw_bus #(
 	                                    // the most in the last 2^20 clocks (8), and how many there were in them (16)
 );
 	// ---------------------------------------------------------------- where an address goes
-	typedef enum logic [2:0] { T_NONE, T_DDR, T_DDR32, T_REG, T_TA, T_YUV, T_ROM } tgt_t;
+	typedef enum logic [2:0] { T_NONE, T_DDR, T_DDR32, T_REG, T_TA, T_YUV, T_ROM, T_FLASH } tgt_t;
 	tgt_t       d_tgt;
 	logic [25:0] d_word;                // DDR3 word (T_DDR, T_DDR32, T_ROM)
 	logic       d_lane;                 // T_DDR32: the half
@@ -143,6 +143,22 @@ module aw_bus #(
 			// the operand cache's RAM (CCR.ORA, OIX 0: 0x7C000000-0x7FFFFFFF, uncached): 8 KB, address bit 13 the area,
 			// 11:0 the byte, repeating
 			3'd7: begin d_tgt = T_DDR; d_word = aw_pkg::ORAM_BASE + {16'd0, a[13], a[11:3]}; end
+`elsif DREAMCAST
+			// Dreamcast: BIOS ROM 2 MB, the flash 128 KB (mirrored to 0x003FFFFF; writes are its commands: T_FLASH),
+			// sound RAM 2 MB, video memory 8 MB, main RAM 16 MB; the operand cache's RAM as on the NAOMI
+			3'd0:
+				if (a[24:21] == 4'd0) begin d_tgt = T_ROM; d_word = BIOS_BASE + {8'd0, a[20:3]}; end
+				else if (a[24:21] == 4'd1) begin d_tgt = q_write ? T_FLASH : T_DDR; d_word = SRAM_BASE + {12'd0, a[16:3]}; end
+				else if (a[24:23] == 2'b01) begin d_tgt = T_DDR; d_word = SND_BASE + {8'd0, a[20:3]}; end
+			3'd1:
+				if (!a[24]) begin d_tgt = T_DDR; d_word = VRAM_BASE + {6'd0, a[22:3]}; end
+				else begin d_tgt = T_DDR32; d_word = VRAM_BASE + {6'd0, a[21:2]}; d_lane = a[22]; end
+			3'd3: begin d_tgt = T_DDR; d_word = MAIN_BASE + {5'd0, a[23:3]}; end
+			3'd4:
+				if (!a[24]) d_tgt = a[23] ? T_YUV : T_TA;
+				else if (a[25] ? !lmmode1 : !lmmode0) begin d_tgt = T_DDR; d_word = VRAM_BASE + {6'd0, a[22:3]}; end
+				else begin d_tgt = T_DDR32; d_word = VRAM_BASE + {6'd0, a[21:2]}; d_lane = a[22]; end
+			3'd7: begin d_tgt = T_DDR; d_word = aw_pkg::ORAM_BASE + {16'd0, a[13], a[11:3]}; end
 `else
 			3'd0:
 				if (a[24:21] == 4'd0) begin d_tgt = T_ROM; d_word = BIOS_BASE + {12'd0, a[16:3]}; end
@@ -166,7 +182,10 @@ module aw_bus #(
 			if (a[24:0] >= 25'h05F_6800 && a[24:0] < 25'h05F_8000) begin d_tgt = T_REG; d_dev = (a[24:8] == 17'h05F70) ? 3'd1 : 3'd0; end
 			else if (a[24:0] >= 25'h05F_8000 && a[24:0] < 25'h05F_A000) begin d_tgt = T_REG; d_dev = 3'd2; end
 `ifndef NAOMI
+`ifndef DREAMCAST
+			// (the Dreamcast's modem is not fitted: its area reads 0)
 			else if (a[24:11] == 14'h0C00) begin d_tgt = T_REG; d_dev = 3'd3; end        // 0x00600000-0x006007FF
+`endif
 `endif
 			else if (a[24:15] == 10'h0E0) begin d_tgt = T_REG; d_dev = 3'd4; end         // 0x00700000-0x00707FFF
 			else if (a[24:4] == 21'h07_1000) begin d_tgt = T_REG; d_dev = 3'd5; end      // 0x00710000-0x0071000F
@@ -174,7 +193,33 @@ module aw_bus #(
 	end
 
 	// ---------------------------------------------------------------- the transaction
-	typedef enum logic [3:0] { S_IDLE, S_SRD, S_SRDW, S_SWR, S_LRD, S_LRDW, S_LWG, S_LWDDR, S_LWTA, S_REG, S_ANS, S_L2A, S_L2B, S_L2R } st_t;
+	typedef enum logic [3:0] { S_IDLE, S_SRD, S_SRDW, S_SWR, S_LRD, S_LRDW, S_LWG, S_LWDDR, S_LWTA, S_REG, S_ANS, S_L2A, S_L2B, S_L2R,
+		S_FLW, S_FER } st_t;
+
+	// ---------------------------------------------------------------- the Dreamcast's flash (DREAMCAST)
+	// An MBM29LV002-style part, 128 KB in DDR3 at SRAM_BASE, read as memory. Byte writes are its commands (AMD's:
+	// AA to 555 or AAA, 55 to 2AA or 2AAA, then A0 program, 80 erase, 90 the ID); a program writes the byte at once,
+	// an erase fills its sector (or the chip) with FF in bursts of 32 words before the write is answered, so a status
+	// poll (DQ7) finds it done. Sectors: SA0 0x00000 64 KB, SA1 0x10000 32 KB, SA2 0x18000 8 KB, SA3 0x1A000 8 KB
+	// (the factory settings: protected, never programmed or erased), SA4 0x1C000 16 KB. The ID mode answers the next
+	// read: 0x04 the maker, 0xB0 the part, at byte 2 whether the sector is protected.
+	typedef enum logic [2:0] { F_NORM, F_ID1, F_ID2, F_PROG, F_ER1, F_ER2, F_ER3 } fst_t;
+	fst_t        fst;
+	logic        fsel;                   // the ID mode: the next read of the flash answers it
+	logic [13:0] f_ew;                   // erase: the burst's first word (of 16384)
+	logic [14:0] f_end;                  // erase: the word after the last
+	logic [1:0]  f_bo;                   // the written byte's lane
+	logic [16:0] f_a;                    // its address
+	logic [7:0]  f_v;                    // its value
+	always_comb
+	begin
+		f_bo = wstrb[0] ? 2'd0 : wstrb[1] ? 2'd1 : wstrb[2] ? 2'd2 : 2'd3;
+		f_a = {addr[16:2], f_bo};
+		f_v = wdata[8 * f_bo +: 8];
+	end
+	wire f_555 = (f_a[11:0] == 12'h555) || (f_a[11:0] == 12'hAAA);
+	wire f_2aa = (f_a[15:0] == 16'h02AA) || (f_a[15:0] == 16'h2AAA) || (f_a[11:0] == 12'h555);
+	wire f_sa3 = (f_a[16:13] == 4'b1101);
 	st_t st;
 	tgt_t       tgt;
 	logic [25:0] word;
@@ -404,6 +449,14 @@ module aw_bus #(
 				tw_last = (k == 3'd7);
 			end
 			S_REG: r_req[dev] = !rq_sent;
+			S_FER:
+			begin
+				m_we = 1'b1;
+				m_addr = SRAM_BASE + {12'd0, f_ew};
+				m_burst = 8'd32;
+				m_wdata = '1;
+				m_be = 8'hFF;
+			end
 			default: ;
 		endcase
 		// a single word into the TA
@@ -426,7 +479,7 @@ module aw_bus #(
 			S_IDLE:
 				if (q_valid)
 				begin
-					tgt <= d_tgt; word <= d_word; dev <= d_dev;
+					tgt <= d_tgt; word <= d_word; dev <= d_dev; ans <= 32'd0;
 					addr <= q_addr; wdata <= q_wdata; wstrb <= q_wstrb; write <= q_write; burst <= q_burst;
 					lane <= (d_tgt == T_DDR32) ? d_lane : q_addr[2];
 					rq_sent <= 1'b0;
@@ -454,6 +507,7 @@ module aw_bus #(
 						case (d_tgt)
 							T_DDR, T_DDR32, T_TA: st <= S_SWR;
 							T_REG: st <= S_REG;
+							T_FLASH: st <= S_FLW;
 							default: begin ans <= 32'd0; st <= S_ANS; end
 						endcase
 					else
@@ -462,6 +516,16 @@ module aw_bus #(
 							T_REG: st <= S_REG;
 							default: begin ans <= 32'd0; st <= S_ANS; end
 						endcase
+`ifdef DREAMCAST
+					// the flash's ID mode: this read answers it (as bytes in every lane), then the flash reads as memory
+					if (fsel && !q_write && (q_addr[28:26] == 3'd0) && (q_addr[24:21] == 4'd1))
+					begin
+						fsel <= 1'b0;
+						ans <= {4{(q_addr[1:0] == 2'd0) ? 8'h04 : (q_addr[1:0] == 2'd1) ? 8'hB0 :
+						          (q_addr[1:0] == 2'd2) ? {7'd0, q_addr[16:13] == 4'b1101} : 8'h00}};
+						st <= S_ANS;
+					end
+`endif
 					// main RAM: by the second-level cache (a line write goes there after it is gathered)
 					if (L2_EN && (q_addr[28:26] == 3'd3) && !(q_burst && q_write)) st <= S_L2A;
 				end
@@ -612,11 +676,63 @@ module aw_bus #(
 					st <= S_IDLE;
 				end
 			end
+			S_FLW:
+			begin
+				// a byte written to the flash: its command (an unexpected one, or F0, back to reading)
+				logic done;
+				done = 1'b1;
+				fst <= F_NORM;
+				case (fst)
+					F_NORM: if (f_555 && f_v == 8'hAA) fst <= F_ID1;
+					F_ID1:  if (f_2aa && f_v == 8'h55) fst <= F_ID2;
+					F_ID2:
+						if (f_555 && f_v == 8'h80) fst <= F_ER1;
+						else if (f_555 && f_v == 8'hA0) fst <= F_PROG;
+						else if (f_555 && f_v == 8'h90) fsel <= 1'b1;
+					F_PROG: if (!f_sa3) begin done = 1'b0; st <= S_SWR; end     // the byte into DDR3 (word, lane, strobe)
+					F_ER1:  if (f_555 && f_v == 8'hAA) fst <= F_ER2;
+					F_ER2:  if (f_2aa && f_v == 8'h55) fst <= F_ER3;
+					F_ER3:
+						if (f_555 && f_v == 8'h10) begin done = 1'b0; f_ew <= 14'd0; f_end <= 15'h4000; st <= S_FER; end
+						else if (f_v == 8'h30)
+						begin
+							// the sector's words (SA3 none)
+							done = f_sa3;
+							st <= f_sa3 ? S_IDLE : S_FER;
+							if (!f_a[16]) begin f_ew <= 14'h0000; f_end <= 15'h2000; end
+							else if (!f_a[15]) begin f_ew <= 14'h2000; f_end <= 15'h3000; end
+							else if (!f_a[14]) begin f_ew <= 14'h3000; f_end <= 15'h3400; end
+							else begin f_ew <= 14'h3800; f_end <= 15'h4000; end
+						end
+					default: ;
+				endcase
+				if (f_v == 8'hF0) begin fst <= F_NORM; fsel <= 1'b0; done = 1'b1; st <= S_IDLE; end
+				if (done)
+				begin
+					a_push <= 1'b1; a_data <= 32'd0;
+					st <= S_IDLE;
+				end
+			end
+			S_FER:
+				// a burst of 32 words of FF; past SA3 (protected) after SA2
+				if (w_take)
+				begin
+					nb <= nb + 6'd1;
+					if (nb == 6'd31)
+					begin
+						logic [14:0] nx;
+						nb <= 6'd0;
+						nx = {1'b0, f_ew} + 15'd32;
+						if (nx == 15'h3400) nx = 15'h3800;
+						f_ew <= nx[13:0];
+						if (nx >= f_end) begin a_push <= 1'b1; a_data <= 32'd0; st <= S_IDLE; end
+					end
+				end
 			S_ANS:
 			begin
 				// nothing there: one answer, or 8 for a line read
 				a_push <= 1'b1;
-				a_data <= 32'd0;
+				a_data <= ans;
 				k <= k + 3'd1;
 				if (!(burst && !write) || k + 3'd1 == first) st <= S_IDLE;
 			end
@@ -646,6 +762,7 @@ module aw_bus #(
 		if (rst)
 		begin
 			st <= S_IDLE;
+			fst <= F_NORM; fsel <= 1'b0;
 			dbg_unmapped <= '0;
 			main <= 1'b0;
 			sw_on <= 1'b1; sw_i <= 12'd0; tainted <= 1'b1;

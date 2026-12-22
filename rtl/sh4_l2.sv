@@ -110,7 +110,7 @@ module sh4_l2 #(
 	assign C.req_ready = (st == S_IDLE) && !o_valid && (!f_valid || B.req_ready) && !(u_pend && !r_burst) &&
 	                     !(bk_act && (C.req_write || !c_main));
 	wire         c_take = C.req_valid && C.req_ready;
-`ifdef NAOMI
+`ifdef SH4_ORA
 	// NAOMI: the operand cache's RAM half (CCR.ORA, which the BIOS sets: its stack lives there). cache_pkg.sv leaves
 	// 0x7C000000-0x7FFFFFFF uncached, so its accesses come here as single ones (physical area 7); they are answered
 	// from 8 KB of block RAM (OIX 0: address bit 13 the area, 11:0 the byte, repeating), a write at once, a read the
@@ -342,7 +342,7 @@ module sh4_l2 #(
 					f_burst <= C.req_burst;
 					kill <= tok_one && (tok_set == C.req_addr[15:5]);
 					tconf <= fsm_tw && (t_wa == C.req_addr[15:5]);
-`ifdef NAOMI
+`ifdef SH4_ORA
 					if (c_oram)
 					begin
 						if (C.req_write) begin o_valid <= 1'b1; o_data <= 32'd0; end

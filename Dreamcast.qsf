@@ -54,6 +54,12 @@ set_global_assignment -name SEED 5
 
 # el core de Dreamcast: el RTL compartido (aw_*) con el mapa de memoria de Dreamcast (docs/dreamcast.md)
 set_global_assignment -name VERILOG_MACRO "DREAMCAST=1"
+# lo que la Dreamcast comparte con la NAOMI: la RAM del caché de operandos (CCR.ORA), el conversor YUV de CH2,
+# SB_MMSEL en 1 tras el reset y el registro de versión de la CPU en 0xFF000030
+set_global_assignment -name VERILOG_MACRO "SH4_ORA=1"
+set_global_assignment -name VERILOG_MACRO "CH2_YUV=1"
+set_global_assignment -name VERILOG_MACRO "SB_MMSEL1=1"
+set_global_assignment -name VERILOG_MACRO "SH4_VER=1"
 # sound RAM (8 MB) in the SDRAM module (rtl/aica_sdram.sv), as the Atomiswave core's releases since 2026-12-11: no
 # wave cache and no ARM data cache in front of DDR3 (room); the core then needs the SDRAM module
 set_global_assignment -name VERILOG_MACRO "AW_SND_SDRAM=1"

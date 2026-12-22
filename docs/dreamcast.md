@@ -25,3 +25,20 @@ repositorio; casi todo lo de ahí (SH-4, Holly, AICA, DDR3) sigue valiendo.
 Main_MiSTer carga sin cambios `boot0.rom` y `boot1.rom` de la carpeta del core (`games/Dreamcast`) con los índices
 0x00 y 0x40. El core los copia a la DDR3 por el puerto de carga de `aw_sys` y suelta el reset cuando terminan.
 Cada quien copia ahí su propio volcado: `dc_boot.bin` como `boot0.rom` y `dc_flash.bin` como `boot1.rom`.
+
+## Estado de la fase 1 (2026-12-22)
+
+- `aw_pkg.sv`: rama `DREAMCAST` con el mapa de DDR3 (BIOS 2 MB, flash 128 KB, 16 MB de RAM principal, 8 MB de VRAM,
+  2 MB de RAM de sonido).
+- `aw_bus.sv`: área 0 de Dreamcast; la flash responde a los comandos tipo AMD (programar, borrar sector o chip, leer
+  el ID 0x04/0xB0) y el sector SA3 (0x1A000, datos de fábrica) queda protegido. El módem no existe: lee 0.
+- `dc_gdrom.sv`: unidad GD-ROM sin disco (registros ATA y comandos SPI básicos), con su interrupción en ISTEXT bit 0.
+- `holly_maple.sv`: mando estándar de Dreamcast (caps FE060F00, botones, gatillos y stick analógico) en los 4 puertos.
+- `sh4_periph.sv`: puerto A con el tipo de cable (RGB, compuesto o VGA desde el OSD) y la respuesta al sondeo de la BIOS.
+- Macros compartidos con la NAOMI: `SH4_ORA` (RAM del caché de operandos), `CH2_YUV` (conversor YUV), `SB_MMSEL1`,
+  `SH4_VER`.
+- `Dreamcast.sv`: carga `boot0.rom` y `boot1.rom`, mando de MiSTer a mando de Dreamcast, opción de cable en el OSD.
+- `sim/dc/lint.sh`: revisión con Verilator del sistema y del top (pasa).
+
+Falta para ver la BIOS en pantalla: probarla en simulación con un volcado propio y en la placa (necesita Quartus),
+y guardar la flash en la SD.

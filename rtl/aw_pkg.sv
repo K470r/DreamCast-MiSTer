@@ -25,6 +25,26 @@ package aw_pkg;
 	localparam int MAIN_W = 22;                         // 64-bit words of main RAM: address bits
 	localparam int VRAM_W = 21;                         // of video memory
 	localparam int SND_W  = 20;                         // of sound RAM
+`elsif DREAMCAST
+	// Dreamcast (docs/dreamcast.md): the Atomiswave's sizes (16 MB main RAM, 8 MB video memory, 2 MB sound RAM), a 2 MB
+	// BIOS ROM and the 128 KB flash in SRAM_BASE's place; no image header and no cartridge (HDR_BASE and CART_BASE are
+	// kept for the shared code: nothing is loaded there). boot0.rom and boot1.rom go to BIOS_BASE and SRAM_BASE.
+	localparam bit NAOMI = 1'b0;
+	localparam logic [25:0] BIOS_BASE = 26'h080_0000;   // byte 0x24000000: the BIOS, 2 MB
+	localparam logic [25:0] SRAM_BASE = 26'h084_0000;   // byte 0x24200000: the flash, 128 KB
+	localparam logic [25:0] ORAM_BASE = 26'h084_4000;   // byte 0x24220000: the operand cache's RAM half (aw_bus's path)
+	localparam logic [25:0] HDR_BASE  = 26'h084_8000;   // byte 0x24240000: (unused)
+	localparam logic [25:0] CART_BASE = 26'h088_0000;   // byte 0x24400000: (unused; the GD-ROM's buffers later)
+	localparam logic [25:0] MAIN_BASE = 26'h302_0000;   // byte 0x38100000: main RAM, 16 MB
+	localparam logic [25:0] VRAM_BASE = 26'h322_0000;   // byte 0x39100000: video memory, 8 MB (the 64-bit path's layout)
+	localparam logic [25:0] SND_BASE  = 26'h332_0000;   // byte 0x39900000: sound RAM, 2 MB
+	localparam logic [25:0] FB_BASE   = 26'h340_0000;   // byte 0x3A000000: the frame buffer
+	localparam logic [25:0] TAF_BASE  = 26'h344_0000;   // byte 0x3A200000: the tile accelerator FIFO's ring, 1 MB
+	localparam logic [25:0] LIST_BASE = 26'h348_0000;   // byte 0x3A400000: the tile lists, four pictures (8 MB each)
+	localparam logic [25:0] SNAP_BASE = 26'h388_0000;   // byte 0x3C400000: the renderer's copy of video memory, 8 MB
+	localparam int MAIN_W = 21;
+	localparam int VRAM_W = 20;
+	localparam int SND_W  = 18;
 `else
 	localparam bit NAOMI = 1'b0;
 	localparam logic [25:0] HDR_BASE  = 26'h080_0000;   // byte 0x24000000: the image's header ("AWG1", key, size)

@@ -19,6 +19,11 @@
 // until the next vblank-out (occ_end) or a pattern 4: SB_MDST stays set meanwhile (holly_pvr.sv clears it at the aimed
 // line or at vblank-in, without the interrupt), as Flycast's SDCKBOccupied.
 // SB_MDST's done (holly_sb md_done, ISTNRM bit 12) when the last transfer is answered. One word at a time over DDR3.
+// With DREAMCAST (the Dreamcast core) the controller is the console's standard pad (Flycast's maple_sega_controller):
+// its caps FE060F00, pad[b] in the Dreamcast's button bits (1 = pressed: 0 C, 1 B, 2 A, 3 Start, 4 up, 5 down, 6 left,
+// 7 right, 8 Z, 9 Y, 10 X, 11 D; the standard pad has no C, Z, D or second D-pad, which read released), trig[b] its
+// analogue triggers (L in 15:8, R in 7:0; 0 released) and axis[b] its stick (X in 7:0, Y in 15:8, 0x80 centred;
+// 31:16 0x8080).
 `default_nettype none
 module holly_maple
 	import aw_pkg::*;
@@ -32,6 +37,7 @@ module holly_maple
 	input  logic [15:0] pad [0:3],      // AW key bits, 1 = pressed: 0 BTN2, 1 BTN1, 2 BTN0, 3 START, 4 UP, 5 DOWN,
 	                                    // 6 LEFT, 7 RIGHT, 9 BTN4, 10 BTN3, 13 SERVICE, 14 TEST
 	input  logic [31:0] axis [0:3],     // the controller's analogue axes 2 to 5
+	input  logic [15:0] trig [0:3],     // (DREAMCAST) the pad's triggers
 	input  logic [3:0]  gun,            // the bus's device is a light gun
 	input  logic [3:0]  gun_trig,       // its trigger
 	output logic        occ_set,        // a gun is aimed (pattern 2 on its bus)
@@ -54,7 +60,11 @@ module holly_maple
 	function automatic logic [31:0] status_word(input logic [5:0] i);
 		case (i)
 			6'd0: return 32'h01000000;
+`ifdef DREAMCAST
+			6'd1: return 32'hFE060F00;
+`else
 			6'd1: return 32'hFF663F00;
+`endif
 			6'd2: return 32'h00000000;
 			6'd3: return 32'h00000000;
 			6'd4: return 32'h724400FF;
@@ -153,7 +163,11 @@ module holly_maple
 	// the controller's buttons on bus b, as maple_atomiswave_controller::getButtonState (active low, 16 bits)
 	function automatic logic [15:0] buttons(input logic [15:0] p);
 		logic [15:0] k;
+`ifdef DREAMCAST
+		k = ~(p & 16'h06FE);                // the standard pad: no C, Z, D or second D-pad
+`else
 		k = ~p;
+`endif
 		if (k[4] == 1'b0 && k[5] == 1'b0) begin k[4] = 1'b1; k[5] = 1'b1; end
 		if (k[6] == 1'b0 && k[7] == 1'b0) begin k[6] = 1'b1; k[7] = 1'b1; end
 		return k;
@@ -170,7 +184,11 @@ module holly_maple
 		else if (resp == 8'd8)
 			case (i)
 				6'd1: ans = 32'h0100_0000;
+`ifdef DREAMCAST
+				6'd2: ans = {trig[bus], buttons(pad[bus])};
+`else
 				6'd2: ans = isgun ? {16'h0000, 13'h1FFF, !gun_trig[bus], 2'b11} : {16'h8080, buttons(pad[bus])};
+`endif
 				default: ans = isgun ? 32'h8080_8080 : axis[bus];
 			endcase
 		else ans = isgun ? gun_word(i - 6'd1) : status_word(i - 6'd1);

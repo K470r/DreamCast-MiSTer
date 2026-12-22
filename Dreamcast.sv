@@ -87,8 +87,8 @@ endcase
 wire        fs_int = (ar == 2'd1) && (scale_sel != 3'd0) && (HDMI_WIDTH != 12'd0) && (HDMI_HEIGHT != 12'd0);
 
 `include "build_id.v"
-// No file line: the games come from .mra files only. Service menu (T12) holds the cabinet's Test switch (the BIOS's
-// test menu). The DV1 / CRT build (MISTER_DEBUG_NOHDMI: no HDMI scaler) leaves out what only the scaler uses, as the
+// No file line yet: the BIOS (boot0.rom) and the flash (boot1.rom) load from games/Dreamcast when the core starts;
+// discs come in phase 2. The DV1 / CRT build (MISTER_DEBUG_NOHDMI: no HDMI scaler) leaves out what only the scaler uses, as the
 // Atomiswave core's: the HDMI deinterlace, Aspect ratio and Scale lines, video_freak, and the scandoubler (31 kHz VGA).
 localparam CONF_STR = {
 	"Dreamcast;;",
@@ -116,9 +116,7 @@ localparam CONF_STR = {
 	"P1-,Use it at your own risk.;",
 	"-;",
 	"O[15:14],Audio level,0 dB,-6 dB,-12 dB,-18 dB;",
-	"O[10],Autosave NVRAM,On,Off;",
-	"T[11],Save NVRAM;",
-	"T[12],Service menu;",
+	"O[18:17],Video cable,RGB,Composite,VGA;",
 	"-;",
 `ifndef MISTER_DEBUG_NOHDMI
 	"O[122:121],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
@@ -126,8 +124,8 @@ localparam CONF_STR = {
 	"-;",
 `endif
 	"R0,Reset;",
-	"J1,Button 1,Button 2,Button 3,Button 4,Button 5,Button 6,Start,Coin,Test,Service;",
-	"jn,Y,X,L,B,A,R,Start,Select,L2,R2;",
+	"J1,A,B,X,Y,L,R,Start;",
+	"jn,A,B,X,Y,L,R,Start;",
 	"V,v",`BUILD_DATE
 };
 
@@ -161,10 +159,7 @@ wire   [7:0] ioctl_dout;
 wire  [31:0] joystick_0, joystick_1, joystick_2, joystick_3;
 
 wire         ioctl_upload;
-wire   [7:0] nv_rdata;
-wire         nv_stall;
-reg          nv_req = 1'b0;
-localparam [7:0] NV_INDEX = 8'd4;     // the backup SRAM: the MRA's <nvram index="4" size="32768"/>
+wire  [15:0] joystick_l_analog_0, joystick_l_analog_1, joystick_l_analog_2, joystick_l_analog_3;
 
 hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1)) hps_io   // (the menu text in a block RAM: room)
 (
@@ -183,6 +178,10 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1)) hps_io   // (the menu text in a
 	.joystick_1(joystick_1),
 	.joystick_2(joystick_2),
 	.joystick_3(joystick_3),
+	.joystick_l_analog_0(joystick_l_analog_0),
+	.joystick_l_analog_1(joystick_l_analog_1),
+	.joystick_l_analog_2(joystick_l_analog_2),
+	.joystick_l_analog_3(joystick_l_analog_3),
 
 	.ioctl_download(ioctl_download),
 	.ioctl_index(ioctl_index),
@@ -190,60 +189,59 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1)) hps_io   // (the menu text in a
 	.ioctl_addr(ioctl_addr),
 	.ioctl_dout(ioctl_dout),
 	.ioctl_upload(ioctl_upload),
-	.ioctl_upload_req(nv_req),
+	.ioctl_upload_req(1'b0),
 	.ioctl_upload_index(NV_INDEX),
 	.ioctl_din(nv_rdata),
 	.ioctl_rd(),
-	.ioctl_wait(nv_stall)
+	.ioctl_wait(ld_wait)
 );
 
 ///////////////////////   LOAD   ///////////////////////
 
-// The game goes straight into DDR3 at 0x24000000 from the MAME zips by an .mra (tools/naomi_rom/mknaomi.py): the BIOS
-// and the cartridge's pieces as index 2, each written by Main_MiSTer at its own address, then the header as index 1,
-// last. The machine is held from the first download on and starts when an index-1 download ends, then reads the header
-// itself. (A single image file through the OSD was the other way in, taken out 2026-11-29 as on the Atomiswave core;
-// mknaomi.py's images are for the simulation.)
-wire        game_dl = ioctl_download && (ioctl_index[5:0] == 6'd1);
-wire        part_dl = ioctl_download && (ioctl_index[5:0] == 6'd2);
-reg         game_dl_d = 1'b0;
+// The BIOS and the flash come from the core's folder (games/Dreamcast) as Main_MiSTer loads boot0.rom (index 0x00) and
+// boot1.rom (index 0x40) when the core starts: each byte into DDR3 through the machine's loader port (aw_pkg.sv:
+// BIOS_BASE, SRAM_BASE), the machine held meanwhile. It starts once boot0.rom (the BIOS, 2 MB) has come; boot1.rom
+// (the flash, 128 KB) is optional to the loader, though the BIOS wants one (each owner's own dump, never in this
+// repository). The flash's writes are not saved to the SD card yet.
+wire        bios_dl  = ioctl_download && (ioctl_index[7:0] == 8'h00);
+wire        flash_dl = ioctl_download && (ioctl_index[7:0] == 8'h40);
+wire        ld_dl    = bios_dl | flash_dl;
 reg         loaded = 1'b0;
+reg         bios_dl_d = 1'b0;
+reg         ld_we = 1'b0;
+reg  [25:0] ld_addr;
+reg  [63:0] ld_data;
+reg   [7:0] ld_be;
+wire        ld_busy;
 always @(posedge clk_sys)
 begin
-	game_dl_d <= game_dl;
-	if (part_dl || (game_dl && !game_dl_d)) loaded <= 1'b0;
-	if (game_dl_d && !game_dl) loaded <= 1'b1;
+	bios_dl_d <= bios_dl;
+	if (bios_dl && !bios_dl_d) loaded <= 1'b0;
+	if (bios_dl_d && !bios_dl) loaded <= 1'b1;
+	if (ld_we && !ld_busy) ld_we <= 1'b0;
+	if (ioctl_wr && ld_dl)
+	begin
+		ld_we   <= 1'b1;
+		ld_addr <= (flash_dl ? aw_pkg::SRAM_BASE + {9'd0, ioctl_addr[16:3]} : aw_pkg::BIOS_BASE + {5'd0, ioctl_addr[20:3]});
+		ld_data <= {8{ioctl_dout}};
+		ld_be   <= 8'd1 << ioctl_addr[2:0];
+	end
 end
+wire        ld_wait = ld_we;              // hps_io waits while a byte is still on its way into DDR3
 
-// The backup SRAM to and from the SD card, as the Atomiswave core does it: a game's load clears it first (the last
-// game's must not stay), Main_MiSTer then sends the saved file if there is one (index 4); the core asks it to read the
-// SRAM back (ioctl_upload_req) when the OSD opens after the game wrote it (Autosave NVRAM On, the default) and on Save
-// NVRAM. (The MIE's EEPROM, the BIOS's and the games' settings, is not saved yet: it starts from the header's every load.)
-wire        nv_dl = ioctl_download && (ioctl_index[7:0] == NV_INDEX);
-wire        nv_ul = ioctl_upload && (ioctl_index[7:0] == NV_INDEX);
-wire        sram_wr;
-reg         part_dl_d = 1'b0, nv_cleared = 1'b0, nv_clr = 1'b0;
-reg         nv_dirty = 1'b0, nv_ul_d = 1'b0, osd_d = 1'b0, save_d = 1'b0;
-always @(posedge clk_sys)
-begin
-	part_dl_d <= part_dl;
-	nv_clr <= part_dl && !part_dl_d && !nv_cleared;
-	if (nv_clr) nv_cleared <= 1'b1;
-	if (game_dl_d && !game_dl) nv_cleared <= 1'b0;
-	nv_ul_d <= nv_ul;
-	osd_d   <= OSD_STATUS;
-	save_d  <= status[11];
-	nv_req  <= (nv_dirty & !status[10] & OSD_STATUS & !osd_d) | (status[11] & !save_d);
-	if (sram_wr) nv_dirty <= 1'b1;
-	else if (game_dl || part_dl || nv_dl || (nv_ul && !nv_ul_d)) nv_dirty <= 1'b0;
-end
+// (the NAOMI's backup SRAM path, unused here: the flash's saving comes later)
+wire   [7:0] nv_rdata;
+wire         nv_stall;
+wire         sram_wr;
+reg          nv_req = 1'b0;
+localparam [7:0] NV_INDEX = 8'd4;
 
 wire        reset_sw = RESET | status[0] | buttons[1];
 // the machine is held at least 4,096 clocks after its last reason (time for cpu_clk.sv to see it) and while the CPU's
 // clock is being set; a new clock is set only then, so it never changes under a running CPU
 (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [1:0] ccb_s;
 reg  [11:0] hold_n;
-wire        hold_why = reset_sw | game_dl | part_dl | nv_dl | ~loaded | ~pll_locked;
+wire        hold_why = reset_sw | ld_dl | ~loaded | ~pll_locked;
 always @(posedge clk_sys)
 begin
 	ccb_s <= {ccb_s[0], cpu_clk_busy};
@@ -253,31 +251,37 @@ end
 
 ///////////////////////   INPUT   ///////////////////////
 
-// MiSTer joystick bits: 0 right, 1 left, 2 down, 3 up, then J1's buttons: 4 to 9 buttons 1 to 6, 10 Start, 11 Coin,
-// 12 Test, 13 Service. The JVS I/O board's key bits (naomi_maple.sv): 15 start, 14 service, 13 up, 12 down, 11 left,
-// 10 right, 9 button 1 ... 4 button 6. The test switch is the cabinet's: either player's Test; coin slots 1 and 2.
-function automatic [15:0] napad(input [31:0] j);
-	napad = {j[10], j[13], j[3], j[2], j[1], j[0], j[4], j[5], j[6], j[7], j[8], j[9], 4'b0000};
+// MiSTer joystick bits: 0 right, 1 left, 2 down, 3 up, then J1's buttons: 4 A, 5 B, 6 X, 7 Y, 8 L, 9 R, 10 Start.
+// The Dreamcast pad's button bits (holly_maple.sv, 1 = pressed): 1 B, 2 A, 3 Start, 4 up, 5 down, 6 left, 7 right,
+// 9 Y, 10 X. L and R are its analogue triggers: full when held. The left stick (signed, 0 centred) is the pad's stick.
+function automatic [15:0] dcpad(input [31:0] j);
+	dcpad = {5'd0, j[6], j[7], 1'b0, j[0], j[1], j[2], j[3], j[10], j[4], j[5], 1'b0};
 endfunction
-// the joysticks registered here first: hps_io's registers sit far from the MIE, and joystick -> the MIE's answer
-// switches (b0/b1) was the system clock's worst path in build s2 (0.511 ns short); one clock of 81 MHz later
-reg  [31:0] joy0_q = 32'd0, joy1_q = 32'd0;
-always @(posedge clk_sys) begin joy0_q <= joystick_0; joy1_q <= joystick_1; end
-wire [15:0] pad [0:3];
-assign pad[0] = napad(joy0_q);
-assign pad[1] = napad(joy1_q);
-// the OSD's Service menu: the cabinet's Test switch held a quarter of a second, as if pressed (the BIOS's test menu)
-reg  [24:0] svc_n = 25'd0;
-reg         svc_d = 1'b0;
+function automatic [15:0] dctrig(input [31:0] j);
+	dctrig = {j[8] ? 8'hFF : 8'h00, j[9] ? 8'hFF : 8'h00};
+endfunction
+function automatic [31:0] dcaxis(input [15:0] a);
+	dcaxis = {16'h8080, a[15:8] ^ 8'h80, a[7:0] ^ 8'h80};
+endfunction
+reg  [31:0] joy_q [0:3];
+reg  [15:0] ana_q [0:3];
 always @(posedge clk_sys)
 begin
-	svc_d <= status[12];
-	if (status[12] && !svc_d) svc_n <= 25'd20_000_000;
-	else if (svc_n != 25'd0) svc_n <= svc_n - 25'd1;
+	joy_q[0] <= joystick_0; joy_q[1] <= joystick_1; joy_q[2] <= joystick_2; joy_q[3] <= joystick_3;
+	ana_q[0] <= joystick_l_analog_0; ana_q[1] <= joystick_l_analog_1;
+	ana_q[2] <= joystick_l_analog_2; ana_q[3] <= joystick_l_analog_3;
 end
-assign pad[2] = {15'd0, joy0_q[12] | joy1_q[12] | (svc_n != 25'd0)};
-assign pad[3] = 16'd0;
-wire  [3:0] coin = {2'b00, joy1_q[11], joy0_q[11]};
+wire [15:0] pad [0:3];
+wire [15:0] pad_trig [0:3];
+wire [31:0] pad_axis [0:3];
+genvar gp;
+generate for (gp = 0; gp < 4; gp = gp + 1) begin : g_pad
+	assign pad[gp] = dcpad(joy_q[gp]);
+	assign pad_trig[gp] = dctrig(joy_q[gp]);
+	assign pad_axis[gp] = dcaxis(ana_q[gp]);
+end endgenerate
+// the cable port A reports: the OSD's RGB, composite or VGA (the core puts out 15 kHz either way for now)
+wire  [1:0] cable = (status[18:17] == 2'd1) ? 2'd3 : (status[18:17] == 2'd2) ? 2'd0 : 2'd2;
 
 ///////////////////////   THE MACHINE   ///////////////////////
 
@@ -294,12 +298,12 @@ wire signed [15:0] audio_l, audio_r;
 aw_sys #(.PCLK_NUM(275), .PCLK_DEN(405), .PCLK_RT(1), .CLK_HZ(81_000_000)) u_sys
 (
 	.clk_cpu(clk_cpu), .clk(clk_sys), .rst_mem(~pll_locked), .rst(hold), .hdr_ok(hdr_ok), .pclk_num(cpu_pclk),
-	.pad(pad), .pad_present(4'b0011), .coin(coin),
+	.pad(pad), .pad_present(4'b1111), .coin(4'd0), .pad_trig(pad_trig), .pad_axis(pad_axis), .cable(cable),
 	.p240(status[2]), .swap(status[3]), .filt(~status[6]), .flip(status[16]), .elastic(1'b1), .ta_late(1'b0), .ddr_wovr(3'b000), .spg_fast(1'b0), .l2_dis(1'b0),
 	.ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb,
 	.audio_l, .audio_r, .audio_att(status[15:14]),
-	.ld_we(1'b0), .ld_addr(26'd0), .ld_data(64'd0), .ld_be(8'd0), .ld_busy(),
-	.nv_clr, .nv_dl, .nv_wr(ioctl_wr), .nv_ul, .nv_addr(ioctl_addr[16:0]), .nv_wdata(ioctl_dout), .nv_rdata, .nv_stall,
+	.ld_we(ld_we), .ld_addr(ld_addr), .ld_data(ld_data), .ld_be(ld_be), .ld_busy(ld_busy),
+	.nv_clr(1'b0), .nv_dl(1'b0), .nv_wr(1'b0), .nv_ul(1'b0), .nv_addr(17'd0), .nv_wdata(8'd0), .nv_rdata, .nv_stall,
 	.sram_wr,
 	.ddr_busy(DDRAM_BUSY), .ddr_burst(DDRAM_BURSTCNT), .ddr_addr(DDRAM_ADDR), .ddr_dout(DDRAM_DOUT),
 	.ddr_dout_ready(DDRAM_DOUT_READY), .ddr_rd(DDRAM_RD), .ddr_din(DDRAM_DIN), .ddr_be(DDRAM_BE), .ddr_we(DDRAM_WE),
