@@ -10,4 +10,5 @@ SECTIONS
 	.bss : { *(.bss*) *(COMMON) }
 	. = ALIGN(4);
 	__bss_end = .;
+	/DISCARD/ : { *(.note*) *(.comment) *(.eh_frame*) }
 }
