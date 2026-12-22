@@ -39,6 +39,8 @@ Cada quien copia ahí su propio volcado: `dc_boot.bin` como `boot0.rom` y `dc_fl
   `SH4_VER`.
 - `Dreamcast.sv`: carga `boot0.rom` y `boot1.rom`, mando de MiSTer a mando de Dreamcast, opción de cable en el OSD.
 - `sim/dc/lint.sh`: revisión con Verilator del sistema y del top (pasa).
+- `sim/dc/run_gdrom.sh`: prueba del GD-ROM sin disco (estado, REQ_STAT, sentido tras CD_READ, IDENTIFY; pasa).
+  La máquina de comandos de la flash todavía no tiene prueba propia.
 
 Falta para ver la BIOS en pantalla: probarla en simulación con un volcado propio y en la placa (necesita Quartus),
 y guardar la flash en la SD.
