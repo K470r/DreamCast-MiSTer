@@ -3,7 +3,7 @@
 CC := $(shell command -v /opt/toolchains/dc/sh-elf/bin/sh-elf-gcc || echo sh4-linux-gnu-gcc)
 MCPU := $(if $(findstring sh-elf,$(CC)),-m4-single-only,-m4)
 CFLAGS := -ml $(MCPU) -O2 -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-stack-protector -fno-math-errno -Wall
-TESTS := hello cpu_alu cpu_fpu
+TESTS := hello cpu_alu cpu_fpu video_fb
 all: $(TESTS:%=%.elf) ../../stub/stub_bios.bin
 %.elf: %.c crt0.S dc_test.h link.ld
 	$(CC) $(CFLAGS) -T link.ld -o $@ crt0.S $< -lgcc

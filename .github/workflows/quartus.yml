@@ -1,0 +1,54 @@
+# Compilación del core en Quartus Prime Lite 17.0.2 (la versión del proyecto) en un runner de GitHub.
+# Solo corre a mano (Actions > Quartus > Run workflow): cada corrida gasta minutos de Actions de la cuenta.
+# Deja como artefactos el .rbf, los informes de ajuste y de tiempos, y un resumen (ALM, RAM, DSP, holgura peor).
+name: Quartus
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Semilla del ajustador (barridos: 1, 2, 3...)"
+        default: "1"
+jobs:
+  compilar:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberar espacio en disco
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h /
+      - name: Caché de Quartus
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/intelFPGA_lite/17.0
+          key: quartus-lite-17.0.2.602-cyclonev
+      - name: Instalar Quartus Prime Lite 17.0.2 (instalador oficial de Intel)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          B=https://downloads.intel.com/akdlm/software/acdsinst/17.0std.2/602/ib_installers
+          mkdir -p ~/qi && cd ~/qi
+          curl -fsSLO $B/QuartusLiteSetup-17.0.2.602-linux.run
+          curl -fsSLO $B/cyclonev-17.0.2.602.qdz
+          chmod +x QuartusLiteSetup-17.0.2.602-linux.run
+          ./QuartusLiteSetup-17.0.2.602-linux.run --mode unattended --unattendedmodeui none \
+            --installdir ~/intelFPGA_lite/17.0 --disable-components quartus_help,modelsim_ase,modelsim_ae \
+            --accept_eula 1
+          rm -rf ~/qi
+      - name: Compilar
+        run: |
+          export PATH=~/intelFPGA_lite/17.0/quartus/bin:$PATH
+          sudo apt-get install -y -q libpng-dev >/dev/null || true
+          quartus_sh --version
+          sim/quartus/compile.sh ${{ github.event.inputs.seed }}
+      - name: Resumen
+        if: always()
+        run: cat output_files/resumen.md >> $GITHUB_STEP_SUMMARY || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dreamcast-quartus-seed${{ github.event.inputs.seed }}
+          path: |
+            output_files/*.rbf
+            output_files/*.rpt
+            output_files/*.summary
+            output_files/resumen.md
