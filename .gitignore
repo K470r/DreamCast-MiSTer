@@ -63,3 +63,7 @@ compile.log
 *.sh4trace.bin
 # the FSCA table (tools/sh4_fsca/mkfsca.py) comes from Flycast's GPL source: built locally, never committed
 fsca.bin
+
+# Dreamcast: la BIOS y la flash de cada quien (dc_boot.bin, dc_flash.bin) y cualquier volcado: nunca al repo
+bios/
+*.bin

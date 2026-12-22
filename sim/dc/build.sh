@@ -5,6 +5,7 @@
 #   THREADS=n             hilos de Verilator (por defecto 1; medir con bench.sh)
 #   MEM=snd|main|ddr      RAM de sonido en SDRAM (snd, como el core en la placa), principal en SDRAM, o todo en DDR3
 #   SAVABLE=1             permite --save-at/--load (estados); por defecto encendido, SAVABLE= para apagarlo
+#   VWAIVE=...            avisos de Verilator a ignorar (con Verilator 5.020 de Ubuntu: VWAIVE=-Wno-BLKANDNBLK)
 #   MAP=dreamcast|compat  mapa de memoria (dreamcast: el core, con los macros de Dreamcast.qsf; compat: la rama
 #                         Atomiswave de aw_sys.sv con sim/dc/compat/, sin GD-ROM ni mando de Dreamcast)
 set -e
@@ -23,7 +24,7 @@ mkdir -p $B
 SH4="$(ls $R/sh4/*_pkg.sv) $R/sh4_fpu.sv $R/sh4_fvec.sv $(ls $R/sh4/*.sv | grep -v _pkg.sv | tr '\n' ' ')"
 cp $R/fsca_quarter.hex $B/
 verilator --cc --exe --build -j ${VJ:-4} -O3 --sv $VD $TR ${SAVABLE:+--savable} --threads $THREADS --timescale 1ns/1ps \
-	-Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-PINMISSING \
+	-Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-PINMISSING ${VWAIVE:-} \
 	$S/../sh4/hs3/verilator_waivers.vlt -I$R --top-module tb_dc_top -Mdir $B -o $EXE \
 	-CFLAGS "-I$S/inc -I$S/../common -O2 -std=c++17 $CD" -LDFLAGS "-lz ${TRACE:+-llz4}" \
 	$R/aw_pkg.sv $SH4 $R/afifo.sv $R/sh4_l2.sv $R/cpu_bridge.sv $R/aw_bus.sv $R/fsca_unit.sv \
