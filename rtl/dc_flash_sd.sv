@@ -9,7 +9,9 @@
 //   - the saving: each write into the flash's copy (aw_sys: sram_wr, sram_wa the 64-bit word) marks its sector. When
 //     the OSD opens, or 2^28 clocks (3.3 s) after the last write, each marked sector is read back through aw_nvram.sv's
 //     upload side (ul, the byte there when !stall) into the buffer and written to the image. A sector's mark is cleared
-//     as its reading starts: a write in between marks it again.
+//     as its reading starts: a write in between marks it again. sram_wr and sram_wa come in through a register (wr_q,
+//     wa_q) and the mark is the block's last word, so it wins over that clear: in da20a06's build (seed 4) the 81 MHz
+//     clock's worst paths ran from the PVR's requests through the arbiter and aw_bus into sram_wr and the 256 marks.
 // hold: the machine is held while the image loads, and from the end of the flash's download (boot1.rom) for up to 2^25
 // clocks (0.4 s) while the mount may still come (Main_MiSTer mounts the image right after the ROMs).
 `default_nettype none
@@ -78,6 +80,8 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 	logic [WAIT_W-1:0] mw = '0;         // the wait for the mount
 	logic        mw_on = 1'b0, fdl_d = 1'b0;
 	logic        ack_d = 1'b0;
+	logic        wr_q = 1'b0;           // sram_wr, sram_wa's sector, a clock later
+	logic [7:0]  wa_q = '0;
 
 	always_comb begin
 		any_dirty = |dirty;
@@ -105,7 +109,9 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 		if (mw_on) begin mw <= mw + 1'b1; if (&mw) mw_on <= 1'b0; end
 
 		// the flash's writes mark their sectors; the saving waits for the OSD or a quiet while
-		if (sram_wr) begin dirty[sram_wa[13:6]] <= 1'b1; idle <= '0; end
+		wr_q <= sram_wr;
+		wa_q <= sram_wa[13:6];
+		if (wr_q) idle <= '0;
 		else if (any_dirty && !(&idle)) idle <= idle + 1'b1;
 		if (mounted && any_dirty && ((osd && !osd_d) || (&idle))) save_req <= 1'b1;
 
@@ -153,6 +159,7 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 			end
 			default: st <= S_IDLE;
 		endcase
+		if (wr_q) dirty[wa_q] <= 1'b1;  // last: a write wins over its sector's clear
 	end
 endmodule
 `default_nettype wire

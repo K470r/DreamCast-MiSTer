@@ -2696,6 +2696,19 @@ always_comb begin
     else                t_ex_rest_c = idex.t_decode_value;
 end
 (* keep *) wire t_ex_rest = t_ex_rest_c;
+//DREAMCAST (2026-12-23): the rails' copy of t_ex_rest (t_pre_r) without the adder's T. Seed 4 of da20a06's build had
+//its worst CPU paths still from the forward's selects through the two carry chains (Add15, Add16), t_ex_rest, t_pre_r
+//and t_pre into r_t: t_ar_we took arith_t_value last at r_t_d, but t_ex_rest_c still began with it, so the long path
+//stayed. Exact: where arith_t_we is set on the rail picked, t_ar_we is set and r_t_d takes arith_t_value, not t_pre.
+logic           t_ex_rest_tc;
+always_comb begin
+    if(arith_t_we)      t_ex_rest_tc = 1'b0;
+    else if(shift_t_we) t_ex_rest_tc = shift_t_value;
+    else if(ceu_t_we)   t_ex_rest_tc = ceu_rest;
+    else if(div_t_we)   t_ex_rest_tc = div_t_value;
+    else                t_ex_rest_tc = idex.t_decode_value;
+end
+(* keep *) wire t_ex_rest_t = t_ex_rest_tc;
 wire            t_ex    = cmp_mag ? t_mag : t_ex_rest;
 
 always_comb begin
@@ -4956,7 +4969,7 @@ generate for(g_rl = 0; g_rl < 8; g_rl = g_rl + 1) begin : g_adv_rail
         wire t_base_r  = i_REDIRECT_VALID ? i_SR[0] : t_rte_r ? i_SSR[0] :
                          (t_ma_we_r && exma.mem_op == MEM_RMW) ? ma_result.t_data :
                          (!exma.valid && !mawb.valid) ? i_SR[0] : r_t;
-        (* keep *) wire t_pre_r    = t_ex_we_r ? t_ex_rest : t_fc_we_r ? fcmp_t : t_base_r;
+        (* keep *) wire t_pre_r    = t_ex_we_r ? t_ex_rest_t : t_fc_we_r ? fcmp_t : t_base_r;
         (* keep *) wire t_mag_we_r = t_ex_we_r && cmp_mag;
         (* keep *) wire t_ar_we_r  = t_ex_we_r && arith_t_we;  //(DREAMCAST: ADDC/SUBC/ADDV/SUBV/NEGC's T, see r_t_d)
         assign rl_t_pre[g_rl]      = t_pre_r;
