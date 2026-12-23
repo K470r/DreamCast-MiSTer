@@ -1742,6 +1742,9 @@ always_comb begin
     endcase
     //Route the decoded operation to one of the four EX result units.
     id_decode.alu_class = alu_class_of(id_decode.alu_op);
+    //DREAMCAST: fpu_writes_fpscr's two compares, carried with the packet (fpu_writes_fpscr_q)
+    id_decode.fsc_dst   = id_decode.fpu_dst == FPU_DST_FPSCR;
+    id_decode.fsc_chg   = id_decode.inst == 16'hF3FD || id_decode.inst == 16'hFBFD;
 end
 
 
@@ -2008,9 +2011,9 @@ always_comb begin
         //write of what it reads (fpu_val_hz); arithmetic, which reads in MA, for those in EX and MA
         //(one in WB has committed by then); an FMOV memory form waits for older FPSCR writes (SZ, FR).
         fpu_val_hz,
-        ifid.pd.fpu_mode && (fpu_writes_fpscr(idex.valid, idex.fpu_op, idex.fpu_dst, idex.inst) ||
-                             fpu_writes_fpscr(exma.valid, exma.fpu_op, exma.fpu_dst, exma.inst) ||
-                             fpu_writes_fpscr(mawb.valid, mawb.fpu_op, mawb.fpu_dst, mawb.inst)),
+        ifid.pd.fpu_mode && (fpu_writes_fpscr_q(idex.valid, idex.fpu_op, idex.fsc_dst, idex.fsc_chg) ||
+                             fpu_writes_fpscr_q(exma.valid, exma.fpu_op, exma.fsc_dst, exma.fsc_chg) ||
+                             fpu_writes_fpscr_q(mawb.valid, mawb.fpu_op, mawb.fsc_dst, mawb.fsc_chg)),
         //SH-4 port: an FPU result in the background (bgf_busy, bgf_dst), or arithmetic in EX or MA that
         //will be: a move naming its register waits (fields compared by register pair and either bank: an
         //SZ = 1 move names a pair, XD the other bank).
@@ -2068,9 +2071,9 @@ wire    [6:0]   dbg_hz_terms = {
     source_matches_load(ifid.pd.a_used, hz_a_id, idex.valid && idex.mem_op == MEM_LOAD, idex.gpr0_we, idex.gpr0_dst) ||
     source_matches_load(ifid.pd.b_used, hz_b_id, idex.valid && idex.mem_op == MEM_LOAD, idex.gpr0_we, idex.gpr0_dst) ||
     source_matches_load(ifid.pd.st_used, hz_st_id, idex.valid && idex.mem_op == MEM_LOAD, idex.gpr0_we, idex.gpr0_dst),
-    ifid.pd.fpu_mode && (fpu_writes_fpscr(idex.valid, idex.fpu_op, idex.fpu_dst, idex.inst) ||
-                         fpu_writes_fpscr(exma.valid, exma.fpu_op, exma.fpu_dst, exma.inst) ||
-                         fpu_writes_fpscr(mawb.valid, mawb.fpu_op, mawb.fpu_dst, mawb.inst)),
+    ifid.pd.fpu_mode && (fpu_writes_fpscr_q(idex.valid, idex.fpu_op, idex.fsc_dst, idex.fsc_chg) ||
+                         fpu_writes_fpscr_q(exma.valid, exma.fpu_op, exma.fsc_dst, exma.fsc_chg) ||
+                         fpu_writes_fpscr_q(mawb.valid, mawb.fpu_op, mawb.fsc_dst, mawb.fsc_chg)),
     fpu_val_hz || fpu_bg_hz,
     id_uses_mac_state && ((idex.valid && idex.mac_cmd != MAC_NONE) || (exma.valid && exma.mac_cmd != MAC_NONE) ||
                           (mawb.valid && mawb.mac_cmd != MAC_NONE) || mac_armed || (mac_dsp_busy && !mac_dsp_fwd)),
@@ -3069,6 +3072,8 @@ always_comb begin
     ex_result.mq_data       = div_mq_data;
     ex_result.fpu_op        = idex.fpu_op;     //SH-4 port; data rides gpr0_data (alu_result / load)
     ex_result.fpu_dst       = idex.fpu_dst;
+    ex_result.fsc_dst       = idex.fsc_dst;
+    ex_result.fsc_chg       = idex.fsc_chg;
     ex_result.event_trapa   = idex.event_trapa;
     ex_result.trapa_imm     = idex.trapa_imm;
     ex_result.event_rte     = idex.event_rte;
@@ -3741,6 +3746,8 @@ always_comb begin
     ma_result.mq_data       = exma.mq_data;
     ma_result.fpu_op        = exma.fpu_op;
     ma_result.fpu_dst       = exma.fpu_dst;
+    ma_result.fsc_dst       = exma.fsc_dst;
+    ma_result.fsc_chg       = exma.fsc_chg;
     ma_result.fpu_first     = exma.fpu_first;
     //SH-4 port: FPU arithmetic leaves MA with its result (the done clock completes MA)
     if(exma.fpu_op == FOP_ARITH) begin
@@ -4268,6 +4275,8 @@ always_ff @(posedge i_CLK or negedge i_RST_n) begin
         idex.s_decode_value <= 1'b0;
         idex.fpu_op         <= FOP_NONE;
         idex.fpu_dst        <= 6'd0;
+        idex.fsc_dst        <= 1'b0;
+        idex.fsc_chg        <= 1'b0;
         idex.fpu_first      <= 1'b0;
         idex.event_trapa    <= 1'b0;
         idex.trapa_imm      <= 8'd0;
@@ -4313,6 +4322,8 @@ always_ff @(posedge i_CLK or negedge i_RST_n) begin
         exma.mq_data      <= 2'd0;
         exma.fpu_op       <= FOP_NONE;
         exma.fpu_dst      <= 6'd0;
+        exma.fsc_dst      <= 1'b0;
+        exma.fsc_chg      <= 1'b0;
         exma.fpu_first    <= 1'b0;
         exma.event_trapa  <= 1'b0;
         exma.trapa_imm    <= 8'd0;
@@ -4340,6 +4351,8 @@ always_ff @(posedge i_CLK or negedge i_RST_n) begin
         mawb.mq_data      <= 2'd0;
         mawb.fpu_op       <= FOP_NONE;
         mawb.fpu_dst      <= 6'd0;
+        mawb.fsc_dst      <= 1'b0;
+        mawb.fsc_chg      <= 1'b0;
         mawb.fpu_first    <= 1'b0;
         mawb.event_trapa  <= 1'b0;
         mawb.trapa_imm    <= 8'd0;
@@ -5041,6 +5054,12 @@ always_ff @(posedge i_CLK) begin
                ifid_ld_dat, ifid_ld, pair_serve_dat, pair_serve, ma_complete, ex_data_req_accept);
     if(i_RST_n && cen && pred_ok_d !== (pred_ok_d_e && pred_eq))
         $fatal(1, "pred_ok_d's halves differ");
+    //the FPSCR writers' carried decode against the original compares
+    if(i_RST_n && cen &&
+       (fpu_writes_fpscr_q(idex.valid, idex.fpu_op, idex.fsc_dst, idex.fsc_chg) !== fpu_writes_fpscr(idex.valid, idex.fpu_op, idex.fpu_dst, idex.inst) ||
+        fpu_writes_fpscr_q(exma.valid, exma.fpu_op, exma.fsc_dst, exma.fsc_chg) !== fpu_writes_fpscr(exma.valid, exma.fpu_op, exma.fpu_dst, exma.inst) ||
+        fpu_writes_fpscr_q(mawb.valid, mawb.fpu_op, mawb.fsc_dst, mawb.fsc_chg) !== fpu_writes_fpscr(mawb.valid, mawb.fpu_op, mawb.fpu_dst, mawb.inst)))
+        $fatal(1, "an FPSCR writer's carried decode differs from its compares");
 end
 // synthesis translate_on
 

@@ -17,8 +17,9 @@ git" al final).
   flash el arranque siguiente y el que sigue a un reset del OSD van directo al menú (el modo fiel probado completo).
 - **En Quartus 17.0.2 Lite** el core cabe (93-94 % de ALMs, 91 % de bloques de RAM, 76-79 % de DSP). Los tiempos fallan
   por poco en el reloj de la CPU (firmado a 73,6 MHz) y en el del sistema (81 MHz); da20a06 acorta las tres rutas que
-  fallaban; medido, la CPU empeoró. Las rutas de su semilla 4 mostraron por qué y el arreglo está en el commit que sigue
-  a 822e08f, por medir.
+  fallaban; medido, la CPU empeoró. Con 4bbe6af (el arreglo de sus rutas) la semilla 1 deja la CPU en −0,188 ns y el
+  reloj de 81 MHz cumple (+0,341 ns); el arreglo siguiente (la decodificación del FPSCR llevada con cada etapa) está
+  por medir.
 - **Todavía no se probó en una placa MiSTer.**
 
 ## Fases
@@ -27,7 +28,7 @@ git" al final).
 |---|---|---|
 | 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador |
 | 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c) y probada en el simulador: primer arranque, segundo arranque y reset del OSD |
-| 1c | Cerrar tiempos en Quartus | En curso: da20a06 medido (la CPU empeoró); su arreglo, por medir |
+| 1c | Cerrar tiempos en Quartus | En curso: con 4bbe6af la mejor semilla falla por 0,188 ns en la CPU; el arreglo siguiente, por medir |
 | 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | Por empezar (plan en `docs/dreamcast.md`) |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
 | 4 | Rendimiento, HDMI y 31 kHz | Por empezar |
@@ -67,6 +68,7 @@ git" al final).
 | Reset del OSD en el campo 500 (reloj y flash siguen) | la BIOS arranca de nuevo y va directo al menú (campo 940) | `capturas/bios_tras_reset_osd_campo940.png` |
 | Regresión de da20a06 (CPU y PVR) | los 50 cuadros del arranque (campos 10 a 500) idénticos a los de antes | |
 | Regresión de 4bbe6af (bit T de la CPU, marcas de la flash en la SD) | los 50 cuadros (campos 10 a 500) idénticos a los de antes, sin errores de las comprobaciones internas | |
+| Regresión del FPSCR llevado con cada etapa | los 50 cuadros (campos 10 a 500) idénticos, sin errores (la comprobación nueva incluida) | |
 
 Fallos conocidos del simulador y del core (del trabajo del simulador, PR #1): el SH-4 no tiene FPU de doble precisión
 (frena el 3D de KallistiOS); el color se desvía hasta 7 niveles frente a Flycast; una franja oscura bajo el logo (zona
@@ -87,6 +89,10 @@ Informes en la carpeta del proyecto, `quartus-2026-12-22/` (y `quartus-2026-12-2
 | da20a06, semilla 2 | | | | −0,719 ns (TNS −1,9) | −0,120 ns |
 | da20a06, semilla 3 | | | | −0,993 ns (TNS −25,7) | −0,019 ns |
 | da20a06, semilla 4 | | | | −1,513 ns (TNS −65,9) | −0,408 ns |
+| 4bbe6af, semilla 1 | | | | −0,188 ns (TNS −0,3) | **+0,341 ns** |
+| 4bbe6af, semilla 2 | | | | −0,155 ns (TNS −0,5) | −0,790 ns (TNS −4,0) |
+| 4bbe6af, semilla 3 | | | | −0,435 ns (TNS −0,7) | −0,368 ns |
+| 4bbe6af, semilla 4 | | | | −0,628 ns (TNS −33,8) | −0,434 ns |
 
 El informe trae una sola esquina (lenta, 1100 mV, 100 °C). Hold, recuperación y lo demás cumplen. En NAOMI la misma CPU
 varió de −0,69 a +0,44 ns solo con la semilla (`docs/naomi_origen.md`).
@@ -137,7 +143,29 @@ Arreglo (commit siguiente a 822e08f), exacto, sin cambiar lo que hace el core:
 
 Probado: las 122 pruebas de HS3 (comparan cada reloj `r_t_d` contra el orden original), los cinco casos de
 `run_flash_sd.sh`, lint, y el arranque de la BIOS en el simulador contra los cuadros de antes (ver la tabla del
-simulador: los 50 cuadros idénticos). Falta compilarlo y medirlo.
+simulador: los 50 cuadros idénticos). **Medido el 2026-12-23** (`quartus-2026-12-23b/`): ver la tabla, la mejor
+semilla de la CPU es la 2 (−0,155 ns) y la 1 (−0,188 ns) cumple el reloj de 81 MHz; el TNS de la CPU bajó de −65,9 a
+−0,3 en tres de las cuatro semillas.
+
+Rutas de la semilla 4 de 4bbe6af (`quartus-2026-12-23b/`, los ocho informes; el nuevo `cpu_detalle_por_destino.txt`
+funcionó), leídas el 2026-12-23:
+
+- CPU, −0,628 ns: las ocho peores llegan a IF/ID (`ifid.pc`, `ifid.pd.*`, `ifid_ptgt`, `fetch_pc`) desde `mawb.inst`,
+  `ifid.inst` o `exma.fpu_dst`, y todas pasan por el mismo OR ancho (`WideOr124`: `id_hazard_early`, los riesgos de ID),
+  luego `ex_complete_r` de un carril, `pair_serve_r`, la selección `rl_pair_serve_a` y `pair_serve_dat` (fanout 118).
+  Cinco de las ocho salen de `mawb.inst[7]`: es `fpu_writes_fpscr`, que compara la instrucción entera de MA/WB (16 bits)
+  con FSCHG y FRCHG y entra a `id_hazard_early` cuatro LUT antes de los carriles. Las otras: `fbg_names`/`st_fwd_d` (el
+  riesgo de la FPU en segundo plano, desde `ifid.inst`) y `exma.fpu_dst`.
+- Sistema, −0,434 ns: tres rutas en la caché de texturas de la PVR (`aw2d_tex`, de `laq` por `avail` y `o_en_lo`, fanout
+  1264, a `c6`; y `cb_need_q` a `dcnt` por `w_hit`). Es código del autor ya ajustado y cumple en la semilla 1; se deja.
+
+Arreglo (commit siguiente a 9f9fab5), exacto: `fpu_writes_fpscr` con sus dos comparaciones hechas en ID y llevadas con
+el paquete (`fsc_dst`: `fpu_dst` es FPSCR; `fsc_chg`: la instrucción es FSCHG o FRCHG; campos nuevos en `idex_t`, `exma_t`
+y `mawb_t`). `fpu_dst` y la instrucción pasan sin cambios de ID a WB (`fpu_op` sí cambia, y se sigue leyendo de cada
+etapa), así que `fpu_writes_fpscr_q` es la misma función; la simulación la compara cada reloj con la original en las tres
+etapas. En el riesgo de ID, cada etapa queda en un LUT (válido, `fpu_op` y los dos bits) en vez de la comparación de 16
+bits. Probado: las 122 pruebas de HS3 y el arranque de la BIOS (que tiene 283 FSCHG y 143 FRCHG): los 50 cuadros
+idénticos y ningún error de la comprobación nueva. Falta compilarlo y medirlo.
 
 ## Cómo compilar y medir en Windows
 
@@ -192,7 +220,7 @@ Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
 
 ## Pendiente
 
-- Compilar y medir el arreglo del bit T y de las marcas (semillas 1-4 y `rutas.tcl`); después, la ruta `ifid.inst` → `ifid_ptgt`.
+- Compilar y medir el arreglo del FPSCR (semillas 1-4 y `rutas.tcl`); si queda poco, probar más semillas; si no, el riesgo de la FPU en segundo plano (`fbg_names`) predecodificado.
 - Primera prueba en una placa MiSTer.
 - Franja oscura bajo el logo; sonido de arranque.
 - FPU de doble precisión del SH-4; desvío de color frente a Flycast.
@@ -206,7 +234,7 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 - `bios/`: el volcado de la BIOS y de la flash del dueño (`dc_boot.bin.gz`, `dc_flash.bin`).
 - `discos/`: un disco de prueba (GDI en zip, homebrew) para la fase 2.
 - `capturas/`: las capturas del simulador de la tabla de arriba.
-- `quartus-2026-12-22/`: los informes de Quartus del dueño (y `semilla4/`); `quartus-2026-12-23/`: las semillas de da20a06 y `semilla4/` con sus seis informes de rutas.
+- `quartus-2026-12-22/`: los informes de Quartus del dueño (y `semilla4/`); `quartus-2026-12-23/`: las semillas de da20a06 y `semilla4/` con sus seis informes de rutas; `quartus-2026-12-23b/`: las semillas de 4bbe6af (el `semillas.txt` trae las tres pasadas seguidas) y los ocho informes de su semilla 4.
 - `Dreamcast_MiSTer.bundle`: respaldo completo del repositorio (git bundle, se actualiza con cada entrega).
 - `investigacion-repos-2026-12-18.md`: las notas originales de la investigación (copiadas en `docs/investigacion-inicial.md`).
 
@@ -231,4 +259,5 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 | ccb4b4c | Este archivo y la investigación inicial en el repositorio |
 | d0d340c, 822e08f | Modo fiel probado completo; semillas de da20a06 |
 | 4bbe6af | Tiempos: el T del sumador fuera de los carriles; las marcas de la flash en la SD registradas; detalle por destino |
-| (este) | Regresión de 4bbe6af en el simulador |
+| 9f9fab5 | Regresión de 4bbe6af en el simulador |
+| (este) | Tiempos: la decodificación del FPSCR llevada con cada etapa |

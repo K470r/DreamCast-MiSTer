@@ -194,6 +194,12 @@ function automatic logic fpu_writes_fpscr(
     fpu_writes_fpscr = valid && ((op == FOP_DATA && dst == FPU_DST_FPSCR) ||
                                  (op == FOP_INT && (inst == 16'hF3FD || inst == 16'hFBFD)));
 endfunction
+//DREAMCAST (2026-12-23): the same with its two compares decoded in ID and carried with the packet (fsc_dst, fsc_chg):
+//fpu_dst and inst ride unchanged from ID to WB, fpu_op is the stage's own. 4bbe6af's seed 4 had its worst CPU paths
+//from mawb.inst's 16-bit compare (FSCHG/FRCHG) through id_hazard_early into the advance rails and the IF/ID selects.
+function automatic logic fpu_writes_fpscr_q(input logic valid, input fpu_op_t op, input logic fsc_dst, input logic fsc_chg);
+    fpu_writes_fpscr_q = valid && ((op == FOP_DATA && fsc_dst) || (op == FOP_INT && fsc_chg));
+endfunction
 
 //Unified D-side bus request descriptor. One builder drives the single D bus port;
 //the MA sequencer phase-selects the EX first access or its own second access.
@@ -342,6 +348,8 @@ typedef struct packed {
     logic           s_decode_value;
     fpu_op_t        fpu_op;         //SH-4 port: FPU-state write at WB
     logic   [5:0]   fpu_dst;
+    logic           fsc_dst;        //DREAMCAST: fpu_dst == FPU_DST_FPSCR, decoded in ID (fpu_writes_fpscr, int_pipe.sv)
+    logic           fsc_chg;        //DREAMCAST: inst is FSCHG or FRCHG, decoded in ID
     logic           fpu_first;      //first micro-op of a register-pair FMOV (no interrupt after it)
 
     //Serialized events handled by the future CPU-state controller
@@ -410,6 +418,8 @@ typedef struct packed {
     logic   [1:0]   mq_data;        //new SR.M and SR.Q values
     fpu_op_t        fpu_op;         //SH-4 port: FPU-state write at WB (data in gpr0_data)
     logic   [5:0]   fpu_dst;
+    logic           fsc_dst;        //DREAMCAST: fpu_dst == FPU_DST_FPSCR, decoded in ID (fpu_writes_fpscr, int_pipe.sv)
+    logic           fsc_chg;        //DREAMCAST: inst is FSCHG or FRCHG, decoded in ID
     logic           fpu_first;
     logic   [1:0]   fv_m;           //the FV the file's fvm port reads in MA: FIPR's FVm, an FCMP's FRm's (int_pipe.sv)
 
@@ -470,6 +480,8 @@ typedef struct packed {
     logic   [1:0]   mq_data;
     fpu_op_t        fpu_op;         //SH-4 port: FPU-state write committed here (data in gpr0_data)
     logic   [5:0]   fpu_dst;
+    logic           fsc_dst;        //DREAMCAST: fpu_dst == FPU_DST_FPSCR, decoded in ID (fpu_writes_fpscr, int_pipe.sv)
+    logic           fsc_chg;        //DREAMCAST: inst is FSCHG or FRCHG, decoded in ID
     logic           fpu_first;
     //SH-4 port: WB's writes into the FPU register halves, decoded as the packet leaves MA (int_pipe.sv, timing)
     logic           fw_pair;        //FMOV FRm,FRn with SZ = 1
