@@ -1,12 +1,13 @@
 //============================================================================
 //
-//  Sega NAOMI for MiSTer -- work in progress, derived from the Atomiswave core (docs/naomi.md).
+//  Sega Dreamcast for MiSTer -- work in progress (docs/ESTADO.md, docs/dreamcast.md).
 //
-//  The whole machine is the Atomiswave core's (rtl/aw_sys.sv) built with the NAOMI macro (Naomi.qsf): the SH-4, Holly,
-//  the PowerVR2 as the lean renderer, the AICA, with the NAOMI's memories (32 MB main RAM, 16 MB video memory, 8 MB sound
-//  RAM, the 2 MB BIOS ROM, 32 KB SRAM), its M2 ROM board (rtl/naomi_cart.sv) and the MIE with a JVS I/O board on Maple
-//  (rtl/naomi_maple.sv). Games load from your MAME 0.289 zips through .mra files (tools/naomi_rom/mknaomi.py), or as one
-//  image from the OSD, straight into DDR3 at 0x24000000. Video at 480i or 240p for a 15 kHz CRT.
+//  The machine is the NAOMI core's (rtl/aw_sys.sv, decoryah's, derived from his Atomiswave core) built with the
+//  DREAMCAST macro (Dreamcast.qsf): the SH-4 (on HS3), Holly, the PowerVR2 as the lean renderer, the AICA, with the
+//  Dreamcast's memories (16 MB main RAM, 8 MB video memory, 2 MB sound RAM in the SDRAM module), the 2 MB BIOS and the
+//  128 KB flash, the Atomiswave core's Maple with a Dreamcast pad, and a GD-ROM that answers "no disc" for now. The
+//  BIOS (boot0.rom) and the flash (boot1.rom, or boot1.vhd to keep what the BIOS writes) load from games/Dreamcast;
+//  no BIOS or flash is in the repository. Video at 480i or 240p for a 15 kHz CRT.
 //
 //  This program is free software; you can redistribute it and/or modify it
 //  under the terms of the GNU General Public License as published by the Free

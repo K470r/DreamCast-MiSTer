@@ -67,3 +67,4 @@ fsca.bin
 # Dreamcast: la BIOS y la flash de cada quien (dc_boot.bin, dc_flash.bin) y cualquier volcado: nunca al repo
 bios/
 *.bin
+sim/dc/obj*/

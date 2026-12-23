@@ -1,8 +1,8 @@
 # Sega Dreamcast para MiSTer
 
-> **En desarrollo, todavía no arranca nada.** Este repositorio es el punto de partida de un core de Dreamcast para
-> MiSTer (DE10-Nano). Hoy contiene el sistema heredado del core de NAOMI, sin su cartucho, y el trabajo de la fase 1:
-> llevar la máquina al mapa de memoria de la Dreamcast y hacer que arranque la BIOS.
+> **En desarrollo.** En el simulador la BIOS real arranca hasta su menú principal; todavía no se probó en una placa ni
+> lee discos. **El estado completo, las decisiones, cómo compilar y probar, y lo pendiente están en
+> [`docs/ESTADO.md`](docs/ESTADO.md).**
 
 **No hay BIOS ni juegos en este repositorio, y no se van a agregar.** Cada quien usa su propio volcado de la BIOS
 (`dc_boot.bin`, 2 MB) y de la flash (`dc_flash.bin`, 128 KB), que el core carga desde `games/Dreamcast` en la SD.
@@ -33,11 +33,13 @@ Todo el mérito del SH-4, el renderizador, el AICA y el sistema de memoria DDR3 
 3. **Fase 3, VMU y periféricos:** memoria de VMU guardada en la SD, puertos 2 a 4, pistola, teclado.
 4. **Fase 4, rendimiento y salida de video:** reloj del SH-4, HDMI, 31 kHz (VGA).
 
-Los detalles de la investigación previa están en `docs/dreamcast.md`.
+Los detalles técnicos están en `docs/dreamcast.md` y la investigación previa en `docs/investigacion-inicial.md`.
 
 ## Requisitos
 
 - MiSTer (DE10-Nano) con **módulo de SDRAM** (cualquier tamaño): la RAM de sonido vive ahí.
+- En `games/Dreamcast/`: `boot0.rom` (BIOS propia), `boot1.rom` (flash propia) y, para guardar la fecha y los ajustes
+  como la consola, una copia de la flash como `boot1.vhd` (ver `docs/ESTADO.md`).
 - Por ahora solo salida directa de video (DV1) o analógica a un CRT de 15 kHz, como el core de NAOMI.
 
 ## Licencia

@@ -1,5 +1,7 @@
 # Dreamcast: notas de diseño
 
+(El estado general, las decisiones y lo pendiente están en `docs/ESTADO.md`.)
+
 Este documento crece con el core. `docs/naomi_origen.md` es el documento del core de NAOMI del que parte este
 repositorio; casi todo lo de ahí (SH-4, Holly, AICA, DDR3) sigue valiendo.
 
