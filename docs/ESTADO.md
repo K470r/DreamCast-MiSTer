@@ -81,6 +81,10 @@ Informes en la carpeta del proyecto, `quartus-2026-12-22/` (y `quartus-2026-12-2
 | 05f7d70, semilla 2 | | | | −0,590 ns | −0,225 ns |
 | 05f7d70, semilla 3 | | | | −0,741 ns | −0,251 ns |
 | 05f7d70, semilla 4 | 39.217 (94 %) | 505 (91 %) | 88 | −0,561 ns | −0,741 ns |
+| da20a06, semilla 1 | | | | −0,858 ns (TNS −40,9) | −0,215 ns |
+| da20a06, semilla 2 | | | | −0,719 ns (TNS −1,9) | −0,120 ns |
+| da20a06, semilla 3 | | | | −0,993 ns (TNS −25,7) | −0,019 ns |
+| da20a06, semilla 4 | | | | −1,513 ns (TNS −65,9) | −0,408 ns |
 
 El informe trae una sola esquina (lenta, 1100 mV, 100 °C). Hold, recuperación y lo demás cumplen. En NAOMI la misma CPU
 varió de −0,69 a +0,44 ns solo con la semilla (`docs/naomi_origen.md`).
@@ -97,7 +101,11 @@ Arreglo da20a06 (sin cambiar la lógica, la técnica de los "carriles" que ya us
 como tercera entrada tardía de los carriles de avance; el bit T de ADDC/SUBC elegido en el registro como `t_mag`; la
 posición del recorrido hecha con `cb_ready` en 1 y en 0 y elegida al final. Probado: las 122 pruebas de HS3 (que además
 comparan cada reloj los carriles y el bit T contra la lógica original) y el arranque de la BIOS en el simulador con los
-mismos cuadros que antes. **Falta compilarlo y medirlo.**
+mismos cuadros que antes. **Medido el 2026-12-23** (`quartus-2026-12-23/semillas.txt`, cuatro semillas): el reloj del
+sistema mejoró en las semillas 2 y 3 (−0,120 y −0,019 ns), pero la CPU empeoró en las cuatro y falla en muchas más rutas
+(TNS hasta −65,9). Posibles causas: los ocho carriles y las selecciones en dos niveles (`rl_*_a`, con `keep`) agregan
+lógica y alargan las rutas de `ma_complete` y `ex_data_req_accept`, que antes elegían en un solo LUT; o solo la
+ubicación. Siguiente paso: las rutas de la semilla 4 (`rutas.tcl`) para ver cuáles fallan ahora.
 
 ## Cómo compilar y medir en Windows
 
@@ -152,7 +160,7 @@ Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
 
 ## Pendiente
 
-- Medir da20a06 en Quartus; si no alcanza, seguir con las rutas que salgan.
+- da20a06 medido: la CPU empeoró; ver las rutas de la semilla 4 y decidir si se deshace o se corrige.
 - Primera prueba en una placa MiSTer.
 - Franja oscura bajo el logo; sonido de arranque.
 - FPU de doble precisión del SH-4; desvío de color frente a Flycast.
@@ -166,7 +174,7 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 - `bios/`: el volcado de la BIOS y de la flash del dueño (`dc_boot.bin.gz`, `dc_flash.bin`).
 - `discos/`: un disco de prueba (GDI en zip, homebrew) para la fase 2.
 - `capturas/`: las capturas del simulador de la tabla de arriba.
-- `quartus-2026-12-22/`: los informes de Quartus del dueño (y `semilla4/`).
+- `quartus-2026-12-22/`: los informes de Quartus del dueño (y `semilla4/`); `quartus-2026-12-23/`: las semillas de da20a06.
 - `Dreamcast_MiSTer.bundle`: respaldo completo del repositorio (git bundle, se actualiza con cada entrega).
 - `investigacion-repos-2026-12-18.md`: las notas originales de la investigación (copiadas en `docs/investigacion-inicial.md`).
 
