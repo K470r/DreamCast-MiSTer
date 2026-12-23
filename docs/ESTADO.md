@@ -66,6 +66,7 @@ git" al final).
 | Segundo arranque con esa flash, el reloj 1 h después de la fecha puesta | menú directo (campo 450) | `capturas/bios_segundo_arranque_flash_guardada_campo450.png` |
 | Reset del OSD en el campo 500 (reloj y flash siguen) | la BIOS arranca de nuevo y va directo al menú (campo 940) | `capturas/bios_tras_reset_osd_campo940.png` |
 | Regresión de da20a06 (CPU y PVR) | los 50 cuadros del arranque (campos 10 a 500) idénticos a los de antes | |
+| Regresión de 4bbe6af (bit T de la CPU, marcas de la flash en la SD) | los 50 cuadros (campos 10 a 500) idénticos a los de antes, sin errores de las comprobaciones internas | |
 
 Fallos conocidos del simulador y del core (del trabajo del simulador, PR #1): el SH-4 no tiene FPU de doble precisión
 (frena el 3D de KallistiOS); el color se desvía hasta 7 niveles frente a Flycast; una franja oscura bajo el logo (zona
@@ -136,7 +137,7 @@ Arreglo (commit siguiente a 822e08f), exacto, sin cambiar lo que hace el core:
 
 Probado: las 122 pruebas de HS3 (comparan cada reloj `r_t_d` contra el orden original), los cinco casos de
 `run_flash_sd.sh`, lint, y el arranque de la BIOS en el simulador contra los cuadros de antes (ver la tabla del
-simulador; al subir este commit iba por el campo 10, igual, y la tabla se completa al terminar). Falta compilarlo y medirlo.
+simulador: los 50 cuadros idénticos). Falta compilarlo y medirlo.
 
 ## Cómo compilar y medir en Windows
 
@@ -229,4 +230,5 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 | da20a06 | Tiempos: tres rutas acortadas |
 | ccb4b4c | Este archivo y la investigación inicial en el repositorio |
 | d0d340c, 822e08f | Modo fiel probado completo; semillas de da20a06 |
-| (este) | Tiempos: el T del sumador fuera de los carriles; las marcas de la flash en la SD registradas; detalle por destino |
+| 4bbe6af | Tiempos: el T del sumador fuera de los carriles; las marcas de la flash en la SD registradas; detalle por destino |
+| (este) | Regresión de 4bbe6af en el simulador |
