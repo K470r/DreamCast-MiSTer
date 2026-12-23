@@ -77,17 +77,24 @@ CRC-16 en los bytes 62-63). En el simulador, con el reloj en 2026-12-22 16:50:
 | 30 días antes del reloj | pide la fecha, mostrando 11/27/1998 |
 | la misma del reloj | menú principal con sus iconos y 12/22/2026 16:50 (campo 490) |
 
-Por eso el core hace dos cosas al arrancar:
+Escribir esa hora en la flash no es lo que hace la consola: allí solo la BIOS escribe la flash. Por eso (decisión del
+dueño, 2026-12-23) el core trabaja así:
 
-- `dc_rtc.sv` convierte la primera hora que manda Main_MiSTer en la cuenta del AICA (segundos desde 1950). La carga
-  sobrevive a los resets; antes el reset de arranque la pisaba con RTC_INIT (arreglado en 95927f8).
-- `dc_flash_time.sv` mira la flash mientras llega boot1.rom, anota el último bloque de configuración con CRC bueno y,
-  cuando ya están la flash y la hora, reescribe sus 4 bytes de hora y los 2 del CRC por el cargador. La máquina espera
-  mientras tanto (como mucho 1,6 s si la hora no llega). Prueba: `sim/dc/run_flash_time.sh <flash>` contra
-  `tools/flash/dc_flash_time.py`. `dcsim --rtc` hace lo mismo con la flash que carga.
-
-Pendiente: tras un reset desde el OSD el reloj sigue contando pero la hora de la flash queda la del arranque; falta ver
-si la BIOS vuelve a pedir la fecha minutos después.
+- **Reloj (siempre):** `dc_rtc.sv` convierte la primera hora que manda Main_MiSTer en la cuenta del AICA (segundos desde
+  1950), como un reloj con la pila buena. La carga sobrevive a los resets; antes el reset de arranque la pisaba con
+  RTC_INIT (arreglado en 95927f8).
+- **Flash en la SD (modo fiel, por defecto):** `dc_flash_sd.sv`. Si existe `games/Dreamcast/boot1.vhd` (una copia de los
+  128 KB del volcado propio de la flash, hecha una vez), Main_MiSTer la monta como imagen 1 al abrir el core, el core la
+  carga en lugar de boot1.rom, y lo que la BIOS escriba en la flash (fecha, idioma, audio, ajustes de juegos) vuelve a
+  ese archivo, sector por sector, al abrir el OSD o 3,3 s después de la última escritura. La primera vez la BIOS pide la
+  fecha, la guarda, y los arranques siguientes la encuentran como una consola. Sin boot1.vhd la flash sale de boot1.rom
+  y nada se guarda. Prueba: `sim/dc/run_flash_sd.sh <flash>` (montaje, guardado tras la pausa, al abrir el OSD,
+  escrituras durante un guardado, imagen de solo lectura).
+- **Atajo, opción del OSD "Date from MiSTer in flash" (Off por defecto):** `dc_flash_time.sv` mira la flash mientras
+  llega (boot1.rom o boot1.vhd), anota el último bloque de configuración con CRC bueno y reescribe su hora y su CRC con
+  la de MiSTer; la máquina espera mientras tanto (como mucho 1,6 s si la hora no llega). Ese cambio no se guarda en la
+  SD. Prueba: `sim/dc/run_flash_time.sh <flash>` contra `tools/flash/dc_flash_time.py`; en el simulador,
+  `dcsim --rtc s --flash-time`.
 
 ## Decisiones de arquitectura: discos y VMU (2026-12-23)
 

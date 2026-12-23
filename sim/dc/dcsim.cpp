@@ -69,6 +69,7 @@ static int hpsPct = 0, hpsLen = 0, hpsLeft = 0;    // ráfagas de tráfico del A
 static int field;
 static std::string stopOn;      // --until: termina cuando una línea del SCIF contiene este texto
 static bool stopNow;
+static bool flashTime = false;   // --flash-time: la hora también en la flash (la opción del OSD)
 static long long rtcSet = -1;       // --rtc: segundos desde 1950 (o "now") para el reloj del AICA, como lo carga MiSTer
 static u64 maxExc = 0;          // --max-exc n: termina si el SH-4 toma más de n excepciones (bucles de error)
 static int stopAfter = 0;      // --after n: campos que sigue corriendo después de --until
@@ -258,7 +259,7 @@ static void usage()
 "  --spg-fast        acelera las esperas del generador de sincronía hasta que el renderizador dibuje\n"
 "  --maple f         guion de mandos por campo (ver inc/maple_script.h)\n"
 "  --rtc s|now       hora del reloj del AICA al arrancar (segundos desde 1950, o la del equipo), como MiSTer;\n"
-"                    también va a la configuración del sistema de la flash, como lo hace el core\n"
+"  --flash-time      con --rtc: la hora también en la configuración del sistema de la flash (la opción del OSD)\n"
 "  --cable vga|rgb|compuesto  lo que el puerto A le dice a la BIOS (por defecto compuesto)\n"
 "Salidas (en --out dir, por defecto dcsim_out):\n"
 "  --every n         PNG de la salida de video cada n campos     --fb   además PNG del frame buffer\n"
@@ -320,6 +321,7 @@ int main(int argc, char** argv)
 		else if (a == "--max-exc") maxExc = strtoull(nx(), nullptr, 0);
 		else if (a == "--save-at") { saveAt = atoi(nx()); savePref = nx(); }
 		else if (a == "--restore") loadPref = nx();
+		else if (a == "--flash-time") flashTime = true;
 		else if (a == "--rtc") { const std::string c = nx(); rtcSet = c == "now" ? (long long)time(nullptr) + 631152000LL : std::stoll(c); }
 		else if (a == "--cable") { const std::string c = nx(); cable = c == "vga" ? 0 : c == "rgb" ? 2 : 3; }
 		else if (a[0] == '+') ;   // argumentos de Verilator
@@ -370,8 +372,8 @@ int main(int argc, char** argv)
 	if (!flashF.empty())
 	{
 		if (!readFile(flashF, d)) { fprintf(stderr, "no se puede leer %s\n", flashF.c_str()); return 2; }
-		// con --rtc, la hora en la configuración del sistema, como dc_flash_time.sv al cargar boot1.rom en el core
-		if (rtcSet >= 0 && d.size() >= 0x20000)
+		// con --flash-time, la hora en la configuración del sistema, como dc_flash_time.sv con su opción del OSD
+		if (flashTime && rtcSet >= 0 && d.size() >= 0x20000)
 		{
 			auto crc = [](const u8* b) { unsigned n = 0xFFFF; for (int i = 0; i < 62; i++) { n ^= b[i] << 8; for (int k = 0; k < 8; k++) n = ((n & 0x8000) ? (n << 1) ^ 0x1021 : n << 1) & 0xFFFF; } return (~n) & 0xFFFF; };
 			int last = -1;

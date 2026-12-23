@@ -18,6 +18,7 @@ module tb_flash_time;
 	logic rst_dut = 0;
 
 	assign pw_ack = pw;   // the loader takes each byte at once
+	logic en = 1;
 	dc_flash_time #(.TMO_W(12)) dut (.*);
 
 	always @(posedge clk) if (pw && pw_ack) begin mem[pw_addr] <= pw_data; nw++; end

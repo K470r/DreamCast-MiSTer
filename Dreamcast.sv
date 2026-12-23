@@ -117,6 +117,7 @@ localparam CONF_STR = {
 	"-;",
 	"O[15:14],Audio level,0 dB,-6 dB,-12 dB,-18 dB;",
 	"O[18:17],Video cable,RGB,Composite,VGA;",
+	"O[19],Date from MiSTer in flash,Off,On;",
 	"-;",
 `ifndef MISTER_DEBUG_NOHDMI
 	"O[122:121],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
@@ -160,9 +161,17 @@ wire  [31:0] joystick_0, joystick_1, joystick_2, joystick_3;
 
 wire         ioctl_upload;
 wire  [64:0] rtc_hps;
+wire   [1:0] img_mounted, sd_ack;
+wire         img_readonly, sd_buff_wr;
+wire  [63:0] img_size;
+wire  [13:0] sd_buff_addr;
+wire   [7:0] sd_buff_dout;
+wire  [31:0] fsd_lba;
+wire         fsd_rd, fsd_wr;
+wire   [7:0] fsd_buff_din;
 wire  [15:0] joystick_l_analog_0, joystick_l_analog_1, joystick_l_analog_2, joystick_l_analog_3;
 
-hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1)) hps_io   // (the menu text in a block RAM: room)
+hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1), .VDNUM(2)) hps_io   // (the menu text in a block RAM: room)
 (
 	.clk_sys(clk_sys),
 	.HPS_BUS(HPS_BUS),
@@ -180,6 +189,19 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1)) hps_io   // (the menu text in a
 	.joystick_2(joystick_2),
 	.joystick_3(joystick_3),
 	.RTC(rtc_hps),
+	// image 1: games/Dreamcast/boot1.vhd, the flash kept on the SD card (dc_flash_sd.sv); image 0 is for the discs later
+	.img_mounted(img_mounted),
+	.img_readonly(img_readonly),
+	.img_size(img_size),
+	.sd_lba('{32'd0, fsd_lba}),
+	.sd_blk_cnt('{6'd0, 6'd0}),
+	.sd_rd({fsd_rd, 1'b0}),
+	.sd_wr({fsd_wr, 1'b0}),
+	.sd_ack(sd_ack),
+	.sd_buff_addr(sd_buff_addr),
+	.sd_buff_dout(sd_buff_dout),
+	.sd_buff_din('{8'd0, fsd_buff_din}),
+	.sd_buff_wr(sd_buff_wr),
 	.joystick_l_analog_0(joystick_l_analog_0),
 	.joystick_l_analog_1(joystick_l_analog_1),
 	.joystick_l_analog_2(joystick_l_analog_2),
@@ -226,7 +248,26 @@ wire        ft_pw, ft_ready;
 wire [16:0] ft_addr;
 wire  [7:0] ft_data;
 wire        ft_ack = ft_pw && !ld_we && !(ioctl_wr && ld_dl);
-dc_flash_time u_ftime (.clk(clk_sys), .flash_dl(flash_dl), .wr(ioctl_wr), .addr(ioctl_addr[16:0]), .din(ioctl_dout),
+// the flash on the SD card (dc_flash_sd.sv): boot1.vhd's load replaces boot1.rom's and goes through aw_nvram.sv;
+// dc_flash_time.sv sees either load
+wire        fsd_hold, fsd_ld_on, fsd_ld_wr, fsd_nv_dl, fsd_nv_wr, fsd_nv_ul;
+wire [16:0] fsd_ld_addr, fsd_nv_addr;
+wire  [7:0] fsd_ld_din, fsd_nv_wdata;
+wire [13:0] sram_wa;
+wire  [7:0] nv_rdata;
+wire        nv_stall;
+wire        sram_wr;
+dc_flash_sd u_fsd (.clk(clk_sys), .flash_dl(flash_dl), .osd(OSD_STATUS), .img_mounted(img_mounted[1]),
+	.img_readonly(img_readonly), .img_size(img_size), .sd_lba(fsd_lba), .sd_rd(fsd_rd), .sd_wr(fsd_wr), .sd_ack(sd_ack[1]),
+	.sd_buff_addr(sd_buff_addr), .sd_buff_dout(sd_buff_dout), .sd_buff_din(fsd_buff_din), .sd_buff_wr(sd_buff_wr),
+	.nv_dl(fsd_nv_dl), .nv_wr(fsd_nv_wr), .nv_ul(fsd_nv_ul), .nv_addr(fsd_nv_addr), .nv_wdata(fsd_nv_wdata),
+	.nv_rdata(nv_rdata), .nv_stall(nv_stall), .sram_wr(sram_wr), .sram_wa(sram_wa),
+	.ld_on(fsd_ld_on), .ld_wr(fsd_ld_wr), .ld_addr(fsd_ld_addr), .ld_din(fsd_ld_din), .hold(fsd_hold));
+wire        ft_dl   = fsd_ld_on ? 1'b1 : flash_dl;
+wire        ft_wr   = fsd_ld_on ? fsd_ld_wr : ioctl_wr;
+wire [16:0] ft_a    = fsd_ld_on ? fsd_ld_addr : ioctl_addr[16:0];
+wire  [7:0] ft_din  = fsd_ld_on ? fsd_ld_din : ioctl_dout;
+dc_flash_time u_ftime (.clk(clk_sys), .en(status[19]), .flash_dl(ft_dl), .wr(ft_wr), .addr(ft_a), .din(ft_din),
 	.rtc_ld(rtc_ld), .rtc_secs(rtc_secs), .pw(ft_pw), .pw_addr(ft_addr), .pw_data(ft_data), .pw_ack(ft_ack),
 	.ready(ft_ready));
 always @(posedge clk_sys)
@@ -253,9 +294,6 @@ end
 wire        ld_wait = ld_we;              // hps_io waits while a byte is still on its way into DDR3
 
 // (the NAOMI's backup SRAM path, unused here: the flash's saving comes later)
-wire   [7:0] nv_rdata;
-wire         nv_stall;
-wire         sram_wr;
 reg          nv_req = 1'b0;
 localparam [7:0] NV_INDEX = 8'd4;
 
@@ -264,7 +302,7 @@ wire        reset_sw = RESET | status[0] | buttons[1];
 // clock is being set; a new clock is set only then, so it never changes under a running CPU
 (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [1:0] ccb_s;
 reg  [11:0] hold_n;
-wire        hold_why = reset_sw | ld_dl | ~loaded | ~pll_locked | ~ft_ready;
+wire        hold_why = reset_sw | ld_dl | ~loaded | ~pll_locked | ~ft_ready | fsd_hold;
 always @(posedge clk_sys)
 begin
 	ccb_s <= {ccb_s[0], cpu_clk_busy};
@@ -328,8 +366,8 @@ aw_sys #(.PCLK_NUM(275), .PCLK_DEN(405), .PCLK_RT(1), .CLK_HZ(81_000_000)) u_sys
 	.ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb,
 	.audio_l, .audio_r, .audio_att(status[15:14]),
 	.ld_we(ld_we), .ld_addr(ld_addr), .ld_data(ld_data), .ld_be(ld_be), .ld_busy(ld_busy),
-	.nv_clr(1'b0), .nv_dl(1'b0), .nv_wr(1'b0), .nv_ul(1'b0), .nv_addr(17'd0), .nv_wdata(8'd0), .nv_rdata, .nv_stall,
-	.sram_wr,
+	.nv_clr(1'b0), .nv_dl(fsd_nv_dl), .nv_wr(fsd_nv_wr), .nv_ul(fsd_nv_ul), .nv_addr(fsd_nv_addr), .nv_wdata(fsd_nv_wdata),
+	.nv_rdata, .nv_stall, .sram_wr, .sram_wa,
 	.ddr_busy(DDRAM_BUSY), .ddr_burst(DDRAM_BURSTCNT), .ddr_addr(DDRAM_ADDR), .ddr_dout(DDRAM_DOUT),
 	.ddr_dout_ready(DDRAM_DOUT_READY), .ddr_rd(DDRAM_RD), .ddr_din(DDRAM_DIN), .ddr_be(DDRAM_BE), .ddr_we(DDRAM_WE),
 `ifdef AW_SDRAM_PINS

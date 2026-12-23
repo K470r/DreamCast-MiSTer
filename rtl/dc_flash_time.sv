@@ -10,11 +10,15 @@
 // bytes are written again through the loader. The new CRC needs no second read: the CRC is linear, so the old CRC
 // changes by the CRC (start 0, not inverted) of a block holding only the time's change.
 //
+// This is not what a console does (there only the BIOS writes the flash): the OSD's "Date from MiSTer in flash" turns
+// it on (en), off by default; the faithful way is the flash saved to the SD card (dc_flash_sd.sv), the date set once.
 // ready is low only while a patch is still to come (a block found, no time yet, at most about 1.6 s after the
-// flash): the machine is held meanwhile. Done once per power-up, as dc_rtc.sv takes MiSTer's time once.
+// flash): the machine is held meanwhile. Each load of the flash (boot1.rom, then boot1.vhd if there is one) is
+// looked at afresh; the time is dc_rtc.sv's, taken once per power-up.
 `default_nettype none
 module dc_flash_time #(parameter int TMO_W = 27) (
 	input  logic        clk,
+	input  logic        en,             // the OSD's option
 	input  logic        flash_dl,       // boot1.rom is being loaded
 	input  logic        wr,             // hps_io's byte (ioctl_wr) ...
 	input  logic [16:0] addr,           // ... its place in the flash
@@ -75,15 +79,18 @@ module dc_flash_time #(parameter int TMO_W = 27) (
 		endcase
 	end
 	assign pw = wph;
-	assign ready = done || !found || flash_dl || (tmo == '1);
+	assign ready = !en || done || !found || flash_dl || (tmo == '1);
+	logic        fdl_d = 1'b0;
 
 	always_ff @(posedge clk)
 	begin
 		if (rtc_ld && !have) begin have <= 1'b1; t <= rtc_secs; end
 
-		// the flash streaming in
-		if (flash_dl && !done) begin dl_seen <= 1'b1; tmo <= '0; end
-		if (flash_dl && wr && in_user && !done)
+		// the flash streaming in (a new load starts afresh)
+		fdl_d <= flash_dl;
+		if (flash_dl && !fdl_d) begin found <= 1'b0; done <= 1'b0; end
+		if (flash_dl) begin dl_seen <= 1'b1; tmo <= '0; end
+		if (flash_dl && wr && in_user)
 		begin
 			if (bo < 6'd62) c <= crc_byte((bo == 6'd0) ? 16'hFFFF : c, din);   // the CRC covers bytes 0-61
 			case (bo)
@@ -105,7 +112,7 @@ module dc_flash_time #(parameter int TMO_W = 27) (
 
 		// after the flash: the wait, then the delta's CRC (62 bytes, one a clock), then the six bytes
 		if (!flash_dl && dl_seen && found && !done && tmo != '1) tmo <= tmo + 1'b1;
-		if (!flash_dl && found && have && !done && !busy && !wph)
+		if (en && !flash_dl && found && have && !done && !busy && !wph)
 		begin
 			busy <= 1'b1; k <= 6'd0; dc <= 16'h0000;
 		end

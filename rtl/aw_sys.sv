@@ -91,6 +91,9 @@ module aw_sys
 	output logic  [7:0] nv_rdata,
 	output logic        nv_stall,
 	output logic        sram_wr,
+`ifdef DREAMCAST
+	output logic [13:0] sram_wa,        // (DREAMCAST) the 64-bit word of the flash sram_wr wrote (dc_flash_sd.sv)
+`endif
 
 	input  logic        ddr_busy,
 	output logic [7:0]  ddr_burst,
@@ -752,6 +755,9 @@ module aw_sys
 		.m_rdata(m_rdata)
 	);
 	assign sram_wr = m_we[1] && !m_busy[1] && ((m_addr[1] - SRAM_BASE) < 26'd16384);
+`ifdef DREAMCAST
+	assign sram_wa = 14'(m_addr[1] - SRAM_BASE);
+`endif
 	assign m_rd[12] = nv_on ? nv_m_rd : rst ? 1'b0 : (hph == 2'd0 && all_quiet);
 	assign m_we[12] = nv_on ? nv_m_we : rst ? ld_we : vclr_on;
 	assign m_addr[12] = nv_on ? nv_m_addr : rst ? ld_addr : vclr_on ? VRAM_BASE + {6'd0, vclr} : HDR_BASE;
