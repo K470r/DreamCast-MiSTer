@@ -69,7 +69,8 @@ static int hpsPct = 0, hpsLen = 0, hpsLeft = 0;    // ráfagas de tráfico del A
 static int field;
 static std::string stopOn;      // --until: termina cuando una línea del SCIF contiene este texto
 static bool stopNow;
-static bool flashTime = false;   // --flash-time: la hora también en la flash (la opción del OSD)
+static bool flashTime = false;
+static int resetAt = -1;           // --reset-at: el reset del OSD en ese campo (la máquina retenida, la DDR3 y el reloj siguen)   // --flash-time: la hora también en la flash (la opción del OSD)
 static long long rtcSet = -1;       // --rtc: segundos desde 1950 (o "now") para el reloj del AICA, como lo carga MiSTer
 static u64 maxExc = 0;          // --max-exc n: termina si el SH-4 toma más de n excepciones (bucles de error)
 static int stopAfter = 0;      // --after n: campos que sigue corriendo después de --until
@@ -260,6 +261,7 @@ static void usage()
 "  --maple f         guion de mandos por campo (ver inc/maple_script.h)\n"
 "  --rtc s|now       hora del reloj del AICA al arrancar (segundos desde 1950, o la del equipo), como MiSTer;\n"
 "  --flash-time      con --rtc: la hora también en la configuración del sistema de la flash (la opción del OSD)\n"
+"  --reset-at n      el reset del OSD al empezar el campo n (como Dreamcast.sv: rst unos 5000 relojes; DDR3 y reloj siguen)\n"
 "  --cable vga|rgb|compuesto  lo que el puerto A le dice a la BIOS (por defecto compuesto)\n"
 "Salidas (en --out dir, por defecto dcsim_out):\n"
 "  --every n         PNG de la salida de video cada n campos     --fb   además PNG del frame buffer\n"
@@ -322,6 +324,7 @@ int main(int argc, char** argv)
 		else if (a == "--save-at") { saveAt = atoi(nx()); savePref = nx(); }
 		else if (a == "--restore") loadPref = nx();
 		else if (a == "--flash-time") flashTime = true;
+		else if (a == "--reset-at") resetAt = std::stoi(nx());
 		else if (a == "--rtc") { const std::string c = nx(); rtcSet = c == "now" ? (long long)time(nullptr) + 631152000LL : std::stoll(c); }
 		else if (a == "--cable") { const std::string c = nx(); cable = c == "vga" ? 0 : c == "rgb" ? 2 : 3; }
 		else if (a[0] == '+') ;   // argumentos de Verilator
@@ -445,6 +448,8 @@ int main(int argc, char** argv)
 	{
 		if (stopNow) { if (!stopAfter) break; fields = std::min(fields, field + stopAfter); stopAfter = 0; stopNow = false; stopOn.clear(); }
 		if (!step()) continue;
+		// el reset del OSD
+		if (field == resetAt) { resetAt = -1; printf("reset del OSD en el campo %d\n", field); t->rst = 1; for (int i = 0; i < 5000; i++) step(); t->rst = 0; }
 		// pads del guion
 		t->pad0 = maple_at(maple, field, 0); t->pad1 = maple_at(maple, field, 1);
 		t->pad2 = maple_at(maple, field, 2); t->pad3 = maple_at(maple, field, 3);

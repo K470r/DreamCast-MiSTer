@@ -759,18 +759,28 @@ module aw2d_core #(
     wire         cp     = (st == S_SWAP && nx_ok && !dr_pend) || fastsw || entsw;
 
     // where the walker goes at this edge (the early depth check's memories are read there)
+    // DREAMCAST (2026-12-23): made twice, the codebook's cb_ready fixed at 1 and at 0, and cb_ready picks last. In one
+    // placement every failing path of the system clock ran from the texture unit's tag compare (cb_tag, its hit:
+    // cb_ready) through this choice into wx and the adders the fitter moved ahead of it. Exact (Shannon).
+    (* keep *) logic [9:0] wx_n1, wx_n0;
+    (* keep *) logic [8:0] wy_n1, wy_n0;
     always_comb begin
-        wx_n = wx; wy_n = wy;
+        wx_n1 = wx; wy_n1 = wy; wx_n0 = wx; wy_n0 = wy;
         case (st)
-            S_ENT:    if (nx_ok && entsw) begin wx_n = s_xs; wy_n = s_ys; end
-            S_SETTLE: if (dcnt == 4'd2 && (!cb_need || cb_ready) && !ezc_busy) begin wx_n = xs; wy_n = ys; end
+            S_ENT:    if (nx_ok && entsw) begin wx_n1 = s_xs; wy_n1 = s_ys; wx_n0 = s_xs; wy_n0 = s_ys; end
+            S_SETTLE: if (dcnt == 4'd2 && !ezc_busy) begin
+                wx_n1 = xs; wy_n1 = ys;                                 // (cb_ready: !cb_need || 1)
+                if (!cb_need) begin wx_n0 = xs; wy_n0 = ys; end
+            end
             S_WALK:   if (fen) begin
-                if (!line_end) wx_n = wx + (skip8 ? 10'd8 : skip4 ? 10'd4 : 10'd1);
-                else if (last_y && fastsw) begin wx_n = s_xs; wy_n = s_ys; end
-                else begin wx_n = xs; wy_n = wy + LINE_STEP[8:0]; end
+                if (!line_end) begin wx_n1 = wx + (skip8 ? 10'd8 : skip4 ? 10'd4 : 10'd1); wx_n0 = wx_n1; end
+                else if (last_y && fastsw) begin wx_n1 = s_xs; wy_n1 = s_ys; wx_n0 = s_xs; wy_n0 = s_ys; end
+                else begin wx_n1 = xs; wy_n1 = wy + LINE_STEP[8:0]; wx_n0 = wx_n1; wy_n0 = wy_n1; end
             end
             default: ;
         endcase
+        wx_n = cb_ready ? wx_n1 : wx_n0;
+        wy_n = cb_ready ? wy_n1 : wy_n0;
     end
     always_ff @(posedge clk) begin wx <= wx_n; wy <= wy_n; end
 

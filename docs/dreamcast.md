@@ -96,6 +96,11 @@ dueño, 2026-12-23) el core trabaja así:
   SD. Prueba: `sim/dc/run_flash_time.sh <flash>` contra `tools/flash/dc_flash_time.py`; en el simulador,
   `dcsim --rtc s --flash-time`.
 
+Lo que la BIOS tolera (simulador, flash con la hora guardada T y el reloj en T + Δ): con 1 hora, 2 días o 10 días va al
+menú; con 30 días pide la fecha. En un arranque normal no reescribe la flash; al confirmar la fecha sí: escribe un bloque
+de configuración nuevo (con la fecha elegida) y su mapa de bloques, y arranca de nuevo. Con el modo fiel eso es lo que
+`dc_flash_sd.sv` guarda en boot1.vhd.
+
 ## Decisiones de arquitectura: discos y VMU (2026-12-23)
 
 ### Discos (fase 2)
@@ -120,3 +125,20 @@ El trabajo se reparte entre el HPS y la FPGA, con una sola interfaz entre ambos 
   o dejarla para después.
 - **Fuera por ahora:** emular la CPU propia del VMU (la de los minijuegos con el VMU fuera del mando). Ningún juego la
   necesita para guardar o cargar partidas.
+
+## Tiempos en Quartus (2026-12-22 y 23)
+
+Compilaciones de Edwin en su Quartus 17.0.2 Lite (informes en la carpeta del proyecto, `quartus-2026-12-22/`): el core
+cabe (93-94 % de ALMs, 91 % de bloques de RAM, 76-79 % de DSP). Falla el reloj de la CPU, que se firma a 73,6 MHz
+como en NAOMI: −0,914 ns en la primera, −1,306 / −0,590 / −0,741 / −0,561 ns con las semillas 1 a 4; y con las
+semillas también el reloj del sistema de 81 MHz por poco (−0,225 a −0,741 ns). Todas las rutas están en código heredado
+y dependen de la ubicación; en NAOMI la CPU varió de −0,69 a +0,44 ns solo por semilla. Cambios exactos (Shannon, la
+misma lógica con la entrada tardía fija y elegida al final):
+
+- `int_pipe.sv`: la comparación de la dirección de salto predicha (pred_eq) como tercera entrada tardía de los carriles
+  de avance (ocho en vez de cuatro); su selección final junto a ma_complete.
+- `int_pipe.sv`: el bit T de ADDC, SUBC, ADDV, SUBV y NEGC elegido en el registro, como ya se hacía con t_mag.
+- `aw2d_core.sv`: la posición del recorrido (wx_n, wy_n) hecha con cb_ready en 1 y en 0, y cb_ready elige al final.
+
+Pruebas: las 122 de HS3 (`sim/sh4/run_hs3tb.sh`, que además comprueba cada reloj que los carriles y el bit T dan lo
+mismo que la lógica original) y el arranque de la BIOS en el simulador con los cuadros idénticos a los de antes.

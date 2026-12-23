@@ -2979,8 +2979,9 @@ always_comb begin
         default:        pred_eq = pq_imm;
     endcase
 end
-wire            pred_ok_d  = idex.branch_delayed && idex.branch_op != BR_NONE && branch_taken && !ex_braf &&
-                             ifid.valid && ifid.pred && pred_eq;
+wire            pred_ok_d_e = idex.branch_delayed && idex.branch_op != BR_NONE && branch_taken && !ex_braf &&
+                             ifid.valid && ifid.pred;      //(the early half: pred_eq is the late one, see the rails)
+wire            pred_ok_d  = pred_ok_d_e && pred_eq;
 wire            ex_repair  = idex.valid && idex_pred && !(ex_nd_br && branch_taken);
 wire            redir_eff  = (branch_redirect && !pred_ok_nd && !pred_ok_d) || (ex_advance && ex_repair);
 wire    [31:0]  redir_target = ex_repair ? idex.pc + 32'd2 : branch_target;
@@ -4915,10 +4916,16 @@ end
 //and the two pick the rail in one LUT at the end. Exact whatever else is late: the rail picked is the one made with
 //the true values (Shannon), the same expressions as the originals, which stay for everything else; sim-checked below
 //against them every clock (and T against r_t_ref's original order).
-logic   [3:0]   rl_t_pre, rl_t_mag_we, rl_ifid_ld, rl_pair_serve;
+//
+//DREAMCAST (2026-12-23, the Dreamcast core's CPU clock: -0.56 to -1.31 ns over five placements, every failing path the
+//predicted target's compare (ifid_ptgt against the forwarded words: pq_*, pred_eq) through redir_eff_r and
+//ifid_ld_r into the IF/ID packet's selects): pred_eq is a third late input, the rails made eight times ({mc, acc,
+//pe}), pred_ok_d's early half (pred_ok_d_e) with pred_eq fixed. pred_eq picks the rail last, beside the other two.
+logic   [7:0]   rl_t_pre, rl_t_mag_we, rl_t_ar_we, rl_ifid_ld, rl_pair_serve;
 genvar g_rl;   //(Quartus 17: a generate region, the genvar outside it)
-generate for(g_rl = 0; g_rl < 4; g_rl = g_rl + 1) begin : g_adv_rail
-    localparam MC = (g_rl >= 2), ACC = (g_rl % 2 == 1);    //rail g_rl = {mc, acc} (1-bit compares)
+generate for(g_rl = 0; g_rl < 8; g_rl = g_rl + 1) begin : g_adv_rail
+    localparam MC = (g_rl >= 4), ACC = ((g_rl / 2) % 2 == 1), PE = (g_rl % 2 == 1);   //rail g_rl = {mc, acc, pe}
+    wire pred_ok_d_r   = pred_ok_d_e && PE;
     wire exma_allow_r  = !exma.valid || MC;
     wire id_hazard_r   = id_hazard_early || (hz_ld_exma_hit && !MC);
     wire ex_complete_r = (!idex.valid || !idex.branch_delayed || (ifid.valid && !id_hazard_r)) &&
@@ -4929,7 +4936,7 @@ generate for(g_rl = 0; g_rl < 4; g_rl = g_rl + 1) begin : g_adv_rail
     wire id_consume_r  = id_issue_r && !id_split_first;
     wire split_keep_r  = id_issue_r && id_split_first;
     wire ex_advance_r  = idex.valid && ex_complete_r && exma_allow_r && !wb_kill_issue;
-    wire redir_eff_r   = (ex_advance_r && idex.branch_op != BR_NONE && branch_taken && !pred_ok_nd && !pred_ok_d) ||
+    wire redir_eff_r   = (ex_advance_r && idex.branch_op != BR_NONE && branch_taken && !pred_ok_nd && !pred_ok_d_r) ||
                          (ex_advance_r && ex_repair);
     wire i_rsp_ready_r = fetch_pending &&
                          (fetch_drop || ((!ifid.valid || id_consume_r) && !pair_ready && !(tgt_pend && !tgt_open)) ||
@@ -4939,29 +4946,48 @@ generate for(g_rl = 0; g_rl < 4; g_rl = g_rl + 1) begin : g_adv_rail
                                 i_rsp_valid && i_rsp_ready_r && !fetch_drop;
     (* keep *) wire pair_serve_r = pair_ready && !i_REDIRECT_VALID && !wb_fault_kill && !redir_eff_r &&
                                    (!ifid.valid || id_consume_r);
-    wire t_rte_r   = ex_advance_r && idex.event_rte;
-    wire t_ex_we_r = !i_REDIRECT_VALID && !t_rte_r && ex_advance_r && alu_t_we;
-    wire t_ma_we_r = MC && exma.valid && !exma.fault && !wb_fault_pending && ma_result.t_we;
-    wire t_fc_we_r = !i_REDIRECT_VALID && !t_rte_r && t_ma_we_r && exma.fpu_op == FOP_ARITH && fpu_is_fcmp(exma.inst);
-    wire t_base_r  = i_REDIRECT_VALID ? i_SR[0] : t_rte_r ? i_SSR[0] :
-                     (t_ma_we_r && exma.mem_op == MEM_RMW) ? ma_result.t_data :
-                     (!exma.valid && !mawb.valid) ? i_SR[0] : r_t;
-    (* keep *) wire t_pre_r    = t_ex_we_r ? t_ex_rest : t_fc_we_r ? fcmp_t : t_base_r;
-    (* keep *) wire t_mag_we_r = t_ex_we_r && cmp_mag;
     assign rl_ifid_ld[g_rl]    = ifid_ld_r;
     assign rl_pair_serve[g_rl] = pair_serve_r;
-    assign rl_t_pre[g_rl]      = t_pre_r;
-    assign rl_t_mag_we[g_rl]   = t_mag_we_r;
+    if(!PE) begin : g_t        //(T's rails do not depend on pred_eq: made in the even ones only)
+        wire t_rte_r   = ex_advance_r && idex.event_rte;
+        wire t_ex_we_r = !i_REDIRECT_VALID && !t_rte_r && ex_advance_r && alu_t_we;
+        wire t_ma_we_r = MC && exma.valid && !exma.fault && !wb_fault_pending && ma_result.t_we;
+        wire t_fc_we_r = !i_REDIRECT_VALID && !t_rte_r && t_ma_we_r && exma.fpu_op == FOP_ARITH && fpu_is_fcmp(exma.inst);
+        wire t_base_r  = i_REDIRECT_VALID ? i_SR[0] : t_rte_r ? i_SSR[0] :
+                         (t_ma_we_r && exma.mem_op == MEM_RMW) ? ma_result.t_data :
+                         (!exma.valid && !mawb.valid) ? i_SR[0] : r_t;
+        (* keep *) wire t_pre_r    = t_ex_we_r ? t_ex_rest : t_fc_we_r ? fcmp_t : t_base_r;
+        (* keep *) wire t_mag_we_r = t_ex_we_r && cmp_mag;
+        (* keep *) wire t_ar_we_r  = t_ex_we_r && arith_t_we;  //(DREAMCAST: ADDC/SUBC/ADDV/SUBV/NEGC's T, see r_t_d)
+        assign rl_t_pre[g_rl]      = t_pre_r;
+        assign rl_t_mag_we[g_rl]   = t_mag_we_r;
+        assign rl_t_ar_we[g_rl]    = t_ar_we_r;
+    end
+    else begin : g_t_none
+        assign rl_t_pre[g_rl]      = 1'b0;
+        assign rl_t_mag_we[g_rl]   = 1'b0;
+        assign rl_t_ar_we[g_rl]    = 1'b0;
+    end
 end endgenerate
-wire    [1:0]   adv_late = {ma_complete, ex_data_req_accept};
-assign  ifid_ld_dat    = rl_ifid_ld[adv_late];
-assign  pair_serve_dat = rl_pair_serve[adv_late];
-assign  ifid_ld_hz     = rl_ifid_ld[adv_late];
-assign  pair_serve_hz  = rl_pair_serve[adv_late];
+wire    [2:0]   adv_late = {ma_complete, ex_data_req_accept, pred_eq};
+//the picks in two levels: ex_data_req_accept first, then ma_complete and pred_eq together in the last LUT
+(* keep *) wire [3:0] rl_ifid_ld_a    = ex_data_req_accept ? {rl_ifid_ld[7], rl_ifid_ld[6], rl_ifid_ld[3], rl_ifid_ld[2]} :
+                                                             {rl_ifid_ld[5], rl_ifid_ld[4], rl_ifid_ld[1], rl_ifid_ld[0]};
+(* keep *) wire [3:0] rl_pair_serve_a = ex_data_req_accept ? {rl_pair_serve[7], rl_pair_serve[6], rl_pair_serve[3], rl_pair_serve[2]} :
+                                                             {rl_pair_serve[5], rl_pair_serve[4], rl_pair_serve[1], rl_pair_serve[0]};
+assign  ifid_ld_dat    = rl_ifid_ld_a[{ma_complete, pred_eq}];
+assign  pair_serve_dat = rl_pair_serve_a[{ma_complete, pred_eq}];
+assign  ifid_ld_hz     = rl_ifid_ld_a[{ma_complete, pred_eq}];
+assign  pair_serve_hz  = rl_pair_serve_a[{ma_complete, pred_eq}];
 //T: the rails pick t_pre and t_mag_we; t_mag (EX's own late compare) stays last, at the register.
-(* keep *) wire t_pre    = rl_t_pre[adv_late];
-(* keep *) wire t_mag_we = rl_t_mag_we[adv_late];
-wire            r_t_d    = t_mag_we ? t_mag : t_pre;
+(* keep *) wire t_pre    = rl_t_pre[{adv_late[2:1], 1'b0}];       //(T does not depend on pred_eq)
+(* keep *) wire t_mag_we = rl_t_mag_we[{adv_late[2:1], 1'b0}];
+//DREAMCAST (2026-12-23): the carry/overflow of ADDC, SUBC, ADDV, SUBV and NEGC (arith_t_value: two carry chains
+//behind the forwarded operands) chosen at the register too, beside t_mag: in one placement every failing CPU path ran
+//from the forward's selects through those chains, t_ex_rest, t_pre_r and t_pre into r_t. Exact: where t_ar_we is
+//set, t_pre is t_ex_rest, which is arith_t_value (arith_t_we comes first in t_ex_rest_c), unless t_mag_we wins.
+(* keep *) wire t_ar_we  = rl_t_ar_we[{adv_late[2:1], 1'b0}];
+wire            r_t_d    = t_mag_we ? t_mag : t_ar_we ? arith_t_value : t_pre;
 always_ff @(posedge i_CLK or negedge i_RST_n) begin
     if(!i_RST_n) begin
         r_t     <= 1'b0;   //reset matches SR.T = 0
@@ -5000,6 +5026,8 @@ always_ff @(posedge i_CLK) begin
                           pair_serve_dat !== pair_serve || pair_serve_hz !== pair_serve))
         $fatal(1, "an advance rail's pick differs from the original: ifid_ld=%b/%b pair_serve=%b/%b (mc=%b acc=%b)",
                ifid_ld_dat, ifid_ld, pair_serve_dat, pair_serve, ma_complete, ex_data_req_accept);
+    if(i_RST_n && cen && pred_ok_d !== (pred_ok_d_e && pred_eq))
+        $fatal(1, "pred_ok_d's halves differ");
 end
 // synthesis translate_on
 
