@@ -13,7 +13,8 @@ git" al final).
   construido con la macro `DREAMCAST` (`Dreamcast.qsf`).
 - **En el simulador** (Verilator, `sim/dc`) la BIOS real arranca sin excepciones: logo de Dreamcast (campo 160), fondo
   del menú (campo 410), y con el reloj y la flash en hora, el menú principal con sus cuatro iconos y la fecha (campo
-  490). La pantalla de fecha y hora funciona con el mando simulado y la BIOS guarda la fecha en la flash.
+  490). La pantalla de fecha y hora funciona con el mando simulado y la BIOS guarda la fecha en la flash; con esa
+  flash el arranque siguiente y el que sigue a un reset del OSD van directo al menú (el modo fiel probado completo).
 - **En Quartus 17.0.2 Lite** el core cabe (93-94 % de ALMs, 91 % de bloques de RAM, 76-79 % de DSP). Los tiempos fallan
   por poco en el reloj de la CPU (firmado a 73,6 MHz) y en el del sistema (81 MHz); da20a06 acorta las tres rutas que
   fallaban, falta medirlo.
@@ -24,7 +25,7 @@ git" al final).
 | Fase | Qué | Estado |
 |---|---|---|
 | 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador |
-| 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c). Falta el segundo arranque y el reset del OSD en el simulador |
+| 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c) y probada en el simulador: primer arranque, segundo arranque y reset del OSD |
 | 1c | Cerrar tiempos en Quartus | En curso: da20a06 por medir |
 | 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | Por empezar (plan en `docs/dreamcast.md`) |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
@@ -61,6 +62,9 @@ git" al final).
 | Hora de la flash 1 h, 2 días, 10 días antes del reloj | menú principal | |
 | Hora de la flash 30 días antes del reloj | pide la fecha | |
 | Fecha confirmada con el mando simulado | la BIOS escribe un bloque de configuración nuevo y su mapa en la flash, y arranca de nuevo | |
+| Segundo arranque con esa flash, el reloj 1 h después de la fecha puesta | menú directo (campo 450) | `capturas/bios_segundo_arranque_flash_guardada_campo450.png` |
+| Reset del OSD en el campo 500 (reloj y flash siguen) | la BIOS arranca de nuevo y va directo al menú (campo 940) | `capturas/bios_tras_reset_osd_campo940.png` |
+| Regresión de da20a06 (CPU y PVR) | los 50 cuadros del arranque (campos 10 a 500) idénticos a los de antes | |
 
 Fallos conocidos del simulador y del core (del trabajo del simulador, PR #1): el SH-4 no tiene FPU de doble precisión
 (frena el 3D de KallistiOS); el color se desvía hasta 7 niveles frente a Flycast; una franja oscura bajo el logo (zona
@@ -148,7 +152,6 @@ Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
 
 ## Pendiente
 
-- Segundo arranque en el simulador con la flash que guardó la BIOS, y el reset desde el OSD (corriendo).
 - Medir da20a06 en Quartus; si no alcanza, seguir con las rutas que salgan.
 - Primera prueba en una placa MiSTer.
 - Franja oscura bajo el logo; sonido de arranque.
@@ -185,3 +188,4 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 | 120921a | La hora de MiSTer en la flash (luego opción del OSD) |
 | 22f2f1c | Modo fiel: la flash en la SD (boot1.vhd) |
 | da20a06 | Tiempos: tres rutas acortadas |
+| ccb4b4c | Este archivo y la investigación inicial en el repositorio |

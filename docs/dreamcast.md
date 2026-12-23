@@ -103,6 +103,10 @@ menú; con 30 días pide la fecha. En un arranque normal no reescribe la flash; 
 de configuración nuevo (con la fecha elegida) y su mapa de bloques, y arranca de nuevo. Con el modo fiel eso es lo que
 `dc_flash_sd.sv` guarda en boot1.vhd.
 
+Con la flash que dejó la BIOS al confirmar la fecha, el arranque siguiente (el reloj una hora después de la fecha
+puesta) va directo al menú, y también el que sigue a un reset del OSD (`dcsim --reset-at`): el reloj del AICA y la copia
+de la flash en la DDR3 siguen en el reset, como en la consola.
+
 ## Decisiones de arquitectura: discos y VMU (2026-12-23)
 
 ### Discos (fase 2)
