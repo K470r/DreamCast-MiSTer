@@ -260,4 +260,4 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 | d0d340c, 822e08f | Modo fiel probado completo; semillas de da20a06 |
 | 4bbe6af | Tiempos: el T del sumador fuera de los carriles; las marcas de la flash en la SD registradas; detalle por destino |
 | 9f9fab5 | Regresión de 4bbe6af en el simulador |
-| (este) | Tiempos: la decodificación del FPSCR llevada con cada etapa |
+| de30cb1 | Tiempos: la decodificación del FPSCR llevada con cada etapa |
