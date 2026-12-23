@@ -65,6 +65,30 @@ Hallazgo del simulador, ya corregido: el modelo de SDRAM usaba ráfagas de 4 con
 programa ráfagas de 1), así que cada escritura repetía la mitad alta y la BIOS fallaba en el campo 134 al cargar el
 programa del ARM.
 
+## El reloj y la fecha (2026-12-22)
+
+La BIOS pide la fecha aunque el reloj del AICA tenga la hora correcta: también mira la hora guardada en la
+configuración del sistema de la flash (partición de usuario 0x1C000, bloque de id 5, bytes 2-5, segundos desde 1950,
+CRC-16 en los bytes 62-63). En el simulador, con el reloj en 2026-12-22 16:50:
+
+| Hora guardada en la flash | Resultado |
+|---|---|
+| 1998-11-27 00:00 (la de la flash del dueño) | pide la fecha (campo 590) |
+| 30 días antes del reloj | pide la fecha, mostrando 11/27/1998 |
+| la misma del reloj | menú principal con sus iconos y 12/22/2026 16:50 (campo 490) |
+
+Por eso el core hace dos cosas al arrancar:
+
+- `dc_rtc.sv` convierte la primera hora que manda Main_MiSTer en la cuenta del AICA (segundos desde 1950). La carga
+  sobrevive a los resets; antes el reset de arranque la pisaba con RTC_INIT (arreglado en 95927f8).
+- `dc_flash_time.sv` mira la flash mientras llega boot1.rom, anota el último bloque de configuración con CRC bueno y,
+  cuando ya están la flash y la hora, reescribe sus 4 bytes de hora y los 2 del CRC por el cargador. La máquina espera
+  mientras tanto (como mucho 1,6 s si la hora no llega). Prueba: `sim/dc/run_flash_time.sh <flash>` contra
+  `tools/flash/dc_flash_time.py`. `dcsim --rtc` hace lo mismo con la flash que carga.
+
+Pendiente: tras un reset desde el OSD el reloj sigue contando pero la hora de la flash queda la del arranque; falta ver
+si la BIOS vuelve a pedir la fecha minutos después.
+
 ## Decisiones de arquitectura: discos y VMU (2026-12-23)
 
 ### Discos (fase 2)

@@ -200,6 +200,11 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1)) hps_io   // (the menu text in a
 
 ///////////////////////   LOAD   ///////////////////////
 
+// the console's clock from MiSTer's (dc_rtc.sv): the first time Main_MiSTer sends after power-up
+wire        rtc_ld;
+wire [31:0] rtc_secs;
+dc_rtc u_rtc (.clk(clk_sys), .rtc(rtc_hps), .ld(rtc_ld), .secs(rtc_secs));
+
 // The BIOS and the flash come from the core's folder (games/Dreamcast) as Main_MiSTer loads boot0.rom (index 0x00) and
 // boot1.rom (index 0x40) when the core starts: each byte into DDR3 through the machine's loader port (aw_pkg.sv:
 // BIOS_BASE, SRAM_BASE), the machine held meanwhile. It starts once boot0.rom (the BIOS, 2 MB) has come; boot1.rom
@@ -215,6 +220,15 @@ reg  [25:0] ld_addr;
 reg  [63:0] ld_data;
 reg   [7:0] ld_be;
 wire        ld_busy;
+// MiSTer's time into the flash's system settings as it loads (dc_flash_time.sv), so that the BIOS does not ask for the
+// date: its six bytes go in through this loader once the flash and the time have come, the machine held until then
+wire        ft_pw, ft_ready;
+wire [16:0] ft_addr;
+wire  [7:0] ft_data;
+wire        ft_ack = ft_pw && !ld_we && !(ioctl_wr && ld_dl);
+dc_flash_time u_ftime (.clk(clk_sys), .flash_dl(flash_dl), .wr(ioctl_wr), .addr(ioctl_addr[16:0]), .din(ioctl_dout),
+	.rtc_ld(rtc_ld), .rtc_secs(rtc_secs), .pw(ft_pw), .pw_addr(ft_addr), .pw_data(ft_data), .pw_ack(ft_ack),
+	.ready(ft_ready));
 always @(posedge clk_sys)
 begin
 	bios_dl_d <= bios_dl;
@@ -227,6 +241,13 @@ begin
 		ld_addr <= (flash_dl ? aw_pkg::SRAM_BASE + {9'd0, ioctl_addr[16:3]} : aw_pkg::BIOS_BASE + {5'd0, ioctl_addr[20:3]});
 		ld_data <= {8{ioctl_dout}};
 		ld_be   <= 8'd1 << ioctl_addr[2:0];
+	end
+	else if (ft_ack)
+	begin
+		ld_we   <= 1'b1;
+		ld_addr <= aw_pkg::SRAM_BASE + {9'd0, ft_addr[16:3]};
+		ld_data <= {8{ft_data}};
+		ld_be   <= 8'd1 << ft_addr[2:0];
 	end
 end
 wire        ld_wait = ld_we;              // hps_io waits while a byte is still on its way into DDR3
@@ -243,7 +264,7 @@ wire        reset_sw = RESET | status[0] | buttons[1];
 // clock is being set; a new clock is set only then, so it never changes under a running CPU
 (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [1:0] ccb_s;
 reg  [11:0] hold_n;
-wire        hold_why = reset_sw | ld_dl | ~loaded | ~pll_locked;
+wire        hold_why = reset_sw | ld_dl | ~loaded | ~pll_locked | ~ft_ready;
 always @(posedge clk_sys)
 begin
 	ccb_s <= {ccb_s[0], cpu_clk_busy};
@@ -285,10 +306,6 @@ end endgenerate
 // the cable port A reports: the OSD's RGB, composite or VGA (the core puts out 15 kHz either way for now)
 wire  [1:0] cable = (status[18:17] == 2'd1) ? 2'd3 : (status[18:17] == 2'd2) ? 2'd0 : 2'd2;
 
-// the console's clock from MiSTer's (dc_rtc.sv): the first time Main_MiSTer sends after power-up
-wire        rtc_ld;
-wire [31:0] rtc_secs;
-dc_rtc u_rtc (.clk(clk_sys), .rtc(rtc_hps), .ld(rtc_ld), .secs(rtc_secs));
 
 ///////////////////////   THE MACHINE   ///////////////////////
 

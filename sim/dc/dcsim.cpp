@@ -257,7 +257,8 @@ static void usage()
 "  --hps-traffic pct len   ráfagas del ARM ocupando la DDR3: pct %% del tiempo, len relojes cada una\n"
 "  --spg-fast        acelera las esperas del generador de sincronía hasta que el renderizador dibuje\n"
 "  --maple f         guion de mandos por campo (ver inc/maple_script.h)\n"
-"  --rtc s|now       hora del reloj del AICA al arrancar (segundos desde 1950, o la del equipo), como MiSTer\n"
+"  --rtc s|now       hora del reloj del AICA al arrancar (segundos desde 1950, o la del equipo), como MiSTer;\n"
+"                    también va a la configuración del sistema de la flash, como lo hace el core\n"
 "  --cable vga|rgb|compuesto  lo que el puerto A le dice a la BIOS (por defecto compuesto)\n"
 "Salidas (en --out dir, por defecto dcsim_out):\n"
 "  --every n         PNG de la salida de video cada n campos     --fb   además PNG del frame buffer\n"
@@ -369,6 +370,20 @@ int main(int argc, char** argv)
 	if (!flashF.empty())
 	{
 		if (!readFile(flashF, d)) { fprintf(stderr, "no se puede leer %s\n", flashF.c_str()); return 2; }
+		// con --rtc, la hora en la configuración del sistema, como dc_flash_time.sv al cargar boot1.rom en el core
+		if (rtcSet >= 0 && d.size() >= 0x20000)
+		{
+			auto crc = [](const u8* b) { unsigned n = 0xFFFF; for (int i = 0; i < 62; i++) { n ^= b[i] << 8; for (int k = 0; k < 8; k++) n = ((n & 0x8000) ? (n << 1) ^ 0x1021 : n << 1) & 0xFFFF; } return (~n) & 0xFFFF; };
+			int last = -1;
+			for (int i = 0; i < 256; i++) { const u8* b = &d[0x1C000 + i * 64]; if ((b[0] | b[1] << 8) == 5 && crc(b) == (unsigned)(b[62] | b[63] << 8)) last = i; }
+			if (last >= 0)
+			{
+				u8* b = &d[0x1C000 + last * 64]; const u32 t = (u32)rtcSet;
+				b[2] = t; b[3] = t >> 8; b[4] = t >> 16; b[5] = t >> 24;
+				const unsigned c = crc(b); b[62] = c; b[63] = c >> 8;
+				printf("flash: la hora %u en el bloque %d de la configuración del sistema\n", t, last);
+			}
+		}
 		blobs.push_back({FLASH_AT, d, "flash"});
 	}
 	for (auto& b : blobs) printf("HPS: %s, %zu bytes en DDR3 %08llX\n", b.what.c_str(), b.d.size(), (unsigned long long)b.at);
