@@ -64,3 +64,28 @@ BIOS no pida la fecha.
 Hallazgo del simulador, ya corregido: el modelo de SDRAM usaba ráfagas de 4 con la RAM de sonido (aica_sdram.sv
 programa ráfagas de 1), así que cada escritura repetía la mitad alta y la BIOS fallaba en el campo 134 al cargar el
 programa del ARM.
+
+## Decisiones de arquitectura: discos y VMU (2026-12-23)
+
+### Discos (fase 2)
+
+El trabajo se reparte entre el HPS y la FPGA, con una sola interfaz entre ambos para CHD y GDI.
+
+- **HPS (Main_MiSTer):** abre la imagen (CHD v5 o GDI), arma la tabla de pistas (la zona de baja densidad y la de alta
+  densidad desde el LBA 45000), descomprime y entrega sectores de 2352 o 2048 bytes. Se reaprovecha libchdr, que
+  Main_MiSTer ya usa para PSX y Saturn. Falta revisar que lea los CHD de Dreamcast que hace chdman hoy: algunos usan
+  compresión Zstd y metadatos de pista propios de GD-ROM. El ARM a 800 MHz sobra para la velocidad del GD-ROM (unos 1,8 MB/s).
+- **FPGA (`dc_gdrom.sv`):** solo el controlador que ve la SH-4: los registros tipo ATA en el bus G1, la máquina de estados
+  de los comandos SPI (leer TOC, leer sectores, estado), las interrupciones y el DMA. No sabe de archivos. Unos pocos
+  cientos de ALMs; el búfer de sectores va en SDRAM o DDR3, porque la RAM de bloques está al 91 %.
+
+### VMU
+
+- **FPGA:** el VMU es un dispositivo más del bus Maple, junto al mando que viene del core de Atomiswave, con las funciones
+  de memoria (información del medio, leer y escribir bloques) y, si se quiere, las de pantalla y reloj.
+- **Datos:** los 128 KB de cada VMU van en SDRAM o DDR3. El HPS los carga al abrir el core y los guarda en un archivo de
+  la SD, como los archivos de guardado de otros cores de MiSTer.
+- **Pantalla de 48x32:** los juegos solo le mandan imágenes por Maple; se puede mostrar como un recuadro sobre el video
+  o dejarla para después.
+- **Fuera por ahora:** emular la CPU propia del VMU (la de los minijuegos con el VMU fuera del mando). Ningún juego la
+  necesita para guardar o cargar partidas.
