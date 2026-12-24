@@ -26,8 +26,10 @@ Estado (rama `claude/vmu`, 2026-12-24):
   palabras). Hasta el menú (campo 900, `capturas/bios_menu_con_vmu_campo900.png` en la carpeta del proyecto, fuera de
   git) la BIOS le pide la información del medio (0x0A, respuesta 8 con 7 palabras), lee el bloque raíz (255), la FAT
   (254) y los 13 bloques del directorio (253 a 241), un bloque por trama (0x0B, 130 palabras cada una), y le manda la
-  imagen de su pantalla (0x0C de la pantalla, respuesta 7): lo que hace con un VMU formateado. Falta entrar al gestor
-  de archivos (File) con el mando simulado.
+  imagen de su pantalla (0x0C de la pantalla, respuesta 7): lo que hace con un VMU formateado. Desde ese estado, con
+  el guion `sim/dc/tests/menu_file.maple` (derecha y A: el icono File), el gestor de archivos muestra el VMU en A-1 con
+  "200 Free" (campo 970, `capturas/bios_archivos_vmu_a1_200libres.png`). Falta: guardar y cargar desde un juego, y la
+  placa.
 - **Falta:** probarlo con la BIOS en el simulador completo (el gestor de archivos) y en la placa; la pantalla del VMU y
   su reloj con la hora de MiSTer.
 
