@@ -25,9 +25,35 @@ cp ../DreamCast-MiSTer/hps/main_mister/support/dreamcast/* ../DreamCast-MiSTer/h
 make
 ```
 
-Con el compilador que usa Main_MiSTer (`arm-none-linux-gnueabihf`, gcc 10). Probado aquí (2026-12-24) solo en parte:
-los cuatro archivos tocados o nuevos compilan para ARM con el gcc 13 de Ubuntu; el programa entero no, por errores en
-archivos que no tocamos (`input.cpp` con el `time_t` de 64 bits de Ubuntu, `scaler.cpp` con gcc 13).
+Con el compilador que usa Main_MiSTer (`arm-none-linux-gnueabihf`, gcc 10; con el gcc 13 de Ubuntu el programa
+entero no compila, por `input.cpp` con el `time_t` de 64 bits y `scaler.cpp`).
+
+## La compilación del 2026-12-24
+
+- **Main_MiSTer:** commit 8b6dfa491c8c3f1e7d4fceca295c282bafa647c8 (2026-12-23) de github.com/MiSTer-devel/Main_MiSTer,
+  con `main_mister.patch` y los archivos de `support/dreamcast/` de la rama `claude/fase2` en 5644496.
+- **Compilador:** el oficial de ARM, "GNU Toolchain for the A-profile Architecture 10.2-2020.11",
+  `gcc-arm-10.2-2020.11-x86_64-arm-none-linux-gnueabihf.tar.xz` (104.607.124 bytes) de developer.arm.com
+  (`/-/media/Files/downloads/gnu-a/10.2-2020.11/binrel/`, que redirige a armkeil.blob.core.windows.net), la versión que
+  nombra el `Makefile` de Main_MiSTer (gcc 10.2.1). Verificado con el `.asc` que publica ARM al lado: MD5
+  14f706db78cfb43aafed9056174572b0.
+- **Pasos:** los de arriba y `PATH=.../gcc-arm-10.2-2020.11-x86_64-arm-none-linux-gnueabihf/bin:$PATH make`. Compila
+  entero, sin avisos en los archivos de Dreamcast; el CHD entra solo (`DcDisc::open_chd` con la libchdr de Main_MiSTer).
+  El programa pide las mismas bibliotecas que el oficial y glibc hasta 2.29.
+- **Resultado:** `bin/MiSTer`, 1.600.608 bytes, SHA-256
+  d9c60e9161b9f43ab8c41a7f0b655ddf39b836e5f38bfa7fdae18f826d953417. Está en la carpeta del proyecto,
+  `dreamcast-fpga/main_mister/MiSTer` (con `MiSTer.sha256`), fuera de git.
+
+## Instalarlo en el MiSTer (y volver al oficial)
+
+1. Con la SD del MiSTer en el PC (o por la red del MiSTer), en la raíz de la SD (`/media/fat`): copiar el `MiSTer` que
+   hay a `MiSTer.oficial` (la copia para volver).
+2. Poner el `MiSTer` nuevo en su lugar y comprobar su SHA-256 (en Windows: `certutil -hashfile MiSTer SHA256`).
+3. Reiniciar el MiSTer. El soporte solo actúa con el core "Dreamcast"; los demás cores siguen igual.
+4. Para volver: copiar `MiSTer.oficial` sobre `MiSTer` y reiniciar. El actualizador de MiSTer (update_all o
+   downloader) también pone el oficial, así que tras actualizar hay que volver a poner este.
+
+El disco necesita además el .rbf de la rama `claude/fase2` (con la entrada "Load disc" en el OSD).
 
 ## Lo que hace
 
