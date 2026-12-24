@@ -52,6 +52,24 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   interrupción de fin. Hoy `gd_start` termina de inmediato (`gd_done`).
 - El búfer de sectores: unos pocos KB; los bloques de RAM están al 91 %, así que puede ir en SDRAM o DDR3.
 
+## Hecho (2026-12-24)
+
+- `hps/dc_disc.{h,cpp}` (código propio): abre un GDI (pistas de 2048 o 2352 bytes, FAD = LBA + 150), arma el bloque de
+  información (TOC de las dos zonas, sesiones, formato) y lee 2048 bytes por FAD. Con el disco de prueba da el mismo TOC
+  que Flycast en las dos zonas (salvo el control del final de la zona 0, que ahora es 4 como en Flycast).
+- `rtl/dc_gdrom.sv` con disco: el bloque de información en una RAM de 512 x 16, el sector en una de 256 x 64, el estado
+  "pausa" y el formato 8 tras el arranque, TOC y sesión desde el bloque, 0x71 propia, CD_READ por PIO (DRQ por sector,
+  2048 bytes) y por DMA (el DMA del G1 escribe la RAM principal por el maestro 9 del árbitro, palabra de 64 bits por
+  palabra; un DMA puede cortar a mitad de sector y el siguiente sigue). Sin disco responde como antes.
+- Pruebas: `sim/dc/run_gdrom.sh` corre `tb_gdrom.sv` (sin disco, como antes) y `tb_gdrom_disc.sv` (con disco: arranque,
+  TOC, 0x71 decodificada como la BIOS, dos sectores por PIO, tres por DMA en dos DMA con la memoria ocupada a ratos):
+  todo bien.
+- `aw_sys.sv` pasa el disco y conecta el maestro 9; `Dreamcast.sv`: la imagen 0 de hps_io (bloques de 512, cuatro por
+  pedido: el bloque FAD x 4), el bloque de información por ioctl índice 0x80 y la entrada "Load disc" (S0, GDI) en el OSD.
+  Sin el soporte en Main_MiSTer el lector queda vacío (el disco cuenta como puesto solo con el byte 0x343 del bloque).
+- El simulador: `dcsim --gdi disco.gdi` hace de Main_MiSTer con `hps/dc_disc.cpp` (el bloque al arrancar, cada sector
+  pedido tras unos 0,25 ms).
+
 ## Orden de trabajo
 
 1. En el simulador: el modelo del HPS en `dcsim` lee el GDI y atiende las lecturas de bloque y el envío del TOC.

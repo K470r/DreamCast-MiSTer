@@ -26,12 +26,12 @@ cp $R/fsca_quarter.hex $B/
 verilator --cc --exe --build -j ${VJ:-4} -O3 --sv $VD $TR ${SAVABLE:+--savable} --threads $THREADS --timescale 1ns/1ps \
 	-Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-PINMISSING ${VWAIVE:-} \
 	$S/../sh4/hs3/verilator_waivers.vlt -I$R --top-module tb_dc_top -Mdir $B -o $EXE \
-	-CFLAGS "-I$S/inc -I$S/../common -O2 -std=c++17 $CD" -LDFLAGS "-lz ${TRACE:+-llz4}" \
+	-CFLAGS "-I$S/inc -I$S/../common -I$S/../../hps -O2 -std=c++17 $CD" -LDFLAGS "-lz ${TRACE:+-llz4}" \
 	$R/aw_pkg.sv $SH4 $R/afifo.sv $R/sh4_l2.sv $R/cpu_bridge.sv $R/aw_bus.sv $R/fsca_unit.sv \
 	$R/holly_sb.sv $R/holly_ch2.sv $R/holly_maple.sv $R/holly_g2dma.sv $EXTRA \
 	$R/bg_bias.sv $R/holly_pvr.sv $R/ta_fifo.sv $R/vram_snap.sv $R/dbg_log.sv $R/aw2d_lb.sv $R/aw2d_wcomb.sv $R/aw2d_core.sv \
 	$R/aw2d_tex.sv $R/aw2d_fbw.sv $R/aw2d_rttw.sv $R/aw2d_scanout.sv \
 	$R/bram_be.sv $R/aica_wcache.sv $R/aica_top.sv $R/aica_arm.sv $R/aica_intc.sv $R/aica_voices.sv $R/aica_vdp.sv \
 	$R/aica_vstep.sv $R/aica_vregs.sv $R/aw2d_ddrarb.sv $R/sdram_main.sv $R/aica_sdram.sv $R/aw_nvram.sv $R/aw_sys.sv \
-	$S/tb_dc_top.sv $S/dcsim.cpp > $B/build.log 2>&1 || { grep -E "%Error|error:" -A3 $B/build.log | head -60; exit 1; }
+	$S/tb_dc_top.sv $S/dcsim.cpp $S/../../hps/dc_disc.cpp > $B/build.log 2>&1 || { grep -E "%Error|error:" -A3 $B/build.log | head -60; exit 1; }
 echo "listo: $B/$EXE"

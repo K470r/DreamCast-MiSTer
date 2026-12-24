@@ -31,6 +31,9 @@
 #include "verilated_save.h"
 #include "savestate.h"
 #include "dcmap.h"
+#ifdef DC_MAP_DREAMCAST
+#include "dc_disc.h"
+#endif
 #include "elf_load.h"
 #include "maple_script.h"
 #include "png_writer.h"
@@ -128,10 +131,49 @@ static void cpuEdge()
 	}
 }
 // avanza un flanco; devuelve true si fue del reloj del sistema
+#ifdef DC_MAP_DREAMCAST
+// el disco (--gdi): lo que hará Main_MiSTer con hps/dc_disc.cpp: el bloque de información una vez (como un ioctl) y
+// cada sector pedido por FAD como un bloque de hps_io de 2048 bytes (tras una espera, un byte por reloj)
+static DcDisc disc;
+static std::vector<u8> discInfo;
+static int discSt = 0, discIdx = 0, discWait = 0, discReads = 0;
+static u8 discBuf[2048];
+static const int DISC_WAIT = 20000;      // relojes del sistema entre el pedido y los datos (unos 0,25 ms)
+static void discTick()
+{
+	if (discInfo.empty()) return;
+	t->disc_info_we = 0; t->disc_bwr = 0;
+	switch (discSt)
+	{
+	case 0:     // el bloque de información, byte a byte
+		t->disc_info_we = 1; t->disc_info_addr = discIdx; t->disc_info_data = discInfo[discIdx];
+		if (++discIdx == DC_DISC_INFO_SIZE) { discSt = 1; t->disc_in = 1; }
+		break;
+	case 1:
+		if (t->disc_rd) { disc.read2048(t->disc_lba, discBuf); discReads++; discWait = DISC_WAIT; discSt = 2; }
+		break;
+	case 2:
+		if (--discWait == 0) { t->disc_ack = 1; discIdx = 0; discSt = 3; }
+		break;
+	case 3:
+		t->disc_bwr = 1; t->disc_baddr = discIdx; t->disc_bdata = discBuf[discIdx];
+		if (++discIdx == 2048) discSt = 4;
+		break;
+	default:
+		t->disc_ack = 0; discSt = 1;
+		break;
+	}
+}
+#endif
+
 static bool step()
 {
 	if (nextCpu < nextSys) { simPs = nextCpu; cpuEdge(); nextCpu += pCpu; return false; }
-	simPs = nextSys; sysEdge(); nextSys += pSys; return true;
+	simPs = nextSys; sysEdge(); nextSys += pSys;
+#ifdef DC_MAP_DREAMCAST
+	discTick();
+#endif
+	return true;
 }
 
 static bool readFile(const std::string& n, std::vector<u8>& d)
@@ -269,6 +311,7 @@ static void usage()
 "  --trace-pc a b    cada PC retirado en los campos [a,b)        --trace-regs a b  accesos a registros en [a,b)\n"
 "  --fst a b         ondas FST en los campos [a,b) (solo binario dcsim_trace)\n"
 "  --dump n zona     vuelca main|vram|snd|flash|all en el campo n\n"
+"  --gdi f           un disco GDI en el lector (hps/dc_disc.cpp hace de Main_MiSTer)\n"
 "  --stats n         informe de velocidad cada n campos (30)\n"
 "  --until texto     termina cuando el SCIF imprime una línea con ese texto (pruebas)\n"
 "  --after n         con --until: sigue n campos más (para ver la imagen que queda)\n"
@@ -284,7 +327,7 @@ int main(int argc, char** argv)
 	int fields = 120, every = 0, statsEvery = 30;
 	u64 maxClocks = ~0ull;
 	bool hpsMode = false, fbPng = false, video = false, wav = false, spgFast = false;
-	std::string biosF, flashF, imageF, exeF, stubF, mapleF, savePref, loadPref;
+	std::string biosF, flashF, imageF, exeF, stubF, mapleF, savePref, loadPref, gdiF;
 	int saveAt = -1;
 	int cable = 3;                            // compuesto, como la mayoría de las consolas
 	std::vector<std::pair<int, std::string>> dumps;
@@ -296,6 +339,7 @@ int main(int argc, char** argv)
 		else if (a == "--bios") biosF = nx();
 		else if (a == "--flash") flashF = nx();
 		else if (a == "--image") imageF = nx();
+		else if (a == "--gdi") gdiF = nx();
 		else if (a == "--exe") exeF = nx();
 		else if (a == "--stub") stubF = nx();
 		else if (a == "--load") hpsMode = !strcmp(nx(), "hps");
@@ -343,6 +387,15 @@ int main(int argc, char** argv)
 	std::vector<u8> hdr(0x40, 0);
 	memcpy(hdr.data(), "AWG1", 4);   // cabecera del modo de compatibilidad (aw_sys.sv): "AWG1", clave, tamaño
 	std::vector<u8> d;
+#ifdef DC_MAP_DREAMCAST
+	if (!gdiF.empty())
+	{
+		std::string e;
+		if (!disc.open_gdi(gdiF, &e)) { fprintf(stderr, "disco: %s\n", e.c_str()); return 2; }
+		discInfo.resize(DC_DISC_INFO_SIZE); disc.info(discInfo.data());
+		for (auto& tr : disc.track_list()) printf("disco: pista %d FAD %u, %u sectores de %d bytes%s\n", tr.number, tr.fad, tr.sectors, tr.size, tr.ctrl & 4 ? "" : " (audio)");
+	}
+#endif
 	if (!imageF.empty())
 	{
 		if (!readFile(imageF, d)) { fprintf(stderr, "no se puede leer %s\n", imageF.c_str()); return 2; }
@@ -561,6 +614,9 @@ int main(int argc, char** argv)
 			(unsigned long long)ddr.wrBeats, w, h, vc.interlaced ? "i" : "p");
 		fclose(js);
 	}
+#ifdef DC_MAP_DREAMCAST
+	if (!discInfo.empty()) printf("disco: %d sectores leídos\n", discReads);
+#endif
 	printf("fin: %d campos, %llu relojes del sistema, %llu instrucciones, %.1f s (%.1f s por campo), PC final %08X\n", field,
 		(unsigned long long)sysClocks, (unsigned long long)retired, total, field > field0 ? total / (field - field0) : 0.0, (u32)t->dbg[7]);
 #ifdef DC_TRACE

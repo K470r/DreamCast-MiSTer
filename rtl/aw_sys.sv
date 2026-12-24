@@ -48,6 +48,17 @@ module aw_sys
 	input  logic [1:0]  cable,          // the video cable as port A tells the BIOS: 0 VGA, 2 RGB, 3 composite
 	input  logic        rtc_ld,         // MiSTer's time for the AICA's RTC, once (dc_rtc.sv)
 	input  logic [31:0] rtc_ld_val,
+	// the disc (dc_gdrom.sv): mounted, its information block from the HPS, its sectors by FAD (hps_io's blocks)
+	input  logic        disc_in,
+	input  logic        disc_info_we,
+	input  logic [9:0]  disc_info_addr,
+	input  logic [7:0]  disc_info_data,
+	output logic [31:0] disc_lba,
+	output logic        disc_rd,
+	input  logic        disc_ack,
+	input  logic [10:0] disc_baddr,
+	input  logic [7:0]  disc_bdata,
+	input  logic        disc_bwr,
 `endif
 	input  logic [3:0]  coin,
 
@@ -469,13 +480,17 @@ module aw_sys
 		.m_be(m_be[15]), .m_busy(m_busy[15]));
 `endif
 `elsif DREAMCAST
-	// the GD-ROM drive on G1 (for now with no disc: dc_gdrom.sv); its DMA master (9) idle
-	dc_gdrom u_gdrom (
+	// the GD-ROM drive on G1 (dc_gdrom.sv); its G1 DMA writes main RAM through master 9
+	dc_gdrom #(.MAIN_BASE(MAIN_BASE)) u_gdrom (
 		.clk, .rst(rst_core), .r_req(r_req[1]), .r_we, .r_addr(r_addr[7:0]), .r_wdata(r_wdata[15:0]), .r_ack(ack[1]),
-		.r_rdata(rd[1]), .irq(gd_irq), .gd_start, .gd_done
+		.r_rdata(rd[1]), .irq(gd_irq),
+		.disc_in, .info_we(disc_info_we), .info_addr(disc_info_addr), .info_data(disc_info_data),
+		.sec_lba(disc_lba), .sec_rd(disc_rd), .sec_ack(disc_ack), .sec_baddr(disc_baddr), .sec_bdata(disc_bdata),
+		.sec_bwr(disc_bwr),
+		.gd_start, .gdstar, .gdlen, .gd_done,
+		.m_we(m_we[9]), .m_addr(m_addr[9]), .m_burst(m_burst[9]), .m_wdata(m_wdata[9]), .m_be(m_be[9]), .m_busy(m_busy[9])
 	);
-	assign m_rd[9] = 1'b0; assign m_we[9] = 1'b0; assign m_addr[9] = '0; assign m_burst[9] = 8'd1;
-	assign m_wdata[9] = '0; assign m_be[9] = '0;
+	assign m_rd[9] = 1'b0;
 	assign cart_key = 8'd0; assign cart_size = 32'd0;
 `else
 	aw_cart #(.CART_BASE(CART_BASE), .MAIN_BASE(MAIN_BASE)) u_cart (
