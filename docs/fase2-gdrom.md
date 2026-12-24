@@ -120,7 +120,8 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   a la VRAM (0xA5200000, FB_R_SOF1 = 0x200000) y en el 726 la enciende (FB_R_CTRL 0x0D). La PVR muestra bien esa
   VRAM, pero en ella solo está el fondo: el dibujo del logo y del texto no llega al búfer. Es gráfico, de lo que el
   dueño dejó para después (2026-12-24); no impide el arranque. La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
-  igual hasta donde llegó. Sigue: el juego hasta su pantalla de título.
+  igual hasta donde llegó. Después el juego dibuja con la PVR: pantalla negra en el 900 y "PRESENTED BY SEGA" en el
+  1020 (`capturas/yukawa_presented_by_sega_campo1020.png` en la carpeta del proyecto). Sigue: hasta su título.
 - Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
   hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)
