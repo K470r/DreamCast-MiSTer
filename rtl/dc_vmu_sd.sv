@@ -73,16 +73,22 @@ module dc_vmu_sd #(parameter int IDLE_W = 28) (
 	logic        mark_q = 1'b0;
 	logic  [7:0] mark_sq = '0;
 
-	// the first marked sector, in two registered steps as dc_flash_sd.sv's
+	// the first marked sector, in two registered steps as dc_flash_sd.sv's, with its lowest-bit encoder (x & -x and ORs:
+	// a loop of ifs had come out 16 levels deep, 2026-12-24)
+	function automatic logic [3:0] low16(input logic [15:0] x);
+		logic [15:0] o;
+		o = x & (~x + 16'd1);
+		return {|(o & 16'hFF00), |(o & 16'hF0F0), |(o & 16'hCCCC), |(o & 16'hAAAA)};
+	endfunction
 	always_ff @(posedge clk) begin
+		logic [3:0] gl;
 		for (int g = 0; g < 16; g++) begin
 			g_any[g] <= |dirty[16 * g +: 16];
-			g_idx[g] <= 4'd0;
-			for (int j = 15; j >= 0; j--) if (dirty[16 * g + j]) g_idx[g] <= 4'(j);
+			g_idx[g] <= low16(dirty[16 * g +: 16]);
 		end
 		any_dirty <= |g_any;
-		first_dirty <= 8'd0;
-		for (int g = 15; g >= 0; g--) if (g_any[g]) first_dirty <= {4'(g), g_idx[g]};
+		gl = low16(g_any);
+		first_dirty <= {gl, g_idx[gl]};
 	end
 
 	assign sd_lba = {24'd0, sec};

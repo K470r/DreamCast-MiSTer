@@ -82,3 +82,12 @@ desconocido, 0xFC repetir, 0xFB error de archivo.
 
 El core está al 93 % de ALMs y al 91 % de bloques de RAM: el VMU no lleva memoria propia (todo en DDR3, por el mismo
 maestro del Maple) y su estado (28 palabras) va en una tabla como la del mando.
+
+## Tiempos (2026-12-24)
+
+Medido con Yosys (`tools/timing/profundidad/`, en la rama de la fase 2): el guardado del VMU (`dc_vmu_sd.sv`) buscaba
+el sector sucio con un bucle de `if` de 16 niveles, el mismo de la flash en la SD; ahora el bit más bajo aislado
+(`low16`), 7 niveles. El Maple con VMU daba la dirección de memoria (base + desplazamiento por estado + la base de la
+DDR3) sin registro hacia el árbitro, 13 a 15 niveles contra 9 en 8bf4eea; ahora sale de un registro y cada acceso
+empieza un reloj después de entrar a su estado (`st_d`). Pruebas `run_maple_vmu.sh` y `run_vmu_sd.sh`: bien.
+

@@ -232,11 +232,22 @@ module holly_maple
 	assign vmu_mark_sec = va[16:9];
 `endif
 
+	// the memory's address from a register: an access starts a clock after its state is entered (st_d), when the address
+	// worked out from that state's operands is there (the timing, 2026-12-24: the offset's sum and the base's ran
+	// into the memory port's arbiter in the same clock). Each access leaves its state when taken.
+	st_t st_d;
+	logic [25:0] m_addr_q;
+	always_ff @(posedge clk)
+	begin
+		st_d <= st;
+		m_addr_q <= vsel ? vword : MAIN_BASE + {5'd0, (st == S_WR ? wa[23:3] : raddr[23:3])};
+		if (rst) st_d <= S_IDLE;
+	end
 	always_comb
 	begin
-		m_rd = (st == S_H1 || st == S_H2 || st == S_FH || st == S_P1 || st == S_P2 || st == S_WD_R || st == S_VR);
-		m_we = (st == S_WR || st == S_WD_W);
-		m_addr = vsel ? vword : MAIN_BASE + {5'd0, (st == S_WR ? wa[23:3] : raddr[23:3])};
+		m_rd = (st == S_H1 || st == S_H2 || st == S_FH || st == S_P1 || st == S_P2 || st == S_WD_R || st == S_VR) && st == st_d;
+		m_we = (st == S_WR || st == S_WD_W) && st == st_d;
+		m_addr = m_addr_q;
 		m_burst = 8'd1;
 		m_wdata = {w, w};
 		m_be = (st == S_WD_W ? va[2] : wa[2]) ? 8'hF0 : 8'h0F;
