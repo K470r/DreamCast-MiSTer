@@ -11,8 +11,6 @@
 #include "dc_disc.h"
 
 static DcDisc disc;
-static uint32_t cached_fad = 0xFFFFFFFF;
-static uint8_t cached[2048];
 
 char is_dreamcast()
 {
@@ -41,7 +39,6 @@ static void send_disc(int index, const uint8_t* info, uint64_t size)
 void dreamcast_mount_cd(int index, const char* filename)
 {
 	uint8_t info[DC_DISC_INFO_SIZE] = {};
-	cached_fad = 0xFFFFFFFF;
 	if (filename && filename[0])
 	{
 		std::string err;
@@ -61,15 +58,5 @@ void dreamcast_mount_cd(int index, const char* filename)
 
 void dreamcast_read_cd(uint8_t* buffer, uint64_t lba, int n)
 {
-	for (int i = 0; i < n; i++)
-	{
-		const uint64_t b = lba + i;
-		const uint32_t fad = (uint32_t)(b >> 2);
-		if (fad != cached_fad)
-		{
-			if (!disc.read2048(fad, cached)) memset(cached, 0, sizeof(cached));
-			cached_fad = fad;
-		}
-		memcpy(buffer + 512 * i, cached + 512 * (b & 3), 512);
-	}
+	disc.read_blocks(lba, n, buffer);
 }

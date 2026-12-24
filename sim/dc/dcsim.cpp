@@ -133,11 +133,12 @@ static void cpuEdge()
 // avanza un flanco; devuelve true si fue del reloj del sistema
 #ifdef DC_MAP_DREAMCAST
 // el disco (--gdi): lo que hará Main_MiSTer con hps/dc_disc.cpp: el bloque de información una vez (como un ioctl) y
-// cada sector pedido por FAD como un bloque de hps_io de 2048 bytes (tras una espera, un byte por reloj)
+// cada pedido de bloques de hps_io (DcDisc::read_blocks: datos o audio de CD) tras una espera, un byte por reloj
 static DcDisc disc;
 static std::vector<u8> discInfo;
 static int discSt = 0, discIdx = 0, discWait = 0, discReads = 0;
-static u8 discBuf[2048];
+static u8 discBuf[64 * 512];
+static int discLen = 0;
 static const int DISC_WAIT = 20000;      // relojes del sistema entre el pedido y los datos (unos 0,25 ms)
 static void discTick()
 {
@@ -150,14 +151,14 @@ static void discTick()
 		if (++discIdx == DC_DISC_INFO_SIZE) { discSt = 1; t->disc_in = 1; }
 		break;
 	case 1:
-		if (t->disc_rd) { disc.read2048(t->disc_lba, discBuf); discReads++; discWait = DISC_WAIT; discSt = 2; }
+		if (t->disc_rd) { discLen = (t->disc_cnt + 1) * 512; disc.read_blocks(t->disc_lba, t->disc_cnt + 1, discBuf); discReads++; discWait = DISC_WAIT; discSt = 2; }
 		break;
 	case 2:
 		if (--discWait == 0) { t->disc_ack = 1; discIdx = 0; discSt = 3; }
 		break;
 	case 3:
 		t->disc_bwr = 1; t->disc_baddr = discIdx; t->disc_bdata = discBuf[discIdx];
-		if (++discIdx == 2048) discSt = 4;
+		if (++discIdx == discLen) discSt = 4;
 		break;
 	default:
 		t->disc_ack = 0; discSt = 1;

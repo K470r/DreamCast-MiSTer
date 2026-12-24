@@ -84,6 +84,19 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   (`chdman createcd`) da el mismo bloque de información y los mismos 2352 bytes en los 8413 sectores del GDI
   (`hps/dc_disc_test.cpp`). En Main_MiSTer el CHD sale solo (usa su lib/libchdr); el simulador lo lee si está
   libchdr-dev. El OSD acepta GDI y CHD.
+- Audio de CD (CDDA, 2026-12-24): `dc_gdrom.sv` atiende 20 (play: FAD o MSF, fin 0 = fin del disco, repeticiones,
+  7 = seguir), 21 (seek: 1/2 pausa en un FAD, 3 parar, 4 pausa), 22 (scan: nada, como Flycast) y 40 (subcódigo:
+  formato 1, el canal Q de 14 bytes: estado del audio 11/12/13/15, control, pista, tiempo en la pista, FAD; formato 0
+  solo su encabezado de 100 bytes, sin el subcódigo crudo). Una lectura de datos (30) para el audio, como en Flycast.
+  Los sectores de audio se piden enteros (2352 bytes) como bloques 0x80000000 + FAD x 8 (cinco bloques de 512, el último
+  con relleno); van a un búfer de 8 KB en dos mitades, una sonando mientras la otra se llena, y sale una muestra estéreo
+  por tic del reloj de muestras del AICA. El AICA las mezcla como su entrada externa (EXTS 0 y 1) con el nivel y paneo
+  de las salidas 16 y 17 del DSP (0x2040, 0x2044), como el VolumePan de Flycast, antes de MVOL. La pista de cada
+  posición sale del TOC del bloque de información (pistas 1 a 31). El estado del lector es 3 mientras suena y pausa al
+  terminar. `hps/dc_disc.cpp` `read_blocks` arma los bloques (datos o audio) para Main_MiSTer y el simulador.
+  Pruebas: `tb_gdrom_disc.sv` reproduce 3 sectores (1764 muestras bien, subcódigo durante y al final),
+  `sim/aica/run_exts.sh` (la mezcla contra la fórmula de Flycast en cinco casos), `hps/dc_disc_test.cpp` (los bloques
+  del GDI y del CHD de prueba traen sus sectores).
 - Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
   hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)
@@ -98,4 +111,5 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
 3. El DMA del G1.
 4. Arrancar el disco de prueba en el simulador y comparar con Flycast.
 5. El soporte en Main_MiSTer y la prueba en la placa.
-6. Audio de CD (CDDA: CD_PLAY por el AICA), CHD y lo que pidan los juegos.
+6. Audio de CD (CDDA: CD_PLAY por el AICA) y CHD: hechos en simulación (2026-12-24); falta probarlos en la placa y lo
+   que pidan los juegos.

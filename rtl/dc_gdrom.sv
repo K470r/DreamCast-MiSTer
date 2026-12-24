@@ -2,7 +2,9 @@
 // or without a disc: its ATA registers, Sega's packet commands (SPI) and the G1 DMA of the sectors it reads. Written
 // from the drive's documented behaviour, checked against what Flycast's gdromv3.cpp does (no code taken from it). The
 // disc itself is the HPS's (hps/dc_disc.cpp): it sends the disc information block once (the TOC and session answers,
-// the disc's format) and reads sectors on request, 2048 bytes at a time by FAD (hps_io's block interface).
+// the disc's format) and reads sectors on request through hps_io's block interface, 512-byte blocks: block FAD * 4 + n
+// is the n-th quarter of a sector's 2048 bytes of data, block 0x80000000 + FAD * 8 + n the n-th 512 bytes of its whole
+// 2352 (CD audio; five blocks, the last one padded).
 //
 // Registers (byte addresses in the block; each read is the register in the low bits):
 //   0x18 alternate status (read) / device control (write, ignored)
@@ -18,8 +20,10 @@
 // ATA commands: A0 packet (then 12 bytes of an SPI command through the data register), A1 identify (80 bytes),
 // EF set features, 08 soft reset, 90 diagnostics, EC identify (aborted, the ATAPI signature), anything else aborted.
 // SPI commands: 00 test unit, 10 status, 11 mode, 12 set mode (its bytes taken and dropped), 13 sense, 14 TOC, 15
-// session, 70 security check (no data), 71 security data, 30 read (data sectors of 2048 bytes, by PIO or by DMA); 20,
-// 21, 22, 31 and 40 (CD audio, its position) end with sense 5 / 0x20 for now; with no disc the reads end with 2 / 0x3A.
+// session, 70 security check (no data), 71 security data, 30 read (data sectors of 2048 bytes, by PIO or by DMA), 20
+// CD audio play, 21 seek (pause, stop), 22 scan (taken, does nothing, as in Flycast), 40 subcode (format 1, the Q
+// channel: audio status, track, positions; format 0 its header and no subcode yet); 31 ends with sense 5 / 0x20; with
+// no disc the reads end with 2 / 0x3A.
 // A command with data sets the byte count, DRQ and IO and interrupts; the last word read ends it: status DRDY, IO and
 // CoD, and a second interrupt.
 //
@@ -35,6 +39,13 @@
 // test: the logo complete at once, no music). Flycast does the same (imgread/common.cpp initDrive and
 // discSwapCallback, a second at the SH-4's 200 MHz). A disc put in or taken out later spins the drive up again, with
 // the sense 6 / 0x28 (medium changed) after.
+//
+// CD audio (CDDA): play takes a start, an end (0: the disc's end) and repeats (15: for ever); the drive reads the
+// sectors' 2352 bytes (588 stereo samples of 16 bits, 44.1 kHz) into one of two halves of an 8 KB buffer while the other
+// plays, a sample each tick of the AICA's sample clock (cd_tick), out on cd_l / cd_r: the AICA mixes them as its
+// external input (EXTS 0 and 1, the levels and pans of DSP outputs 16 and 17). A data read goes first; while it runs the
+// audio may run dry (silence). The drive's state is 3 (play) while it plays, pause after; the status and subcode
+// answers give the audio position, its track (from the TOC in the information block, tracks 1 to 31) and the time in it.
 //
 // The G1 DMA (SB_GDST, gd_start): the sectors of a read go to main RAM at SB_GDSTAR as they come, SB_GDLEN bytes, then
 // gd_done (ISTNRM bit 14); a read's sectors may take several DMAs. A DMA started with no read going waits for one; with
@@ -56,17 +67,23 @@ module dc_gdrom #(
 
 	output logic        irq,            // Holly's ISTEXT bit 0, a level: until the status register is read
 
-	// the disc (the HPS): its information block (hps/dc_disc.h), and sectors by FAD (hps_io's block interface)
+	// the disc (the HPS): its information block (hps/dc_disc.h), and sectors as hps_io blocks (above)
 	input  logic        disc_in,
 	input  logic        info_we,
 	input  logic [9:0]  info_addr,
 	input  logic [7:0]  info_data,
-	output logic [31:0] sec_lba,
+	output logic [31:0] sec_lba,        // the first 512-byte block
+	output logic [5:0]  sec_cnt,        // blocks - 1
 	output logic        sec_rd,
 	input  logic        sec_ack,
-	input  logic [10:0] sec_baddr,
+	input  logic [11:0] sec_baddr,
 	input  logic [7:0]  sec_bdata,
 	input  logic        sec_bwr,
+
+	// CD audio to the AICA: the next sample on its sample clock's tick
+	input  logic        cd_tick,
+	output logic signed [15:0] cd_l,
+	output logic signed [15:0] cd_r,
 
 	// the G1 DMA (holly_sb) and its memory master
 	input  logic        gd_start,
@@ -96,7 +113,7 @@ module dc_gdrom #(
 	logic        rq_q;
 	logic [1:0]  dw;                    // a data register read waits for the memories (two clocks)
 
-	localparam logic [3:0] S_PAUSE = 4'd1, S_NODISC = 4'd7;
+	localparam logic [3:0] S_PAUSE = 4'd1, S_STANDBY = 4'd2, S_PLAY = 4'd3, S_NODISC = 4'd7;
 	logic        busy;                  // spinning up
 	logic [26:0] spin;
 	logic        after_rst;             // the spin-up after a reset (not after a disc change)
@@ -116,8 +133,82 @@ module dc_gdrom #(
 	// the sector: 256 x 64 (the HPS writes bytes; the data register reads 16 bits of it, the DMA 64)
 	logic [63:0] sec_q;
 	logic [7:0]  sec_ra;
-	bram_be #(.W(64), .D(256)) u_sec (.clk, .we(sec_bwr), .wa(sec_baddr[10:3]), .be(8'd1 << sec_baddr[2:0]),
-		.wd({8{sec_bdata}}), .ra(sec_ra), .rq(sec_q));
+	bram_be #(.W(64), .D(256)) u_sec (.clk, .we(sec_bwr && !afetch && !sec_baddr[11]), .wa(sec_baddr[10:3]),
+		.be(8'd1 << sec_baddr[2:0]), .wd({8{sec_bdata}}), .ra(sec_ra), .rq(sec_q));
+
+	// ---------------------------------------------------------------- CD audio
+	// the tracks (the TOC's entries in the information block, tracks 1 to 31: the start and control of each; an
+	// entry of FF, a track not in that area, is left out)
+	logic [23:0] tk_fad [1:31];
+	logic [3:0]  tk_ctrl [1:31];
+	logic [31:1] tk_ok;
+	logic [23:0] leadout;               // the disc's end (session 0's answer, bytes 3..5)
+	logic [7:0]  ent0, ent1, ent2;
+	always_ff @(posedge clk)
+	begin
+		if (info_we)
+		begin
+			// an entry: 4 bytes; area 0 at 0x000, area 1 at 0x198 (entries 1..31 of each)
+			logic [9:0] o;
+			logic [6:0] n;
+			o = (info_addr >= 10'h198) ? info_addr - 10'h198 : info_addr;
+			n = 7'(o[9:2]) + 7'd1;
+			if (info_addr < 10'h330 && n <= 7'd31)
+				case (o[1:0])
+					2'd0: ent0 <= info_data;
+					2'd1: ent1 <= info_data;
+					2'd2: ent2 <= info_data;
+					default:
+						if (ent0 != 8'hFF)
+						begin
+							tk_fad[5'(n)] <= {ent1, ent2, info_data}; tk_ctrl[5'(n)] <= ent0[7:4]; tk_ok[5'(n)] <= 1'b1;
+						end
+				endcase
+			if (info_addr == 10'h333) leadout[23:16] <= info_data;
+			if (info_addr == 10'h334) leadout[15:8] <= info_data;
+			if (info_addr == 10'h335) leadout[7:0] <= info_data;
+			if (info_addr == 10'h000) tk_ok <= '0;      // a new block
+		end
+	end
+	// where a position is: its track, the track's start and control, one entry a clock (the answers use the last scan)
+	logic [23:0] pos_fad;               // the position the answers give: the audio's, or the last sector read
+	logic [4:0]  sc_i;
+	logic [4:0]  c_trk, pos_trk;
+	logic [23:0] c_start, pos_start;
+	logic [3:0]  c_ctrl, pos_ctrl;
+	always_ff @(posedge clk)
+	begin
+		// tracks in order: the last one starting at or before the position
+		logic [4:0]  t;
+		logic [23:0] st;
+		logic [3:0]  ct;
+		t = (sc_i == 5'd1) ? 5'd0 : c_trk;
+		st = (sc_i == 5'd1) ? 24'd150 : c_start;
+		ct = (sc_i == 5'd1) ? 4'd4 : c_ctrl;
+		if (tk_ok[sc_i] && tk_fad[sc_i] <= pos_fad) begin t = sc_i; st = tk_fad[sc_i]; ct = tk_ctrl[sc_i]; end
+		c_trk <= t; c_start <= st; c_ctrl <= ct;
+		if (sc_i == 5'd31) begin pos_trk <= (t == 5'd0) ? 5'd1 : t; pos_start <= st; pos_ctrl <= ct; end
+		sc_i <= (sc_i == 5'd31) ? 5'd1 : sc_i + 5'd1;
+		if (rst) begin sc_i <= 5'd1; pos_trk <= 5'd1; pos_start <= 24'd150; pos_ctrl <= 4'd4; end
+	end
+	wire [23:0] pos_elapsed = pos_fad - pos_start;
+
+	// play: its range and state; the buffer's two halves (588 samples each, at 0 and 1024)
+	localparam logic [1:0] CD_NOINFO = 2'd0, CD_PLAYING = 2'd1, CD_PAUSED = 2'd2, CD_ENDED = 2'd3;
+	logic [1:0]  cd_st;
+	logic [23:0] cd_start, cd_end, cd_cur, cd_next;   // the range, the sector playing, the next to read
+	logic [3:0]  cd_rep;
+	logic        cd_more;                 // sectors left to read
+	logic [1:0]  afull;                   // the halves holding a sector
+	logic [23:0] hfad [0:1];              // their sectors
+	logic        aplay;                   // the half playing
+	logic        afetch, afh;             // reading a sector into half afh
+	logic        adrop;                   // the sector coming in is no longer wanted (a new play, seek or read)
+	logic [9:0]  apos;                    // the next sample in it
+	logic [31:0] aud_q;
+	bram_be #(.W(32), .D(2048)) u_aud (.clk, .we(sec_bwr && afetch && sec_baddr < 12'd2352), .wa({afh, sec_baddr[11:2]}),
+		.be(4'd1 << sec_baddr[1:0]), .wd({4{sec_bdata}}), .ra({aplay, apos}), .rq(aud_q));
+	assign pos_fad = (cd_st == CD_PLAYING || cd_st == CD_PAUSED || cd_st == CD_ENDED) ? cd_cur : cur_fad;
 
 	// a read (SPI 30): the next sector and how many are left; the buffer holds one sector
 	logic [23:0] rd_fad, rd_left, cur_fad;
@@ -130,7 +221,9 @@ module dc_gdrom #(
 
 	// the response bytes (i: from the start of the command's data); st: the drive's state
 	function automatic logic [7:0] rbyte(input logic [7:0] c, input logic [10:0] i, input logic [3:0] key,
-	                                     input logic [7:0] asc, input logic [7:0] st, input logic [23:0] fad);
+	                                     input logic [7:0] asc, input logic [7:0] st, input logic [23:0] fad,
+	                                     input logic [3:0] rep, input logic [3:0] ctrl, input logic [4:0] trk,
+	                                     input logic [23:0] el, input logic [1:0] cst);
 		logic [7:0] b;
 		b = 8'h00;
 		case (c)
@@ -150,9 +243,9 @@ module dc_gdrom #(
 			8'h10:  // status: the drive's state and format, control / ADR, track, index 1, the FAD
 				case (i[3:0])
 					4'd0: b = {4'd0, st[3:0]};
-					4'd1: b = {st[7:4], 4'd0};
-					4'd2: b = 8'h41;
-					4'd3: b = (fad >= 24'd45150) ? 8'd3 : 8'd1;
+					4'd1: b = {st[7:4], rep};
+					4'd2: b = {ctrl, 4'd1};
+					4'd3: b = {3'd0, trk};
 					4'd4: b = 8'h01;
 					4'd5: b = fad[23:16];
 					4'd6: b = fad[15:8];
@@ -204,6 +297,21 @@ module dc_gdrom #(
 							default: b = 8'h00;
 						endcase
 				end
+			8'h40, 8'hC0:   // subcode: format 1 (40), the Q channel; format 0 (C0) its header and no subcode yet
+				case (i[6:0])
+					7'd1: b = (cst == 2'd1) ? 8'h11 : (cst == 2'd2) ? 8'h12 : (cst == 2'd3) ? 8'h13 : 8'h15;
+					7'd3: b = (c == 8'h40) ? 8'h0E : 8'd100;
+					7'd4: b = (c == 8'h40) ? {ctrl, 4'd1} : 8'h00;
+					7'd5: b = (c == 8'h40) ? {3'd0, trk} : 8'h00;
+					7'd6: b = (c == 8'h40) ? 8'h01 : 8'h00;
+					7'd7: b = (c == 8'h40) ? el[23:16] : 8'h00;
+					7'd8: b = (c == 8'h40) ? el[15:8] : 8'h00;
+					7'd9: b = (c == 8'h40) ? el[7:0] : 8'h00;
+					7'd11: b = (c == 8'h40) ? fad[23:16] : 8'h00;
+					7'd12: b = (c == 8'h40) ? fad[15:8] : 8'h00;
+					7'd13: b = (c == 8'h40) ? fad[7:0] : 8'h00;
+					default: b = 8'h00;
+				endcase
 			8'hF4: b = 8'hFF;                   // the TOC with no disc
 			8'hF5: if (i == 11'd0) b = {4'd0, st[3:0]};   // the session with no disc
 			default: b = 8'h00;
@@ -213,8 +321,10 @@ module dc_gdrom #(
 
 	// the data register's word: from the information block (TOC, session), the sector, or the bytes above
 	wire [11:0] roff = dpos + (((dcmd == 8'h10) || (dcmd == 8'h11) || (dcmd == 8'h13)) ? 12'(pkt[2]) : 12'd0);
-	wire [7:0]  rd_lo_c = rbyte(dcmd, roff[10:0], rs_key, rs_asc, drv_st, cur_fad);
-	wire [7:0]  rd_hi_c = rbyte(dcmd, 11'(roff + 12'd1), rs_key, rs_asc, drv_st, cur_fad);
+	wire [7:0]  rd_lo_c = rbyte(dcmd, roff[10:0], rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk,
+	                            pos_elapsed, cd_st);
+	wire [7:0]  rd_hi_c = rbyte(dcmd, 11'(roff + 12'd1), rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk,
+	                            pos_elapsed, cd_st);
 	logic [15:0] dword;
 	always_comb
 		case (dcmd)
@@ -270,18 +380,54 @@ module dc_gdrom #(
 		else if (disc_in != disc_q)
 		begin
 			busy <= 1'b1; spin <= 27'd0; sns_key <= 4'd2; sns_asc <= 8'h04; has_disc <= 1'b0; rd_left <= '0;
+			cd_st <= CD_NOINFO; afull <= 2'b00; adrop <= afetch;
 		end
 
 		// a sector from the HPS: asked while the buffer is free and a read has sectors left; in when its ack falls
-		if (!fetch && !buf_full && rd_left != 24'd0 && ready && (gst == G_RD || gst == G_DMA))
+		if (!fetch && !afetch && !buf_full && rd_left != 24'd0 && ready && (gst == G_RD || gst == G_DMA))
 		begin
-			fetch <= 1'b1; sec_lba <= {8'd0, rd_fad}; sec_rd <= 1'b1;
+			fetch <= 1'b1; sec_lba <= {6'd0, rd_fad, 2'b00}; sec_cnt <= 6'd3; sec_rd <= 1'b1;
+		end
+		// CD audio: a sector's 2352 bytes into a free half while it plays
+		else if (!fetch && !afetch && cd_st == CD_PLAYING && cd_more && ready && !(afull[0] && afull[1]))
+		begin
+			afetch <= 1'b1; afh <= afull[aplay] ? !aplay : aplay;
+			sec_lba <= {1'b1, 4'd0, cd_next, 3'd0}; sec_cnt <= 6'd4; sec_rd <= 1'b1;
 		end
 		if (sec_ack) sec_rd <= 1'b0;
 		if (fetch && !sec_rd && !sec_ack)
 		begin
 			fetch <= 1'b0; buf_full <= 1'b1; cur_fad <= rd_fad;
 			rd_fad <= rd_fad + 24'd1; rd_left <= rd_left - 24'd1;
+		end
+		if (afetch && !sec_rd && !sec_ack)
+		begin
+			afetch <= 1'b0; adrop <= 1'b0;
+			if (!adrop)
+			begin
+				afull[afh] <= 1'b1; hfad[afh] <= cd_next;
+				if (cd_next + 24'd1 >= cd_end)
+				begin
+					if (cd_rep != 4'd0) begin cd_next <= cd_start; if (cd_rep != 4'd15) cd_rep <= cd_rep - 4'd1; end
+					else cd_more <= 1'b0;
+				end
+				else cd_next <= cd_next + 24'd1;
+			end
+		end
+		// a sample each tick of the AICA's sample clock; silence while the next sector isn't in; the end when none is left
+		if (cd_tick)
+		begin
+			cd_l <= 16'sd0; cd_r <= 16'sd0;
+			if (cd_st == CD_PLAYING)
+			begin
+				if (afull[aplay])
+				begin
+					cd_l <= aud_q[15:0]; cd_r <= aud_q[31:16]; cd_cur <= hfad[aplay];
+					if (apos == 10'd587) begin apos <= 10'd0; afull[aplay] <= 1'b0; aplay <= !aplay; end
+					else apos <= apos + 10'd1;
+				end
+				else if (!cd_more && !afetch) begin cd_st <= CD_ENDED; dstate <= S_PAUSE; end
+			end
 		end
 		// a PIO read: the sector is in, out through the data register
 		if (gst == G_RD && buf_full)
@@ -421,12 +567,72 @@ module dc_gdrom #(
 											                    : {pkt[2], pkt[3], pkt[4]};
 											rd_left <= {pkt[8], pkt[9], r_wdata[7:0]};
 											buf_full <= 1'b0; dma_w <= 8'd0;
+											cd_st <= CD_NOINFO; afull <= 2'b00; adrop <= afetch;   // (audio stops)
 											status <= 8'h80;                 // BSY while the drive reads
 											gst <= features[0] ? G_DMA : G_RD;
 											if ({pkt[8], pkt[9], r_wdata[7:0]} == 24'd0) fin(1'b0);
 										end
 										else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
-									8'h31, 8'h20, 8'h21, 8'h22:
+									8'h20:   // CD audio: play (1 FAD, 2 MSF: start in bytes 2..4, end in 8..10, repeats in 6; 7 resume)
+										if (!ready) begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+										else
+										begin
+											logic [23:0] a, e;
+											a = (pkt[1][2:0] == 3'd2) ? 24'(pkt[2]) * 24'd4500 + 24'(pkt[3]) * 24'd75 + 24'(pkt[4])
+											                          : {pkt[2], pkt[3], pkt[4]};
+											e = (pkt[1][2:0] == 3'd2) ? 24'(pkt[8]) * 24'd4500 + 24'(pkt[9]) * 24'd75 + 24'(r_wdata[7:0])
+											                          : {pkt[8], pkt[9], r_wdata[7:0]};
+											if (e == 24'd0) e = leadout;
+											if (pkt[1][2:0] == 3'd1 || pkt[1][2:0] == 3'd2)
+											begin
+												cd_start <= a; cd_cur <= a; cd_next <= a; cd_end <= e; cd_more <= a < e;
+												cd_rep <= pkt[6][3:0]; cd_st <= CD_PLAYING; dstate <= S_PLAY;
+												afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
+											end
+											else if (pkt[1][2:0] == 3'd7 && cd_st == CD_PAUSED)
+											begin
+												if (cd_cur > cd_end) begin cd_st <= CD_ENDED; dstate <= S_STANDBY; end
+												else begin cd_st <= CD_PLAYING; dstate <= S_PLAY; end
+											end
+											fin(1'b0);
+										end
+									8'h21:   // seek (1 FAD, 2 MSF: paused there; 3 stop, home; 4 pause)
+										if (!ready) begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+										else
+										begin
+											logic [23:0] a;
+											a = (pkt[1][2:0] == 3'd2) ? 24'(pkt[2]) * 24'd4500 + 24'(pkt[3]) * 24'd75 + 24'(pkt[4])
+											                          : {pkt[2], pkt[3], pkt[4]};
+											if (cd_st == CD_PLAYING) cd_st <= CD_PAUSED;
+											case (pkt[1][2:0])
+												3'd1, 3'd2:
+												begin
+													dstate <= S_PAUSE;
+													cd_start <= a; cd_cur <= a; cd_next <= a; cd_more <= a < cd_end;
+													afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
+												end
+												3'd3:
+												begin
+													dstate <= S_STANDBY; cd_st <= CD_NOINFO;
+													cd_start <= 24'd150; cd_cur <= 24'd150; cd_next <= 24'd150;
+													afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
+												end
+												3'd4: dstate <= S_PAUSE;
+												default: ;
+											endcase
+											fin(1'b0);
+										end
+									8'h22:   // scan: taken, nothing done (as Flycast)
+										if (ready) fin(1'b0);
+										else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+									8'h40:   // subcode: format 0 (100 bytes) or the Q channel (14)
+									begin
+										logic [15:0] al;
+										al = {pkt[3], pkt[4]};
+										if (pkt[1][3:0] == 4'd0) din(8'hC0, (al > 16'd100) ? 12'd100 : 12'(al), sns_chk, 10'd0);
+										else din(8'h40, (al > 16'd14) ? 12'd14 : 12'(al), sns_chk, 10'd0);
+									end
+									8'h31:
 										if (ready) begin sns_key <= 4'd5; sns_asc <= 8'h20; fin(1'b1); end
 										else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
 									default:
@@ -499,7 +705,10 @@ module dc_gdrom #(
 			sns_key <= 4'd2; sns_asc <= 8'h04; rs_key <= 4'd0; rs_asc <= 8'h00;   // not ready, becoming ready
 			irq <= 1'b0; r_ack <= 1'b0; rq_q <= 1'b0; gd_done <= 1'b0;
 			rd_left <= '0; rd_fad <= '0; cur_fad <= '0; buf_full <= 1'b0; fetch <= 1'b0; sec_rd <= 1'b0;
-			sec_lba <= '0; dma_on <= 1'b0; dma_w <= 8'd0; dph <= 2'd0; m_we <= 1'b0;
+			sec_lba <= '0; sec_cnt <= 6'd3; dma_on <= 1'b0; dma_w <= 8'd0; dph <= 2'd0; m_we <= 1'b0;
+			cd_st <= CD_NOINFO; cd_start <= 24'd150; cd_cur <= 24'd150; cd_next <= 24'd150; cd_end <= 24'd150;
+			cd_rep <= 4'd0; cd_more <= 1'b0; afull <= 2'b00; aplay <= 1'b0; afetch <= 1'b0; afh <= 1'b0; apos <= 10'd0;
+			adrop <= 1'b0; cd_l <= 16'sd0; cd_r <= 16'sd0;
 		end
 	end
 

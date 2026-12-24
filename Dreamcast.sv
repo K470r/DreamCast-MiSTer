@@ -197,8 +197,8 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1), .VDNUM(2)) hps_io   // (the men
 	.img_mounted(img_mounted),
 	.img_readonly(img_readonly),
 	.img_size(img_size),
-	.sd_lba('{{disc_lba[29:0], 2'b00}, fsd_lba}),
-	.sd_blk_cnt('{6'd3, 6'd0}),
+	.sd_lba('{disc_lba, fsd_lba}),
+	.sd_blk_cnt('{disc_cnt, 6'd0}),
 	.sd_rd({fsd_rd, disc_rd}),
 	.sd_wr({fsd_wr, 1'b0}),
 	.sd_ack(sd_ack),
@@ -247,6 +247,7 @@ begin
 	if (img_mounted[0] && img_size == 64'd0) disc_in <= 1'b0;
 end
 wire [31:0] disc_lba;
+wire  [5:0] disc_cnt;
 wire        disc_rd;
 wire        flash_dl = ioctl_download && (ioctl_index[7:0] == 8'h40);
 wire        ld_dl    = bios_dl | flash_dl;
@@ -378,7 +379,7 @@ aw_sys #(.PCLK_NUM(275), .PCLK_DEN(405), .PCLK_RT(1), .CLK_HZ(81_000_000)) u_sys
 	.pad(pad), .pad_present(4'b1111), .coin(4'd0), .pad_trig(pad_trig), .pad_axis(pad_axis), .cable(cable),
 	.rtc_ld(rtc_ld), .rtc_ld_val(rtc_secs),
 	.disc_in(disc_in), .disc_info_we(disc_info_we), .disc_info_addr(ioctl_addr[9:0]), .disc_info_data(ioctl_dout),
-	.disc_lba(disc_lba), .disc_rd(disc_rd), .disc_ack(sd_ack[0]), .disc_baddr(sd_buff_addr[10:0]),
+	.disc_lba(disc_lba), .disc_cnt(disc_cnt), .disc_rd(disc_rd), .disc_ack(sd_ack[0]), .disc_baddr(sd_buff_addr[11:0]),
 	.disc_bdata(sd_buff_dout), .disc_bwr(sd_buff_wr && sd_ack[0]),
 	.p240(status[2]), .swap(status[3]), .filt(~status[6]), .flip(status[16]), .elastic(1'b1), .ta_late(1'b0), .ddr_wovr(3'b000), .spg_fast(1'b0), .l2_dis(1'b0),
 	.ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb,

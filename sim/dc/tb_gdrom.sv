@@ -12,12 +12,14 @@ module tb_gdrom;
 	always #5 clk = !clk;
 	logic sec_rd, m_we;
 	logic [31:0] sec_lba;
+	logic [5:0]  sec_cnt;
+	logic signed [15:0] cd_l, cd_r;
 	logic [25:0] m_addr;
 	logic [7:0] m_burst, m_be;
 	logic [63:0] m_wdata;
 	dc_gdrom #(.BUSY_CLKS(400)) dut (.clk, .rst, .r_req, .r_we, .r_addr, .r_wdata, .r_ack, .r_rdata, .irq,
-		.disc_in(1'b0), .info_we(1'b0), .info_addr(10'd0), .info_data(8'd0), .sec_lba, .sec_rd, .sec_ack(1'b0),
-		.sec_baddr(11'd0), .sec_bdata(8'd0), .sec_bwr(1'b0),
+		.disc_in(1'b0), .info_we(1'b0), .info_addr(10'd0), .info_data(8'd0), .sec_lba, .sec_cnt, .sec_rd, .sec_ack(1'b0),
+		.sec_baddr(12'd0), .sec_bdata(8'd0), .sec_bwr(1'b0), .cd_tick(1'b0), .cd_l, .cd_r,
 		.gd_start(1'b0), .gdstar(32'd0), .gdlen(32'd0), .gd_done, .m_we, .m_addr, .m_burst, .m_wdata, .m_be, .m_busy(1'b0));
 
 	task automatic acc(input logic we, input logic [7:0] a, input logic [15:0] d, output logic [31:0] q);

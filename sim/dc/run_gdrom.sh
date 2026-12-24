@@ -1,6 +1,6 @@
 #!/bin/bash
 # run_gdrom.sh: compila y corre con Verilator las pruebas de dc_gdrom.sv: tb_gdrom.sv (sin disco) y tb_gdrom_disc.sv
-# (con disco: TOC, 0x71, lectura por PIO y por DMA).
+# (con disco: TOC, 0x71, lectura por PIO y por DMA, audio de CD).
 set -e
 S=$(cd "$(dirname "$0")" && pwd)
 R=$S/../../rtl

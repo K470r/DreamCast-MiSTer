@@ -7,5 +7,5 @@
 char is_dreamcast();
 // S0 in the core's menu: mount (or, with an empty name, take out) a disc; index is the image slot (0)
 void dreamcast_mount_cd(int index, const char* filename);
-// the core's read of image 0: n blocks of 512 bytes from block lba (block FAD * 4 + quarter)
+// the core's read of image 0: n blocks of 512 bytes from block lba (DcDisc::read_blocks)
 void dreamcast_read_cd(uint8_t* buffer, uint64_t lba, int n);

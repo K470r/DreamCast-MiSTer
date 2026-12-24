@@ -45,6 +45,8 @@ module aica_top
 `ifdef DREAMCAST
 	input  logic        rtc_ld,         // (DREAMCAST) MiSTer's time, once (dc_rtc.sv): seconds since 1950
 	input  logic [31:0] rtc_ld_val,
+	input  logic signed [15:0] cd_l,    // (DREAMCAST) CD audio, the external input EXTS 0 and 1 (dc_gdrom.sv)
+	input  logic signed [15:0] cd_r,
 `endif
 	input  logic        t_we,
 	input  logic [3:0]  t_addr,
@@ -151,6 +153,15 @@ module aica_top
 	logic [15:0] common0, common8;      // 0x2800, 0x280C
 	bram_be #(.W(16), .D(2048)) u_st (.clk, .we(gph == 2'd2 && g_we && g_a >= 15'h2000 && g_a < 15'h3000), .wa(g_a[11:1]),
 		.be(g_be), .wd(g_wd), .ra(g_a[11:1]), .rq(st_q));
+
+	// the levels and pans of DSP outputs 16 and 17 (0x2040, 0x2044: EFSDL 11:8, EFPAN 4:0), the external input's
+	logic [15:0] efs16, efs17;
+	always_ff @(posedge clk)
+	begin
+		if (gph == 2'd2 && g_we && g_a == 15'h2040) begin if (g_be[0]) efs16[7:0] <= g_wd[7:0]; if (g_be[1]) efs16[15:8] <= g_wd[15:8]; end
+		if (gph == 2'd2 && g_we && g_a == 15'h2044) begin if (g_be[0]) efs17[7:0] <= g_wd[7:0]; if (g_be[1]) efs17[15:8] <= g_wd[15:8]; end
+		if (rst) begin efs16 <= '0; efs17 <= '0; end
+	end
 
 	wire g_voice = g_a < 15'h2000;
 	wire g_intc = (g_a >= 15'h2890 && g_a <= 15'h28BC) || g_a == 15'h2D00 || g_a == 15'h2D04;
@@ -583,14 +594,54 @@ module aica_top
 	logic signed [31:0] ml, mr;
 	logic signed [47:0] pl, pr;
 	logic [2:0] mph;
+	// the external input (DREAMCAST: CD audio) as Flycast's VolumePan with EXTS0L at output 16's level and pan, EXTS0R
+	// at 17's: the sample at its level, and that at the pan's level on the other side (pan bit 4: the level goes left)
+	logic signed [31:0] exl, exr;
+`ifdef DREAMCAST
+	logic signed [15:0] xs [0:1];
+	logic [2:0]  xph;                   // 0, 1 the left (16's level, then pan); 2, 3 the right (17's); 4 done
+	logic signed [31:0] xt, xa_l, xa_r;
+	always_ff @(posedge clk)
+	begin
+		// four clocks from the sample's tick (the voices take far longer)
+		logic signed [17:0] lv, pv;
+		logic [15:0] e;
+		logic signed [47:0] p;
+		e = xph[1] ? efs17 : efs16;
+		if (sample) begin xs[0] <= cd_l; xs[1] <= cd_r; xph <= 3'd0; xa_l <= '0; xa_r <= '0; end
+		else if (xph < 3'd4)
+		begin
+			if (!xph[0])
+			begin
+				lv = (e[11:8] == 4'd15) ? 18'sd32768 : 18'(vol(e[11:8]));
+				p = 48'(xs[xph[1]]) * 48'(lv);
+				xt <= 32'(p >>> 15);
+			end
+			else
+			begin
+				pv = (e[3:0] == 4'd0) ? 18'sd32768 : 18'(vol(4'd15 - e[3:0]));
+				p = 48'(xt) * 48'(pv);
+				if (e[4]) begin xa_l <= xa_l + xt; xa_r <= xa_r + 32'(p >>> 15); end
+				else begin xa_l <= xa_l + 32'(p >>> 15); xa_r <= xa_r + xt; end
+			end
+			xph <= xph + 3'd1;
+		end
+		if (rst) begin xph <= 3'd4; xa_l <= '0; xa_r <= '0; end
+	end
+	assign exl = xa_l;
+	assign exr = xa_r;
+`else
+	assign exl = 32'sd0;
+	assign exr = 32'sd0;
+`endif
 	always_ff @(posedge clk)
 	begin
 		audio_tick <= 1'b0;
 		mph <= {mph[1:0], v_done};
 		if (v_done)
 		begin
-			if (common0[15]) begin ml <= (mixl + mixr) >>> 1; mr <= (mixl + mixr) >>> 1; end
-			else begin ml <= mixl; mr <= mixr; end
+			if (common0[15]) begin ml <= (mixl + exl + mixr + exr) >>> 1; mr <= (mixl + exl + mixr + exr) >>> 1; end
+			else begin ml <= mixl + exl; mr <= mixr + exr; end
 		end
 		if (mph[0])
 		begin

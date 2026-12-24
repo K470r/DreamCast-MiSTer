@@ -48,15 +48,16 @@ module aw_sys
 	input  logic [1:0]  cable,          // the video cable as port A tells the BIOS: 0 VGA, 2 RGB, 3 composite
 	input  logic        rtc_ld,         // MiSTer's time for the AICA's RTC, once (dc_rtc.sv)
 	input  logic [31:0] rtc_ld_val,
-	// the disc (dc_gdrom.sv): mounted, its information block from the HPS, its sectors by FAD (hps_io's blocks)
+	// the disc (dc_gdrom.sv): mounted, its information block from the HPS, its sectors (hps_io's 512-byte blocks)
 	input  logic        disc_in,
 	input  logic        disc_info_we,
 	input  logic [9:0]  disc_info_addr,
 	input  logic [7:0]  disc_info_data,
 	output logic [31:0] disc_lba,
+	output logic [5:0]  disc_cnt,       // blocks - 1
 	output logic        disc_rd,
 	input  logic        disc_ack,
-	input  logic [10:0] disc_baddr,
+	input  logic [11:0] disc_baddr,
 	input  logic [7:0]  disc_bdata,
 	input  logic        disc_bwr,
 `endif
@@ -224,6 +225,9 @@ module aw_sys
 	logic        sw_q;
 	logic [25:0] sw_w;
 	logic        audio_tick;             // the AICA's new sample (an audio build logs it, AW_AUDLOG)
+`ifdef DREAMCAST
+	logic signed [15:0] cd_l, cd_r;      // CD audio, the drive's to the AICA
+`endif
 	sh4_l2 #(.AL(SD_AL)) u_l2 (.clk(clk_cpu), .rst(rst_sys_c), .cpu_rst_n(rst_cpu_n), .dis(l2_dis), .C(CC), .B(CB),
 		.b_pair(cb_pair), .b_data2(cb_data2), .tok_valid, .tok_all, .tok_idx, .tok_take, .dbg_ev(l2_ev));
 	cpu_bridge #(.PCLK_NUM(PCLK_NUM), .PCLK_DEN(PCLK_DEN), .PCLK_RT(PCLK_RT), .MAIN_BASE(MAIN_BASE)) u_bridge (
@@ -485,8 +489,8 @@ module aw_sys
 		.clk, .rst(rst_core), .r_req(r_req[1]), .r_we, .r_addr(r_addr[7:0]), .r_wdata(r_wdata[15:0]), .r_ack(ack[1]),
 		.r_rdata(rd[1]), .irq(gd_irq),
 		.disc_in, .info_we(disc_info_we), .info_addr(disc_info_addr), .info_data(disc_info_data),
-		.sec_lba(disc_lba), .sec_rd(disc_rd), .sec_ack(disc_ack), .sec_baddr(disc_baddr), .sec_bdata(disc_bdata),
-		.sec_bwr(disc_bwr),
+		.sec_lba(disc_lba), .sec_cnt(disc_cnt), .sec_rd(disc_rd), .sec_ack(disc_ack), .sec_baddr(disc_baddr),
+		.sec_bdata(disc_bdata), .sec_bwr(disc_bwr), .cd_tick(audio_tick), .cd_l, .cd_r,
 		.gd_start, .gdstar, .gdlen, .gd_done,
 		.m_we(m_we[9]), .m_addr(m_addr[9]), .m_burst(m_burst[9]), .m_wdata(m_wdata[9]), .m_be(m_be[9]), .m_busy(m_busy[9])
 	);
@@ -607,7 +611,7 @@ module aw_sys
 		.r_req(r_req[4]), .r_we, .r_addr(r_addr[14:0]), .r_wdata, .r_be, .r_ack(ack[4]), .r_rdata(rd[4]),
 		.t_req(r_req[5]), .t_we(r_we), .t_addr(r_addr[3:0]), .t_wdata(r_wdata), .t_ack(ack[5]), .t_rdata(rd[5]),
 `ifdef DREAMCAST
-		.rtc_ld, .rtc_ld_val,
+		.rtc_ld, .rtc_ld_val, .cd_l, .cd_r,
 `endif
 		.sh4_irq(aica_irq), .audio_l, .audio_r, .audio_tick, .out_att(audio_att), .snd_wr(sw_q), .snd_wr_word(sw_w[SND_W-1:0]), .dbg_snd(snd_ev),
 		.m_rd(m_rd[2]), .m_we(m_we[2]), .m_addr(m_addr[2]), .m_burst(m_burst[2]), .m_wdata(m_wdata[2]), .m_be(m_be[2]),

@@ -52,6 +52,7 @@ void DcDisc::close()
 	is_gd = false;
 	hunk.clear();
 	hunk_num = -1;
+	blk_fad = 0xFFFFFFFF;
 }
 
 bool DcDisc::open_gdi(const std::string& path, std::string* err)
@@ -271,4 +272,25 @@ bool DcDisc::read2352(uint32_t fad, uint8_t* out) const
 	if (!t) return false;
 	if (t->size == 2352) return read_raw(t, fad, 0, out, 2352);
 	return read_raw(t, fad, 0, out + 16, 2048);
+}
+
+void DcDisc::read_blocks(uint64_t lba, int n, uint8_t* out) const
+{
+	for (int i = 0; i < n; i++, lba++)
+	{
+		const bool raw = (lba >> 31) & 1;
+		const uint32_t fad = raw ? (uint32_t)((lba & 0x7FFFFFFF) >> 3) : (uint32_t)(lba >> 2);
+		const uint32_t q = raw ? (uint32_t)(lba & 7) : (uint32_t)(lba & 3);
+		uint8_t* o = out + 512 * i;
+		if (lba >> 32 || (raw && q >= 5)) { memset(o, 0, 512); continue; }
+		const uint32_t key = fad | (raw ? 0x80000000u : 0);
+		if (key != blk_fad)
+		{
+			memset(blk_buf, 0, sizeof(blk_buf));
+			if (raw) read2352(fad, blk_buf);
+			else read2048(fad, blk_buf);
+			blk_fad = key;
+		}
+		memcpy(o, blk_buf + 512 * q, 512);
+	}
 }

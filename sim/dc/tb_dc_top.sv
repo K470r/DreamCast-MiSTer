@@ -25,13 +25,14 @@ module tb_dc_top (
 	input  logic        rtc_ld,                       // la hora de MiSTer para el reloj del AICA (dc_rtc.sv): un pulso
 	input  logic [31:0] rtc_ld_val,                   //   segundos desde 1950
 	input  logic        disc_in,                      // el disco (dc_gdrom.sv): montado, su bloque de información,
-	input  logic        disc_info_we,                 //   y sus sectores por FAD como los bloques de hps_io
+	input  logic        disc_info_we,                 //   y sus sectores como los bloques de hps_io
 	input  logic [9:0]  disc_info_addr,
 	input  logic [7:0]  disc_info_data,
 	output logic [31:0] disc_lba,
+	output logic [5:0]  disc_cnt,
 	output logic        disc_rd,
 	input  logic        disc_ack,
-	input  logic [10:0] disc_baddr,
+	input  logic [11:0] disc_baddr,
 	input  logic [7:0]  disc_bdata,
 	input  logic        disc_bwr,
 `endif
@@ -110,7 +111,7 @@ module tb_dc_top (
 	aw_sys u_sys (.clk_cpu, .pclk_num(9'd50), .clk, .rst_mem, .rst, .hdr_ok, .pad(pads), .pad_present,
 `ifdef DREAMCAST
 		.pad_trig(trigs), .pad_axis(axes), .cable, .rtc_ld, .rtc_ld_val,
-		.disc_in, .disc_info_we, .disc_info_addr, .disc_info_data, .disc_lba, .disc_rd, .disc_ack, .disc_baddr,
+		.disc_in, .disc_info_we, .disc_info_addr, .disc_info_data, .disc_lba, .disc_cnt, .disc_rd, .disc_ack, .disc_baddr,
 		.disc_bdata, .disc_bwr,
 `endif
 		.coin,

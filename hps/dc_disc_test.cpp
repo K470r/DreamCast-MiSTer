@@ -1,7 +1,8 @@
 // dc_disc_test.cpp: checks hps/dc_disc.cpp. Own code (GPL-3).
 //   dc_disc_test a.gdi            the tracks and the information block's sessions
 //   dc_disc_test a.gdi b.chd      also: the two give the same information block and the same 2352 bytes for every
-//                                 sector of the first image's tracks (the GDI has only the sectors its files hold)
+//                                 sector of the first image's tracks (the GDI has only the sectors its files hold), and
+//                                 the second's blocks as the core asks for them (read_blocks) hold the first's sectors
 // Build: g++ -O2 -std=c++17 -DDC_DISC_CHD hps/dc_disc.cpp hps/dc_disc_test.cpp -lchdr -o dc_disc_test
 #include "dc_disc.h"
 #include <cstdio>
@@ -40,5 +41,20 @@ int main(int argc, char** argv)
 				if (diff++ < 8) printf("sector FAD %u distinto%s\n", f, ok ? "" : " (no se leyó)");
 		}
 	printf("%u sectores comparados, %u distintos\n", n, diff);
+	// read_blocks (lo que pide el core) contra read2048 y read2352
+	unsigned bdiff = 0;
+	uint8_t blk[8 * 512];
+	for (const DcTrack& t : a.track_list())
+		for (uint32_t f = t.fad; f < t.fad + t.sectors; f++)
+		{
+			a.read2048(f, da); a.read2352(f, sa);
+			b.read_blocks((uint64_t)f * 4, 4, blk);
+			if (memcmp(blk, da, 2048)) bdiff++;
+			b.read_blocks(0x80000000ull + (uint64_t)f * 8, 8, blk);
+			if (memcmp(blk, sa, 2352)) bdiff++;
+			for (int i = 2352; i < 8 * 512; i++) if (blk[i]) { bdiff++; break; }
+		}
+	printf("bloques: %u distintos\n", bdiff);
+	diff += bdiff;
 	return bad || diff ? 1 : 0;
 }
