@@ -76,10 +76,13 @@ git" al final).
 | Regresión del gemelo del error de dirección y del reloj corregido | los 50 cuadros idénticos, sin errores | |
 | Fecha confirmada con el reloj corregido (flash original, reloj 2026-12-24 00:35) | la BIOS escribe las dos mitades del reloj y, tras reiniciar, el menú muestra 11/27/1998 00:00 (campo 1100) | `capturas/bios_menu_fecha_puesta_campo1100.png` |
 | Segundo arranque con esa flash y el reloj corregido | los 50 cuadros iguales a los de antes: menú directo | |
+| Lector ocupado un segundo tras el reset (rama claude/arranque) | animación de arranque completa como en Flycast: gris en el 150, bola, letras (300), espiral (450), fundido (600), negro (640) | `capturas/arranque_animacion_campo180.png`, `_campo300`, `_campo450`, `_campo600` |
+| Lo mismo con la flash original (pide la fecha) | la animación y después la pantalla de fecha (campo 700) | `capturas/arranque_fecha_tras_animacion_campo700.png` |
 
 Fallos conocidos del simulador y del core (del trabajo del simulador, PR #1): el SH-4 no tiene FPU de doble precisión
 (frena el 3D de KallistiOS); el color se desvía hasta 7 niveles frente a Flycast; una franja oscura bajo el logo (zona
-del texto de licencia) sin investigar; el sonido de arranque no se oyó en los campos 260-580.
+del texto de licencia) sin investigar. El sonido de los arranques medidos antes del 2026-12-24 estaba mal en el
+simulador (ver "Animación y música de arranque").
 
 ## Quartus: resultados
 
@@ -237,8 +240,44 @@ el arranque de la BIOS: los 50 cuadros idénticos y sin errores de la comprobaci
   campo 140 y el logo entero en el 150, sin el remolino de antes. La BIOS del dueño es buena: su `dc_boot.bin` (CRC32
   89f2b1a1, SHA1 8951d1bb219ab2ff8583033d2119c899cc81f18c) es igual al `mpr-21931.ic501` que lista MAME
   (`src/mame/sega/dccons.cpp`). La flash es de cada consola y no tiene huella de referencia; sus cabeceras KATANA_FLASH
-  están y 0x1A000 dice "00111Dreamcast". Queda por investigar comparando con Flycast con la misma BIOS y flash (qué rama
-  toma la BIOS: si cree que es un reinicio en caliente, una espera que termina de inmediato o una lectura de hardware).
+  están y 0x1A000 dice "00111Dreamcast". Causa y arreglo: ver "Animación y música de arranque" abajo.
+
+## Animación y música de arranque (2026-12-24, rama claude/arranque)
+
+- **La referencia:** Flycast como biblioteca (`sim/flycast/fcref`, ahora con `--content -`: sin disco) con la BIOS y la
+  flash del dueño: negro hasta el cuadro 50, fondo gris desde el 60, la bola roja que rebota, las letras de "Dreamcast",
+  la espiral y el fundido; la música suena de 1,0 s a 8,5 s.
+- **La causa:** se compararon los accesos a los registros de Flycast (una traza local en `sb_mem.cpp`, no subida) con
+  `dcsim --trace-regs`. Después de soltar el reset del ARM la BIOS lee el estado alterno del GD-ROM (0x5F7018): en
+  Flycast es 0x00 y el estado del lector (0x5F708C) 0 = ocupado, porque Flycast arranca el lector "ocupado" un segundo
+  (`imgread/common.cpp`, `initDrive` sin disco: sentido 2/04/01, y al segundo `discSwapCallback`: sentido 6/29/00 y "sin
+  disco"). La BIOS entonces hace su SET FEATURES (EF), toca la animación y la música mientras el lector gira, y solo
+  hacia los 8,8 s manda el paquete A0 y ve 7 (sin disco). `dc_gdrom.sv` respondía DRDY (0x40) y "sin disco" (7) desde el
+  reset: la BIOS saltaba la introducción entera.
+- **El arreglo (`dc_gdrom.sv`):** tras el reset el lector está ocupado `BUSY_CLKS` relojes (81 000 000: un segundo a
+  81 MHz, como un lector real que arranca): estado 0x00, estado del lector 0, sentido 2/0x04; después "sin disco" (7) con
+  sentido 6/0x29 (encendido). `tb_gdrom.sv` prueba ese arranque (con `BUSY_CLKS` 400): estado 0x00, estado del lector 0,
+  EF con CHECK (0x41) y sentido 2, después 7 y REQ_ERROR 6/0x29, y el resto como antes.
+- **Resultado en el simulador:** la animación completa, igual a la de Flycast: gris desde el campo 150, la bola, las
+  letras (campo 300), la espiral (450), el fundido (600) y negro en el 640 (`capturas/arranque_animacion_*.png`). Con la
+  flash original (pide la fecha) la animación va igual y la pantalla de fecha sale en el campo 700. El arranque tarda
+  más en el core que en Flycast (la CPU va a 73,6 MHz y no a 200), así que la BIOS llega al lector a los 0,65 s: dentro
+  del segundo ocupado.
+- **La música, en el simulador:** sonaba saturada y a saltos (el mismo valor 13 a 80 muestras seguidas). La traza de
+  las escrituras a los registros del AICA (`+define+AW_SNDRATE`, abajo) es igual a la de Flycast (traza local en
+  `aica_mem.cpp`); la música es un flujo ADPCM largo (formato 3) en las voces 48 y 49 (0x32040 y 0x34060, LEA 0x4000,
+  bucle, tono 1), y los datos del anillo en la RAM de sonido son ADPCM sano en los dos. Con un banco pequeño
+  (`aica_voices` con las mismas escrituras y la RAM volcada) la voz avanzaba 2048 posiciones por muestra: en
+  `aica_vstep.sv` `n` se asignaba bloqueante en T_RATE y no bloqueante en T_STEP, y Verilator 5.020 con
+  `-Wno-BLKANDNBLK` la dejaba en 0, así que el primer paso la volvía 2047. Era solo del simulador (Quartus asigna bien):
+  ahora es no bloqueante en los dos sitios, el banco da tono 1 y los valores del decodificador aparte, y
+  `tb_vstep.cpp` (200 000 voces de todos los formatos contra el modelo de Flycast) da 0 diferencias. Ya no queda ninguna
+  asignación mixta en el core: el simulador se compila sin `VWAIVE`. (Los arranques medidos antes con el simulador
+  tenían el sonido mal por esto; la imagen no.)
+- **Ayudas del simulador nuevas (`+define+AW_SNDRATE`, solo simulación):** `snd_rate` cada 0,1 s (muestras, pasadas de
+  voces, accesos y espera del ARM; `aw_sys.sv`) y `aica_w`, cada escritura a los registros de canal y comunes
+  (`aica_top.sv`), en el formato de la traza local de Flycast. Se usan con
+  `BDIR=... VWAIVE="+define+AW_SNDRATE" ./build.sh`.
 - **Idioma:** el menú ya sale en español ("Música", "Configuración"), guardado por la BIOS en la flash. Falta ver que
   siga así tras apagar y encender.
 
@@ -298,13 +337,13 @@ Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
 - Compilar y medir el gemelo del error de dirección (semillas 1-4 y `rutas.tcl`); si queda poco, probar más semillas (5 a 8); si no, la ruta `mawb.valid` → `agu_base_q`.
 - Probar en la placa el reloj corregido: poner la fecha de hoy y ver la misma en el menú; apagar y encender y ver que va
   directo al menú; ver que el idioma sigue en español; cambiar "MiSTer time to flash" con el OSD sin que se bloquee.
-- Animación y música de arranque (ver "Primera prueba en placa"): comparar con Flycast.
+- Probar en la placa la animación y la música de arranque (rama claude/arranque, aún no compilada en Quartus).
 - Secundario, por pedido del dueño ("primero a lograr que todo nos funcione"): el icono del control en el menú se ve
   raro en la placa (lavado y translúcido en el video, que es de cámara contra el CRT); en el simulador el VMU del menú
   sale con líneas de peine (`capturas/bios_menu_iconos_campo490.png`). Ver también si el óvalo verde junto a "Select" y
   en "Please insert game disc" lleva una letra en la consola (en la placa y en el simulador sale liso): comparar con
   Flycast.
-- Franja oscura bajo el logo; sonido de arranque.
+- Franja oscura bajo el logo.
 - FPU de doble precisión del SH-4; desvío de color frente a Flycast.
 - Fase 2 (GD-ROM y lectura de discos en Main_MiSTer), fase 3 (VMU), fase 4.
 - Probar el disco de prueba (GDI) cuando el GD-ROM lea discos.

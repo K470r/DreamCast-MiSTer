@@ -182,6 +182,27 @@ module aw_sys
 	logic [31:0] ch2_moved;
 	logic [4:0]  l2_ev;
 	logic [3:0]  snd_ev;
+	// synthesis translate_off
+	// the simulator's report of the sound chip's pace, each tenth of a second (+define+AW_SNDRATE): sample ticks, voice
+	// passes done, the ARM's accesses and the clocks it waited
+`ifdef AW_SNDRATE
+	logic [31:0] sr_n, sr_s, sr_p, sr_a, sr_w;
+	always_ff @(posedge clk)
+	begin
+		sr_n <= sr_n + 32'd1;
+		if (snd_ev[0]) sr_s <= sr_s + 32'd1;
+		if (snd_ev[1]) sr_p <= sr_p + 32'd1;
+		if (snd_ev[2]) sr_a <= sr_a + 32'd1;
+		if (snd_ev[3]) sr_w <= sr_w + 32'd1;
+		if (sr_n == 32'd8_099_999)
+		begin
+			$display("snd_rate: muestras %0d pasadas %0d accesos ARM %0d espera ARM %0d", sr_s, sr_p, sr_a, sr_w);
+			sr_n <= '0; sr_s <= '0; sr_p <= '0; sr_a <= '0; sr_w <= '0;
+		end
+		if (rst_core) begin sr_n <= '0; sr_s <= '0; sr_p <= '0; sr_a <= '0; sr_w <= '0; end
+	end
+`endif
+	// synthesis translate_on
 	logic [1:0]  pvr_tw;                // debug: the TA's input waits (holly_pvr.sv dbg_tw)
 	logic [31:0] pc_c, pc_s1, pc_s2;     // the CPU's last retired PC (below)
 	logic [127:0] pvr_dbg;              // the renderer's state (holly_pvr dbg)

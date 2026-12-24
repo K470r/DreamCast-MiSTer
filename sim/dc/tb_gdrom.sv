@@ -1,5 +1,6 @@
-// tb_gdrom.sv: prueba de dc_gdrom.sv sin disco: estado inicial, REQ_STAT por paquete, sentido tras un CD_READ y
-// el IDENTIFY de ATA. sim/dc/run_gdrom.sh la compila con Verilator y la corre.
+// tb_gdrom.sv: prueba de dc_gdrom.sv sin disco: el arranque del lector (ocupado y sin DRDY tras el reset, SET FEATURES
+// como lo hace la BIOS, después vacío con el sentido 6 / 0x29), REQ_STAT por paquete, sentido tras un CD_READ y el
+// IDENTIFY de ATA. sim/dc/run_gdrom.sh la compila con Verilator y la corre.
 `timescale 1ns/1ps
 module tb_gdrom;
 	logic clk = 0, rst = 1;
@@ -9,7 +10,7 @@ module tb_gdrom;
 	logic [31:0] r_rdata;
 	int errors = 0;
 	always #5 clk = !clk;
-	dc_gdrom dut (.clk, .rst, .r_req, .r_we, .r_addr, .r_wdata, .r_ack, .r_rdata, .irq, .gd_start(1'b0), .gd_done);
+	dc_gdrom #(.BUSY_CLKS(400)) dut (.clk, .rst, .r_req, .r_we, .r_addr, .r_wdata, .r_ack, .r_rdata, .irq, .gd_start(1'b0), .gd_done);
 
 	task automatic acc(input logic we, input logic [7:0] a, input logic [15:0] d, output logic [31:0] q);
 		@(posedge clk); r_req <= 1; r_we <= we; r_addr <= a; r_wdata <= d;
@@ -35,8 +36,21 @@ module tb_gdrom;
 	initial begin
 		logic [31:0] q;
 		repeat (3) @(posedge clk); rst <= 0; @(posedge clk);
-		acc(0, 8'h9C, 0, q); expect8("estado inicial", q, 8'h40);
+		// the spin-up after the reset: what Flycast shows the BIOS (status 0x00, state 0), its SET FEATURES
+		acc(0, 8'h18, 0, q); expect8("arranque: estado alterno", q, 8'h00);
+		acc(0, 8'h8C, 0, q); expect8("arranque: sector number (ocupado)", q, 8'h00);
+		acc(1, 8'h18, 16'h0008, q); acc(1, 8'h88, 16'h000B, q); acc(1, 8'h84, 16'h0003, q);
+		acc(1, 8'h9C, 16'h00EF, q);
+		acc(0, 8'h9C, 0, q); expect8("arranque: EF, estado", q, 8'h41);
+		acc(0, 8'h84, 0, q); expect8("arranque: EF, error (sentido 2)", q & 32'hF0, 8'h20);
+		repeat (400) @(posedge clk);
 		acc(0, 8'h8C, 0, q); expect8("sector number (sin disco)", q, 8'h07);
+		packet(8'h13, 8'h00, 8'd10);
+		acc(0, 8'h80, 0, q); expect8("arranque: REQ_ERROR byte 0", q, 8'hF0);
+		acc(0, 8'h80, 0, q); expect8("arranque: REQ_ERROR clave (encendido)", q, 8'h06);
+		repeat (2) acc(0, 8'h80, 0, q);
+		acc(0, 8'h80, 0, q); expect8("arranque: REQ_ERROR ASC", q, 8'h29);
+		acc(0, 8'h9C, 0, q); expect8("estado tras el sentido", q, 8'h40);
 		// REQ_STAT, 10 bytes
 		packet(8'h10, 8'h00, 8'd10);
 		if (!irq) begin $display("FALLA REQ_STAT: sin interrupción"); errors++; end

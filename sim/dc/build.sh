@@ -5,7 +5,7 @@
 #   THREADS=n             hilos de Verilator (por defecto 1; medir con bench.sh)
 #   MEM=snd|main|ddr      RAM de sonido en SDRAM (snd, como el core en la placa), principal en SDRAM, o todo en DDR3
 #   SAVABLE=1             permite --save-at/--load (estados); por defecto encendido, SAVABLE= para apagarlo
-#   VWAIVE=...            avisos de Verilator a ignorar (con Verilator 5.020 de Ubuntu: VWAIVE=-Wno-BLKANDNBLK)
+#   VWAIVE=...            avisos de Verilator a ignorar (desde 2026-12-24 ya no hace falta ninguno; +define+AW_SNDRATE añade las trazas del sonido)
 #   MAP=dreamcast|compat  mapa de memoria (dreamcast: el core, con los macros de Dreamcast.qsf; compat: la rama
 #                         Atomiswave de aw_sys.sv con sim/dc/compat/, sin GD-ROM ni mando de Dreamcast)
 set -e

@@ -132,7 +132,10 @@ module aica_vstep (
             end else begin
                 logic [28:0] sf;
                 sf = {19'd0, frac} + (inc >> 10);
-                n = sf[20:10]; n_frac <= sf[9:0];
+                // (non-blocking: n is also stepped non-blocking in T_STEP. Verilator 5.020 with BLKANDNBLK waived kept n at
+                // 0 here, so a step wrapped it to 2047 and a voice ran 2048 positions a sample: the BIOS's boot music, a
+                // stream at pitch 1, came out at 1/13 of the passes and saturated, 2026-12-24; Quartus was not affected)
+                n <= sf[20:10]; n_frac <= sf[9:0];
                 st <= (sf[20:10] == 11'd0) ? T_DONE : T_STEP;
             end
             T_STEP: begin          // one whole sample on: the loop and end rules

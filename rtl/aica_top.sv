@@ -229,6 +229,17 @@ module aica_top
 						if (g_be[1]) vreg <= g_wd[15:8];
 					end
 				end
+				// synthesis translate_off
+`ifdef AW_SNDRATE
+				// the simulator's trace of the register writes (the channels' and the common ones), as Flycast's sizes
+				if (g_we && g_a < 15'h2818)
+				begin
+					if (g_be == 2'b11) $display("aica_w W %04x 2 %0x", g_a, g_wd);
+					else if (g_be == 2'b01) $display("aica_w W %04x 1 %0x", g_a, g_wd[7:0]);
+					else $display("aica_w W %04x 1 %0x", g_a + 15'd1, g_wd[15:8]);
+				end
+`endif
+				// synthesis translate_on
 				if (g_arm) a_rack <= 1'b1;
 				else begin r_ack <= 1'b1; r_rdata <= {16'd0, v}; end
 				gph <= 2'd0;

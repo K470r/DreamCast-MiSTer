@@ -5,6 +5,7 @@
 //
 //   fcref --core flycast_libretro.so --content prog.elf|juego.gdi [--system dir_con_dc/] [--frames n] [--every n]
 //         [--out dir] [--wav] [--maple guion] [--hle] [--res 640x480]
+//   --content - : sin disco (la BIOS propia de --system arranca sola, como la consola con la tapa cerrada y vacía)
 // Sin --system (o sin dc_boot.bin dentro de <dir>/dc/) Flycast usa su BIOS HLE (reios), que arranca ELF directo.
 // Este programa es propio (GPL-3); Flycast (GPL-2) solo se carga como biblioteca externa, no se copia código suyo.
 #include <EGL/egl.h>
@@ -213,7 +214,7 @@ int main(int argc, char** argv)
 		else { fprintf(stderr, "opción desconocida %s\n", a.c_str()); return 2; }
 	}
 	opts["reicast_hle_bios"] = hle ? "enabled" : "disabled";
-	if (core.empty() || content.empty()) { fprintf(stderr, "uso: fcref --core flycast_libretro.so --content prog.elf [...]\n"); return 2; }
+	if (core.empty() || content.empty() || (content == "-" && hle)) { fprintf(stderr, "uso: fcref --core flycast_libretro.so --content prog.elf [...]\n"); return 2; }
 	mkdir(outDir.c_str(), 0755); mkdir((outDir + "/frames").c_str(), 0755);
 	if (!mapleF.empty()) maple = maple_load(mapleF);
 	void* h = dlopen(core.c_str(), RTLD_NOW | RTLD_LOCAL);
@@ -226,7 +227,7 @@ int main(int argc, char** argv)
 	retro_set_audio_sample_batch(audioBatch); retro_set_input_poll(inputPoll); retro_set_input_state(inputState);
 	retro_init();
 	retro_game_info gi{}; gi.path = content.c_str();
-	if (!retro_load_game(&gi)) { fprintf(stderr, "Flycast no cargó %s\n", content.c_str()); return 1; }
+	if (!retro_load_game(content == "-" ? nullptr : &gi)) { fprintf(stderr, "Flycast no cargó %s\n", content.c_str()); return 1; }
 	retro_system_av_info av{}; retro_get_system_av_info(&av);
 	fps = av.timing.fps; sampleRate = av.timing.sample_rate;
 	if (wantWav) wav.open(outDir + "/audio.wav", (uint32_t)(sampleRate + 0.5));

@@ -22,8 +22,16 @@
 // ends it: status DRDY, IO and CoD, and a second interrupt.
 //
 // The G1 DMA (SB_GDST): with no disc nothing is sent; a transfer the software starts anyway ends at once (gd_done).
+//
+// After a reset the drive is busy for BUSY_CLKS (one second), as a drive spinning up after power-on, then empty
+// (2026-12-24): the state reads 0 (busy) and the status 0x00 (not even DRDY), the sense 2 / 0x04 (not ready, becoming
+// ready); then the state 7 (no disc) and the sense 6 / 0x29 (power-on reset). The BIOS plays its boot animation and
+// music while the drive is busy; with the drive ready and empty at once it skipped both (the first board test: the
+// logo complete at once, no music). Flycast does the same (imgread/common.cpp initDrive and discSwapCallback, a second
+// at the SH-4's 200 MHz): with the owner's BIOS and flash and no disc it reads the status 0x00 and the state 0 at
+// about 0.08 s, sets its features (EF) and plays the animation for about 8 s.
 `default_nettype none
-module dc_gdrom (
+module dc_gdrom #(parameter int BUSY_CLKS = 81_000_000) (
 	input  logic        clk,
 	input  logic        rst,
 
@@ -55,10 +63,13 @@ module dc_gdrom (
 	logic        ack_q;
 
 	localparam logic [7:0] ST_NODISC = 8'h07;   // sector number: no disc, format 0
+	logic        busy;                  // spinning up after a reset
+	logic [26:0] spin;
+	wire  [7:0]  drv_st = busy ? 8'h00 : ST_NODISC;   // the drive's state: busy (0), then no disc
 
 	// the response bytes (i: from the start of the command's data)
 	function automatic logic [7:0] rbyte(input logic [7:0] c, input logic [8:0] i, input logic [3:0] key,
-	                                     input logic [7:0] asc);
+	                                     input logic [7:0] asc, input logic [7:0] st);
 		logic [7:0] b;
 		b = 8'h00;
 		case (c)
@@ -76,7 +87,7 @@ module dc_gdrom (
 				else if (i == 9'd50) b = "4";
 				else if (i == 9'd51) b = "3";
 			8'h10:  // status: the drive's state, index 1
-				if (i == 9'd0) b = ST_NODISC;
+				if (i == 9'd0) b = st;
 				else if (i == 9'd4) b = 8'h01;
 			8'h11:  // mode: standby time, read flags, retries, the drive's name, version and date
 				case (i[4:0])
@@ -98,15 +109,15 @@ module dc_gdrom (
 					default: b = 8'h00;
 				endcase
 			8'h14: b = 8'hFF;                   // the TOC: no tracks
-			8'h15: if (i == 9'd0) b = ST_NODISC;  // session
+			8'h15: if (i == 9'd0) b = st;  // session
 			default: b = 8'h00;
 		endcase
 		return b;
 	endfunction
 
 	wire [8:0] rpos = dpos + {1'b0, (dcmd == 8'hA1) ? 8'd0 : pkt[2]};   // an SPI command's data from its offset
-	wire [7:0] rd_lo = rbyte(dcmd, rpos, rs_key, rs_asc);
-	wire [7:0] rd_hi = rbyte(dcmd, rpos + 9'd1, rs_key, rs_asc);
+	wire [7:0] rd_lo = rbyte(dcmd, rpos, rs_key, rs_asc, drv_st);
+	wire [7:0] rd_hi = rbyte(dcmd, rpos + 9'd1, rs_key, rs_asc, drv_st);
 
 	// a command with data: n bytes from source c
 	// (chk: the status's CHECK bit from here on)
@@ -136,6 +147,12 @@ module dc_gdrom (
 	always_ff @(posedge clk)
 	begin
 		gd_done <= gd_start;
+		// the spin-up: when it ends, the drive reports itself empty (the sense: power-on reset)
+		if (busy)
+		begin
+			spin <= spin + 27'd1;
+			if (spin == 27'(BUSY_CLKS - 1)) begin busy <= 1'b0; sns_key <= 4'd6; sns_asc <= 8'h29; end
+		end
 		rq_q <= r_req;
 		r_ack <= 1'b0;
 		// a register access: one each request (held until the ack)
@@ -156,7 +173,7 @@ module dc_gdrom (
 						end
 					8'h84: r_rdata <= {24'd0, sns_key, error[3:0]};
 					8'h88: r_rdata <= {24'd0, ireason};
-					8'h8C: r_rdata <= {24'd0, ST_NODISC};
+					8'h8C: r_rdata <= {24'd0, drv_st};
 					8'h90: r_rdata <= {24'd0, bytecnt[7:0]};
 					8'h94: r_rdata <= {24'd0, bytecnt[15:8]};
 					8'h98: r_rdata <= {24'd0, drvsel};
@@ -272,10 +289,11 @@ module dc_gdrom (
 		if (rst)
 		begin
 			gst <= G_CMD;
-			status <= 8'h40;                    // DRDY
+			status <= 8'h00;                    // not ready yet (the spin-up)
+			busy <= 1'b1; spin <= 27'd0;
 			error <= 8'h00; ireason <= 8'h00; seccnt <= 8'h00; features <= 8'h00; drvsel <= 8'h00;
 			bytecnt <= 16'd0; pk <= 3'd0; dcmd <= 8'h00; dpos <= 9'd0; dend <= 9'd0;
-			sns_key <= 4'd0; sns_asc <= 8'h00; rs_key <= 4'd0; rs_asc <= 8'h00;
+			sns_key <= 4'd2; sns_asc <= 8'h04; rs_key <= 4'd0; rs_asc <= 8'h00;   // not ready, becoming ready
 			irq <= 1'b0; r_ack <= 1'b0; rq_q <= 1'b0; gd_done <= 1'b0;
 		end
 	end
