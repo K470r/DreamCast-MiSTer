@@ -596,43 +596,54 @@ module aica_top
 	logic [2:0] mph;
 	// the external input (DREAMCAST: CD audio) as Flycast's VolumePan with EXTS0L at output 16's level and pan, EXTS0R
 	// at 17's: the sample at its level, and that at the pan's level on the other side (pan bit 4: the level goes left)
-	logic signed [31:0] exl, exr;
+	logic signed [31:0] exl, exr, exs;   // exs: exl + exr
 `ifdef DREAMCAST
 	logic signed [15:0] xs [0:1];
-	logic [2:0]  xph;                   // 0, 1 the left (16's level, then pan); 2, 3 the right (17's); 4 done
-	logic signed [31:0] xt, xa_l, xa_r;
+	logic [2:0]  xph;                   // 0, 1, 2 the left (16's level, its pan, the sums); 3, 4, 5 the right (17's); 6 done
+	logic signed [31:0] xt, xp, xa_l, xa_r;
 	always_ff @(posedge clk)
 	begin
-		// four clocks from the sample's tick (the voices take far longer)
+		// six clocks from the sample's tick (the voices take far longer); a product or a sum a clock (the timing,
+		// 2026-12-24: the pan's product and the sum had been in one)
 		logic signed [17:0] lv, pv;
 		logic [15:0] e;
 		logic signed [47:0] p;
-		e = xph[1] ? efs17 : efs16;
+		logic        rt;
+		rt = (xph >= 3'd3);
+		e = rt ? efs17 : efs16;
 		if (sample) begin xs[0] <= cd_l; xs[1] <= cd_r; xph <= 3'd0; xa_l <= '0; xa_r <= '0; end
-		else if (xph < 3'd4)
+		else if (xph < 3'd6)
 		begin
-			if (!xph[0])
-			begin
-				lv = (e[11:8] == 4'd15) ? 18'sd32768 : 18'(vol(e[11:8]));
-				p = 48'(xs[xph[1]]) * 48'(lv);
-				xt <= 32'(p >>> 15);
-			end
-			else
-			begin
-				pv = (e[3:0] == 4'd0) ? 18'sd32768 : 18'(vol(4'd15 - e[3:0]));
-				p = 48'(xt) * 48'(pv);
-				if (e[4]) begin xa_l <= xa_l + xt; xa_r <= xa_r + 32'(p >>> 15); end
-				else begin xa_l <= xa_l + 32'(p >>> 15); xa_r <= xa_r + xt; end
-			end
+			case (xph)
+				3'd0, 3'd3:
+				begin
+					lv = (e[11:8] == 4'd15) ? 18'sd32768 : 18'(vol(e[11:8]));
+					p = 48'(xs[rt]) * 48'(lv);
+					xt <= 32'(p >>> 15);
+				end
+				3'd1, 3'd4:
+				begin
+					pv = (e[3:0] == 4'd0) ? 18'sd32768 : 18'(vol(4'd15 - e[3:0]));
+					p = 48'(xt) * 48'(pv);
+					xp <= 32'(p >>> 15);
+				end
+				default:
+					if (e[4]) begin xa_l <= xa_l + xt; xa_r <= xa_r + xp; end
+					else begin xa_l <= xa_l + xp; xa_r <= xa_r + xt; end
+			endcase
 			xph <= xph + 3'd1;
 		end
-		if (rst) begin xph <= 3'd4; xa_l <= '0; xa_r <= '0; end
+		if (rst) begin xph <= 3'd6; xa_l <= '0; xa_r <= '0; end
 	end
+	logic signed [31:0] exm;            // both sides, for the mono mix (a register: the timing)
+	always_ff @(posedge clk) exm <= xa_l + xa_r;
+	assign exs = exm;
 	assign exl = xa_l;
 	assign exr = xa_r;
 `else
 	assign exl = 32'sd0;
 	assign exr = 32'sd0;
+	assign exs = 32'sd0;
 `endif
 	always_ff @(posedge clk)
 	begin
@@ -640,7 +651,7 @@ module aica_top
 		mph <= {mph[1:0], v_done};
 		if (v_done)
 		begin
-			if (common0[15]) begin ml <= (mixl + exl + mixr + exr) >>> 1; mr <= (mixl + exl + mixr + exr) >>> 1; end
+			if (common0[15]) begin ml <= (mixl + mixr + exs) >>> 1; mr <= (mixl + mixr + exs) >>> 1; end
 			else begin ml <= mixl + exl; mr <= mixr + exr; end
 		end
 		if (mph[0])

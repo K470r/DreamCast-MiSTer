@@ -114,8 +114,16 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   y corre el arranque del disco (IP.BIN, campo ~720, donde antes se colgaba), que espera sus 2 s con el temporizador TMU
   hasta el campo ~860, y en el 870 el SH-4 ya ejecuta el programa del juego (PC 0x8C0100F0, 1ST_READ.BIN) y vuelve a
   leer el disco. Diferencia con Flycast: Flycast muestra la pantalla "SEGA, produced by or under license" durante esa
-  espera; aquí queda gris (por ver: cómo la dibuja IP.BIN). La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
-  igual hasta donde llegó. Sigue: el juego hasta su pantalla de título.
+  espera; aquí queda gris. Visto con la traza de registros y el frame buffer (`dcsim --fb --trace-regs`): IP.BIN
+  apaga la imagen en el campo 711 (FB_R_CTRL 0x0C, VO_CONTROL en blanco, el borde 0xC0C0C0), dibuja la pantalla en
+  un búfer de 640x480 a 32 bits en la RAM (0x8CED4000: primero el fondo 0xC0C0C0, luego el logo y el texto), lo copia
+  a la VRAM (0xA5200000, FB_R_SOF1 = 0x200000) y en el 726 la enciende (FB_R_CTRL 0x0D). La PVR muestra bien esa
+  VRAM, pero en ella solo está el fondo: el dibujo del logo y del texto no llega al búfer. Es gráfico, de lo que el
+  dueño dejó para después (2026-12-24); no impide el arranque. La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
+  igual hasta donde llegó. Después el juego dibuja con la PVR: pantalla negra en el 900 y "PRESENTED BY SEGA" en el
+  1020 (`capturas/yukawa_presented_by_sega_campo1020.png` en la carpeta del proyecto), que se desvanece, y en el
+  1220 aparece el título del juego, el cofre del tesoro con "© SEGA ENTERPRISES, LTD., 1999"
+  (`capturas/yukawa_titulo_campo1220.png`). **El primer disco arranca hasta su título en el simulador.**
 - Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
   hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)
@@ -134,3 +142,12 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
 5. El soporte en Main_MiSTer y la prueba en la placa.
 6. Audio de CD (CDDA: CD_PLAY por el AICA) y CHD: hechos en simulación (2026-12-24); falta probarlos en la placa y lo
    que pidan los juegos.
+
+## Tiempos (2026-12-24)
+
+La primera compilación de esta rama falló el reloj del sistema por unos 8 ns: el GD-ROM armaba la palabra del registro
+de datos (con una división entre 3) y ejecutaba cada comando SPI (con las conversiones MSF y sus comparaciones) en un
+solo reloj. Desde el arreglo: la lectura del registro de datos espera tres relojes (sus bytes son registros), y tras la
+última palabra del paquete el lector está ocupado (BSY, estado `G_EXE`) seis relojes mientras calcula los números del
+comando, como un lector real que tarda en tomarlo. Detalle y medidas en `docs/ESTADO.md`, "Tiempos de la fase 2".
+

@@ -33,7 +33,7 @@ git" al final).
 | 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador y en la placa (2026-12-24); falta la animación de arranque |
 | 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c, 8bf4eea) y probada en el simulador y en la placa (semilla 4 de 8bf4eea, 2026-12-24): el OSD no se bloquea y la fecha queda al reiniciar |
 | 1c | Cerrar tiempos en Quartus | Cumple con 8bf4eea, semilla 4 (+0,348 ns CPU, +0,082 ns sistema, 2026-12-24); el margen del sistema es poco |
-| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | En curso en la rama `claude/fase2` (2026-12-24): lector con TOC, 0x71, lectura PIO y DMA, audio de CD, GDI y CHD, soporte para Main_MiSTer; falta arrancar el disco de prueba en el simulador y probar en la placa. Detalle en `docs/fase2-gdrom.md` |
+| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | En curso en la rama `claude/fase2` (2026-12-24): lector con TOC, 0x71, lectura PIO y DMA, audio de CD, GDI y CHD, soporte para Main_MiSTer; el disco de prueba arranca hasta su título en el simulador. La compilación del 2026-12-24 falló los tiempos del sistema (−7,7 ns): caminos largos del GD-ROM, acortados (ver "Tiempos de la fase 2"); falta confirmarlo con una semilla y probar en la placa. Detalle en `docs/fase2-gdrom.md` |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
 | 4 | Rendimiento, HDMI y 31 kHz | Por empezar |
 
@@ -115,6 +115,9 @@ Informes en la carpeta del proyecto, `quartus-2026-12-22/` (y `quartus-2026-12-2
 | 8bf4eea, semilla 2 | | | | **+0,192 ns** | −0,174 ns |
 | 8bf4eea, semilla 3 | | | | **+0,087 ns** | −0,235 ns |
 | 8bf4eea, semilla 4 | | | | **+0,348 ns** | **+0,082 ns** (cumple todo) |
+| claude/fase2 (RTL de 8511d2d), semilla 1 | | | | −0,600 ns (TNS −8,5) | **−7,742 ns (TNS −4091,9)** |
+| claude/fase2 (RTL de 8511d2d), semilla 2 | | | | −0,010 ns (TNS −0,01) | **−8,117 ns (TNS −4541,6)** |
+| claude/fase2, semillas 3 y 4 | | | | detenidas por Edwin | (sin informes de rutas) |
 
 El informe trae una sola esquina (lenta, 1100 mV, 100 °C). Hold, recuperación y lo demás cumplen. En NAOMI la misma CPU
 varió de −0,69 a +0,44 ns solo con la semilla (`docs/naomi_origen.md`).
@@ -226,6 +229,58 @@ no el +2 del PC de búsqueda en el bit 1; `en` = `i_EN_MODE[0]` porque `i_R_T` e
 de acarreo, como el gemelo de índice de caché que ya tenía el autor. `address_error` lo usa en vez de
 `effective_addr[1:0]`. La simulación compara `ea_lo` con la suma del AGU cada reloj. Probado: las 122 pruebas de HS3 y
 el arranque de la BIOS: los 50 cuadros idénticos y sin errores de la comprobación nueva. Falta compilarlo y medirlo.
+
+## Tiempos de la fase 2 (2026-12-24)
+
+Edwin compiló `claude/fase2` (el RTL de 8511d2d: GD-ROM con disco, CDDA, avance del DMA) con `semillas.bat` el
+2026-12-24. El reloj del sistema (81 MHz) falló por mucho en las semillas 1 y 2 (−7,742 y −8,117 ns, cientos de puntos
+finales); la CPU casi cumple; hold bien. Detuvo la compilación en la semilla 3, así que no hay informes `sys_` de esa
+pasada (`rutas.tcl` necesita el resultado del fitter). Una falla así no la arregla ninguna semilla: es lógica
+combinacional nueva demasiado larga.
+
+**Cómo se buscó, sin Quartus:** la profundidad lógica de cada registro con Yosys y ABC en LUT de 6 entradas
+(`tools/timing/profundidad/profundidad.sh`, abajo en "Cómo compilar y medir"), comparando cada módulo cambiado desde
+8bf4eea (que cumplía) con su versión de 8bf4eea. Los niveles de Yosys cuentan también los sumadores como LUT, así que
+exageran frente a Quartus (sus cadenas de acarreo son rápidas), pero sirven para comparar: la búsqueda del sector sucio
+de la flash en la SD de 8bf4eea, que daba +0,082 ns en Quartus, mide 16 niveles; el camino de la fase 2, 28.
+
+| Módulo | 8bf4eea | fase2 (8511d2d) | Arreglo (2026-12-24) |
+|---|---|---|---|
+| `dc_gdrom.sv` | 12 (`r_rdata`) | **28** (`r_rdata`), 27 `cd_more`, 20 `cd_end`, 16 `cd_cur`, 15 `rd_fad` | 12 (`msf_a2`, un sumador), el resto ≤ 11 |
+| `dc_flash_sd.sv` | 16 (`first_dirty`, +0,082 ns en Quartus) | 16 | 7 |
+| `aica_top.sv` (mezcla del CD) | — | producto, paneo y suma en un reloj; 4 sumandos en la mezcla | un producto o una suma por reloj; 3 sumandos |
+| `holly_maple.sv` (rama claude/vmu) | 9 | 13–15 (dirección a la memoria sin registro) | 14 a un registro (dos sumadores) |
+| `dc_vmu_sd.sv` (rama claude/vmu) | — | 16 (`first_dirty`) | 7 |
+
+Las causas en el GD-ROM, ambas nuevas en la fase 2:
+
+1. **La palabra del registro de datos** (`dword` → `r_rdata`): el desplazamiento (`dpos` + byte 2 del comando), luego
+   `rbyte()` con una división y un resto entre 3 de 11 bits (los datos de seguridad, SPI 71), el estado, la posición y
+   el tiempo en la pista (`pos_fad − pos_start`), todo en el reloj de la lectura. Ahora: los bytes de SPI 71 salen de
+   una tabla (`SEC71`, los mismos 129 bytes), y la parte del desplazamiento, el desplazamiento y los dos bytes son
+   registros (`radd`, `roff`/`roff1`, `rd_lo_c`/`rd_hi_c`); la lectura del registro de datos espera tres relojes en vez de
+   dos (`dw`). `pos_fad` y `pos_elapsed` son registros.
+2. **El comando SPI se ejecutaba en el reloj de su última palabra**, con las conversiones MSF (M × 4500 + S × 75 + F) de
+   inicio y fin, `e == 0 ? leadout`, y las comparaciones `a < e`, `a < cd_end` en el mismo reloj. Ahora la última palabra
+   pone el lector en BSY y un estado nuevo, `G_EXE`; los números se calculan en registros por pasos (`msf_a1/a2`,
+   `msf_a`, `sp_a`, `sp_e0`, `sp_e`, `sp_ae`, `sp_aend`) y el comando corre seis relojes después. Un lector real
+   también está ocupado tras recibir el paquete; la BIOS espera a que baje BSY (la prueba sin disco se cambió para
+   esperarlo, como la BIOS: `tb_gdrom.sv`, `packet`). También se registran las longitudes de respuesta (`alloc`, `l40`,
+   `lc0`, `b15`), la entrada de la tabla de pistas desde el HPS (un reloj tarde, con su desplazamiento ya calculado),
+   la búsqueda de la pista de la posición (la entrada se lee un reloj antes de compararla) y si el sector siguiente del
+   audio es el último (`nx_last`).
+
+En el AICA, la entrada externa (CDDA) hacía en un reloj el producto del paneo y la suma al acumulador; ahora son seis
+pasos (nivel, paneo, suma; izquierda y derecha) y la mezcla mono suma `exs`, la suma de ambos lados ya registrada. En
+la flash en la SD y en el guardado del VMU, el codificador de prioridad de 16 (un bucle de `if`) se cambió por el bit
+más bajo aislado (`x & -x`) y ORs (`low16`). En el Maple con VMU, la dirección a la memoria sale de un registro: el
+acceso empieza un reloj después de entrar a su estado (`st_d`).
+
+Pruebas después del arreglo: `run_gdrom.sh` (sin disco y con disco), `sim/aica/run_exts.sh`, `run_flash_sd.sh`,
+`run_maple_vmu.sh`, `run_vmu_sd.sh`, todas bien; lint bien. El arranque completo del disco en el simulador: abajo.
+
+**Para la próxima compilación:** una sola semilla primero (`tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 4`)
+y `rutas.tcl`, para confirmar el arreglo antes de gastar cuatro.
 
 ## Primera prueba en placa (2026-12-24)
 
@@ -345,6 +400,19 @@ En la carpeta del proyecto (por ejemplo `C:\DreamCast-MiSTer`), después de `git
   (`tools\timing\cpu_paths.tcl` hace lo mismo solo para la CPU.)
 
 Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
+
+Antes de pedir una compilación (desde 2026-12-24): la profundidad lógica de los módulos cambiados, con Yosys, en
+Linux, unos segundos por módulo:
+
+```
+python3 -m pip install yowasp-yosys     # una vez
+tools/timing/profundidad/profundidad.sh dc_gdrom 10 rtl/dc_gdrom.sv rtl/bram_be.sv
+tools/timing/profundidad/profundidad.sh holly_maple 10 rtl/aw_pkg.sv rtl/holly_maple.sv
+```
+
+Da los registros más profundos (niveles de LUT de 6) y el camino más largo. Comparar con el mismo módulo de una
+versión que cumplía (`git show 8bf4eea:rtl/... > /tmp/...`). Como referencia, 16 niveles dieron +0,082 ns en Quartus
+(8bf4eea, semilla 4) y 28 dieron unos −7,7 ns; un módulo nuevo debería quedar en 12 o menos.
 
 ## Cómo probar el .rbf en un MiSTer
 

@@ -41,6 +41,8 @@ module tb_gdrom;
 		acc(1, 8'h80, {8'h00, b2}, q);
 		acc(1, 8'h80, {8'h00, b4}, q);
 		acc(1, 8'h80, 0, q); acc(1, 8'h80, 0, q); acc(1, 8'h80, 0, q);
+		// the drive is busy (BSY) for a few clocks while it takes the command, as a real one; the BIOS waits for it
+		do acc(0, 8'h18, 0, q); while (q[7]);
 	endtask
 
 	initial begin
