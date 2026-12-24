@@ -23,7 +23,11 @@ Estado (rama `claude/vmu`, 2026-12-24):
   lo carga de un archivo de 128 KB (como `boot2.vhd`). Con `VWAIVE=+define+DC_MAPLEDBG ./build.sh` el simulador
   imprime cada trama al VMU (comando, función, posición, respuesta). Primera corrida (2026-12-24, la BIOS sin disco y
   el VMU vacío de `vmu_blank.py`): la BIOS lo encuentra hacia el campo 90 y le pide su estado (respuesta 5, 28
-  palabras).
+  palabras). Hasta el menú (campo 900, `capturas/bios_menu_con_vmu_campo900.png` en la carpeta del proyecto, fuera de
+  git) la BIOS le pide la información del medio (0x0A, respuesta 8 con 7 palabras), lee el bloque raíz (255), la FAT
+  (254) y los 13 bloques del directorio (253 a 241), un bloque por trama (0x0B, 130 palabras cada una), y le manda la
+  imagen de su pantalla (0x0C de la pantalla, respuesta 7): lo que hace con un VMU formateado. Falta entrar al gestor
+  de archivos (File) con el mando simulado.
 - **Falta:** probarlo con la BIOS en el simulador completo (el gestor de archivos) y en la placa; la pantalla del VMU y
   su reloj con la hora de MiSTer.
 
