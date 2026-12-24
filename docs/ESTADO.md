@@ -17,18 +17,22 @@ git" al final).
   flash el arranque siguiente y el que sigue a un reset del OSD van directo al menú (el modo fiel probado completo).
 - **En Quartus 17.0.2 Lite** el core cabe (93-94 % de ALMs, 91 % de bloques de RAM, 76-79 % de DSP). Los tiempos fallan
   por poco en el reloj de la CPU (firmado a 73,6 MHz) y en el del sistema (81 MHz); da20a06 acorta las tres rutas que
-  fallaban; medido, la CPU empeoró. Con 4bbe6af (el arreglo de sus rutas) la semilla 1 deja la CPU en −0,188 ns y el
-  reloj de 81 MHz cumple (+0,341 ns); el arreglo siguiente (la decodificación del FPSCR llevada con cada etapa) está
-  por medir.
-- **Todavía no se probó en una placa MiSTer.**
+  fallaban; medido, la CPU empeoró. Con 4bbe6af y de30cb1 (los arreglos de sus rutas) la mejor semilla deja la CPU en
+  −0,164 ns y el reloj de 81 MHz cumple en otra (+0,126 ns); el arreglo siguiente (el error de dirección calculado
+  aparte del sumador) está por medir.
+- **Primera prueba en placa (2026-12-24)**: el .rbf de la semilla 2 de de30cb1 arranca en el MiSTer del dueño, por
+  SCART RGB a un televisor CRT de 15 kHz. Se ven la carga de boot0.rom, el logo, la pantalla de fecha y hora
+  (11/27/1998 00:00), el mando responde, la BIOS guarda la fecha y arranca de nuevo, y llega al menú con sus cuatro
+  iconos y a "Please insert game disc". Encontró un error del reloj del AICA, ya corregido (ver "Primera prueba en
+  placa").
 
 ## Fases
 
 | Fase | Qué | Estado |
 |---|---|---|
-| 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador |
+| 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador y en la placa (2026-12-24); falta la animación de arranque |
 | 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c) y probada en el simulador: primer arranque, segundo arranque y reset del OSD |
-| 1c | Cerrar tiempos en Quartus | En curso: con 4bbe6af la mejor semilla falla por 0,188 ns en la CPU; el arreglo siguiente, por medir |
+| 1c | Cerrar tiempos en Quartus | En curso: con de30cb1 la mejor semilla falla por 0,164 ns en la CPU; el arreglo siguiente, por medir |
 | 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | Por empezar (plan en `docs/dreamcast.md`) |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
 | 4 | Rendimiento, HDMI y 31 kHz | Por empezar |
@@ -43,7 +47,7 @@ git" al final).
 - **2026-12-22, el dueño:** el reloj del AICA toma la hora de MiSTer.
 - **2026-12-23, el dueño:** fecha **fiel por defecto**: el core no escribe la flash por su cuenta; lo que la BIOS escribe
   se guarda en la SD (`boot1.vhd`), así la BIOS pide la fecha una vez y luego arranca directo, como una consola con la
-  pila buena. Escribir la hora de MiSTer en la flash queda como opción del OSD **"Date from MiSTer in flash"**, apagada
+  pila buena. Escribir la hora de MiSTer en la flash queda como opción del OSD **"MiSTer time to flash"** (antes "Date from MiSTer in flash"), apagada
   por defecto.
 - **2026-12-23, el dueño:** discos CHD (v5) y GDI leídos en el HPS (Main_MiSTer, con libchdr), que arma la tabla de pistas
   y entrega sectores; en la FPGA solo el controlador GD-ROM que ve la SH-4 (registros ATA en G1, comandos SPI,
@@ -69,6 +73,9 @@ git" al final).
 | Regresión de da20a06 (CPU y PVR) | los 50 cuadros del arranque (campos 10 a 500) idénticos a los de antes | |
 | Regresión de 4bbe6af (bit T de la CPU, marcas de la flash en la SD) | los 50 cuadros (campos 10 a 500) idénticos a los de antes, sin errores de las comprobaciones internas | |
 | Regresión del FPSCR llevado con cada etapa | los 50 cuadros (campos 10 a 500) idénticos, sin errores (la comprobación nueva incluida) | |
+| Regresión del gemelo del error de dirección y del reloj corregido | los 50 cuadros idénticos, sin errores | |
+| Fecha confirmada con el reloj corregido (flash original, reloj 2026-12-24 00:35) | la BIOS escribe las dos mitades del reloj y, tras reiniciar, el menú muestra 11/27/1998 00:00 (campo 1100) | `capturas/bios_menu_fecha_puesta_campo1100.png` |
+| Segundo arranque con esa flash y el reloj corregido | los 50 cuadros iguales a los de antes: menú directo | |
 
 Fallos conocidos del simulador y del core (del trabajo del simulador, PR #1): el SH-4 no tiene FPU de doble precisión
 (frena el 3D de KallistiOS); el color se desvía hasta 7 niveles frente a Flycast; una franja oscura bajo el logo (zona
@@ -93,6 +100,10 @@ Informes en la carpeta del proyecto, `quartus-2026-12-22/` (y `quartus-2026-12-2
 | 4bbe6af, semilla 2 | | | | −0,155 ns (TNS −0,5) | −0,790 ns (TNS −4,0) |
 | 4bbe6af, semilla 3 | | | | −0,435 ns (TNS −0,7) | −0,368 ns |
 | 4bbe6af, semilla 4 | | | | −0,628 ns (TNS −33,8) | −0,434 ns |
+| de30cb1, semilla 1 | | | | −0,164 ns (TNS −0,9) | −0,081 ns |
+| de30cb1, semilla 2 | | | | −0,184 ns (TNS −0,7) | −0,005 ns |
+| de30cb1, semilla 3 | | | | −0,245 ns (TNS −1,2) | **+0,126 ns** |
+| de30cb1, semilla 4 | | | | −0,336 ns (TNS −2,6) | −0,167 ns |
 
 El informe trae una sola esquina (lenta, 1100 mV, 100 °C). Hold, recuperación y lo demás cumplen. En NAOMI la misma CPU
 varió de −0,69 a +0,44 ns solo con la semilla (`docs/naomi_origen.md`).
@@ -165,7 +176,71 @@ y `mawb_t`). `fpu_dst` y la instrucción pasan sin cambios de ID a WB (`fpu_op` 
 etapa), así que `fpu_writes_fpscr_q` es la misma función; la simulación la compara cada reloj con la original en las tres
 etapas. En el riesgo de ID, cada etapa queda en un LUT (válido, `fpu_op` y los dos bits) en vez de la comparación de 16
 bits. Probado: las 122 pruebas de HS3 y el arranque de la BIOS (que tiene 283 FSCHG y 143 FRCHG): los 50 cuadros
-idénticos y ningún error de la comprobación nueva. Falta compilarlo y medirlo.
+idénticos y ningún error de la comprobación nueva. **Medido el 2026-12-24** (`quartus-2026-12-24/`, ver la tabla): la CPU
+falla en las cuatro semillas entre −0,164 y −0,336 ns, con TNS de −0,7 a −2,6 (antes hasta −33,8); el reloj de 81 MHz
+cumple en la semilla 3 y en la 2 le faltan 0,005 ns.
+
+Rutas de la semilla 4 de de30cb1 (`quartus-2026-12-24/`, los ocho informes), leídas el 2026-12-24:
+
+- CPU, −0,336 ns: de `mawb.valid` (WB que escribe un registro) por el reenvío de ID (`wb0_we_opa`, `wb_hit_a`,
+  `src_dob_a`, la selección de la fuente A) a `agu_base_q` (la base del AGU que carga ID). Código del autor ya ajustado
+  ("fit4 mawb.valid -> src_b class"); queda como candidato siguiente.
+- CPU, −0,245 ns: de `ma_seq|second_access_agu` por la selección de operandos del AGU, la celda baja del sumador (`Add0`,
+  sumout), `address_error`, `early_ex_fault` y `early_d_req_base` hasta `ex_complete_r` de un carril, `t_pre_r` y
+  `r_t`/`r_t_agu`. El error de dirección solo mira los dos bits bajos de la suma, pero salían de la cadena de acarreo.
+- CPU, −0,006 ns: `ifid.inst` a `ifid.pc` (la carga de IF/ID), casi resuelta.
+- Sistema, −0,167 ns: rutas del autor en la PVR (`aw2d_core|ctl` a la RAM de `aw2d_tex`; `emu|hold` por `nv_own` y el
+  árbitro a `n_rq`; `rq_wp` a `rsel`); cumple en la semilla 3. Se deja.
+
+Arreglo (commit siguiente a 60de64f), exacto: un gemelo de los dos bits bajos de la suma del AGU (`ea_lo`, con `keep`),
+hecho con las mismas entradas que `agu.sv` (la base o el PC de búsqueda según `i_USE_BASE`; el sumando cuando `en`, si
+no el +2 del PC de búsqueda en el bit 1; `en` = `i_EN_MODE[0]` porque `i_R_T` es 0) pero con dos XOR en vez de la cadena
+de acarreo, como el gemelo de índice de caché que ya tenía el autor. `address_error` lo usa en vez de
+`effective_addr[1:0]`. La simulación compara `ea_lo` con la suma del AGU cada reloj. Probado: las 122 pruebas de HS3 y
+el arranque de la BIOS: los 50 cuadros idénticos y sin errores de la comprobación nueva. Falta compilarlo y medirlo.
+
+## Primera prueba en placa (2026-12-24)
+
+- **Qué se probó:** el .rbf de la semilla 2 de de30cb1 (CPU −0,184 ns, sistema −0,005 ns: no cumplía por poco), en el
+  MiSTer del dueño, salida SCART RGB a un CRT de 15 kHz, con su BIOS y su flash (`boot0.rom`, `boot1.rom`). Un video de
+  cámara contra la pantalla y un fotograma del menú están en `dreamcast-fpga/placa-2026-12-24/` (fuera de git).
+- **Qué funcionó:** carga de boot0.rom, logo, pantalla "Set Date/Time" con 11/27/1998 00:00 (la hora de su flash), el
+  mando, la confirmación (la BIOS escribe la flash y arranca de nuevo), el menú con cuatro iconos y "Please insert game
+  disc". El audio no se pudo oír en el video.
+- **Error del reloj:** el dueño confirmó 11/27/1998 00:00 y el menú mostró 12/24/2026 09:53, con MiSTer en 2026-12-24
+  00:35. Es la mitad alta de la hora de MiSTer con la mitad baja de la fecha puesta (2026-12-24 00:35:50 con los 16 bits
+  bajos de 1998-11-27 00:00 da 2026-12-24 09:53:04). En `aica_top.sv` cualquiera de las dos escrituras (+0 la mitad
+  alta, +4 la baja) borraba el permiso (`rtc_en`), y la BIOS da el permiso una vez y escribe la baja y después la alta,
+  así que la alta se perdía. En Flycast (`core/hw/aica/aica_if.cpp`, `writeRtcReg`) solo la escritura de la mitad alta
+  borra el permiso. Arreglado así (commit siguiente a 60de64f). El simulador escribe cada escritura del reloj en su
+  registro (`aica_rtc: escritura ...`). Probado en el simulador con la flash original y el reloj en 2026-12-24 00:35: al
+  confirmar 11/27/1998 00:00 la BIOS escribe `+8 = 0001` (permiso), `+4 = 8900` (la mitad baja) y `+0 = 5bfc` (la
+  alta); con el arreglo entran las dos (el reloj queda en 0x5BFC8900) y, tras el reinicio de la BIOS, el menú muestra
+  11/27/1998 00:00 (campo 1100, `capturas/bios_menu_fecha_puesta_campo1100.png`). La flash que escribe es idéntica byte a
+  byte a la de la prueba anterior, y el segundo arranque con esa flash va directo al menú (los 50 cuadros iguales a los
+  de antes).
+- **La fecha en la placa, de ahora en adelante:** MiSTer pone su hora en el reloj del AICA cada vez que carga el core,
+  y la BIOS compara esa hora con la que guardó en la flash. Si en la pantalla de fecha se deja 11/27/1998, la flash queda
+  con 1998 y la BIOS la vuelve a pedir en cada arranque (MiSTer da 2026). Con la fecha de hoy puesta una vez, los
+  arranques siguientes van directo al menú (acepta hasta 10 días de diferencia), como una consola con su pila.
+- **OSD bloqueado:** al cambiar "Date from MiSTer in flash" con la BIOS en el menú, el OSD se quedó bloqueado para
+  siempre, y el nombre salía cortado ("Date from MiSTer in fla:Off"). `dc_flash_time.sv` tomaba la opción en caliente:
+  al encenderla, con la flash ya cargada y la hora puesta, escribía sus seis bytes por el cargador con la máquina en
+  marcha. `aw_sys.sv` solo atiende el puerto del cargador en reset (`m_we[12] = ... rst ? ld_we : vclr_on`), y la espera
+  del cargador (`ld_wait = ld_we`) es la de `hps_io`, por donde pasa también el OSD. Arreglo: la opción se toma al
+  cargar la flash (`en_q`, cambiarla después no hace nada hasta la próxima carga del core), el cargador acepta esos
+  bytes solo con la máquina retenida (`ft_ack` con `hold`), y la opción se llama **"MiSTer time to flash"**. Prueba
+  nueva en `run_flash_time.sh` (caso 3: la opción encendida después de la carga no escribe nada ni retiene la máquina).
+  En el simulador de la máquina completa no se ve (no lleva `Dreamcast.sv` ni `hps_io`).
+- **Sin animación ni música de arranque:** el logo sale completo de una vez y no suena la música; los sonidos del menú
+  (moverse, elegir, volver) suenan bien, así que el AICA y su ARM funcionan. En el simulador se ve igual: negro hasta el
+  campo 140 y el logo entero en el 150, sin el remolino de antes. La BIOS del dueño es buena: su `dc_boot.bin` (CRC32
+  89f2b1a1, SHA1 8951d1bb219ab2ff8583033d2119c899cc81f18c) es igual al `mpr-21931.ic501` que lista MAME
+  (`src/mame/sega/dccons.cpp`). La flash es de cada consola y no tiene huella de referencia; sus cabeceras KATANA_FLASH
+  están y 0x1A000 dice "00111Dreamcast". Queda por investigar comparando con Flycast con la misma BIOS y flash (qué rama
+  toma la BIOS: si cree que es un reinicio en caliente, una espera que termina de inmediato o una lectura de hardware).
+- **Idioma:** el menú ya sale en español ("Música", "Configuración"), guardado por la BIOS en la flash. Falta ver que
+  siga así tras apagar y encender.
 
 ## Cómo compilar y medir en Windows
 
@@ -199,7 +274,7 @@ Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
    la flash (`dc_flash.bin`, 128 KB).
 4. Modo fiel (por defecto): además una copia de la flash como `games/Dreamcast/boot1.vhd`. El core la carga en lugar de
    boot1.rom y guarda ahí lo que la BIOS escriba (la fecha, el idioma, los ajustes). Sin ese archivo nada se guarda.
-5. OSD: "Video cable" (RGB por defecto), "Date from MiSTer in flash" (Off), "CPU clock" en su página (73,6 MHz por
+5. OSD: "Video cable" (RGB por defecto), "MiSTer time to flash" (Off; se toma al cargar el core), "CPU clock" en su página (73,6 MHz por
    defecto), "Reset".
 6. Sin disco, lo esperado es el logo, la pantalla de fecha y hora la primera vez, y el menú principal.
 
@@ -220,8 +295,15 @@ Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
 
 ## Pendiente
 
-- Compilar y medir el arreglo del FPSCR (semillas 1-4 y `rutas.tcl`); si queda poco, probar más semillas; si no, el riesgo de la FPU en segundo plano (`fbg_names`) predecodificado.
-- Primera prueba en una placa MiSTer.
+- Compilar y medir el gemelo del error de dirección (semillas 1-4 y `rutas.tcl`); si queda poco, probar más semillas (5 a 8); si no, la ruta `mawb.valid` → `agu_base_q`.
+- Probar en la placa el reloj corregido: poner la fecha de hoy y ver la misma en el menú; apagar y encender y ver que va
+  directo al menú; ver que el idioma sigue en español; cambiar "MiSTer time to flash" con el OSD sin que se bloquee.
+- Animación y música de arranque (ver "Primera prueba en placa"): comparar con Flycast.
+- Secundario, por pedido del dueño ("primero a lograr que todo nos funcione"): el icono del control en el menú se ve
+  raro en la placa (lavado y translúcido en el video, que es de cámara contra el CRT); en el simulador el VMU del menú
+  sale con líneas de peine (`capturas/bios_menu_iconos_campo490.png`). Ver también si el óvalo verde junto a "Select" y
+  en "Please insert game disc" lleva una letra en la consola (en la placa y en el simulador sale liso): comparar con
+  Flycast.
 - Franja oscura bajo el logo; sonido de arranque.
 - FPU de doble precisión del SH-4; desvío de color frente a Flycast.
 - Fase 2 (GD-ROM y lectura de discos en Main_MiSTer), fase 3 (VMU), fase 4.
@@ -234,7 +316,7 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 - `bios/`: el volcado de la BIOS y de la flash del dueño (`dc_boot.bin.gz`, `dc_flash.bin`).
 - `discos/`: un disco de prueba (GDI en zip, homebrew) para la fase 2.
 - `capturas/`: las capturas del simulador de la tabla de arriba.
-- `quartus-2026-12-22/`: los informes de Quartus del dueño (y `semilla4/`); `quartus-2026-12-23/`: las semillas de da20a06 y `semilla4/` con sus seis informes de rutas; `quartus-2026-12-23b/`: las semillas de 4bbe6af (el `semillas.txt` trae las tres pasadas seguidas) y los ocho informes de su semilla 4.
+- `quartus-2026-12-22/`: los informes de Quartus del dueño (y `semilla4/`); `quartus-2026-12-23/`: las semillas de da20a06 y `semilla4/` con sus seis informes de rutas; `quartus-2026-12-23b/`: las semillas de 4bbe6af (el `semillas.txt` trae las tres pasadas seguidas) y los ocho informes de su semilla 4; `quartus-2026-12-24/`: lo mismo para de30cb1 (cuarto bloque de `semillas.txt`).
 - `Dreamcast_MiSTer.bundle`: respaldo completo del repositorio (git bundle, se actualiza con cada entrega).
 - `investigacion-repos-2026-12-18.md`: las notas originales de la investigación (copiadas en `docs/investigacion-inicial.md`).
 
@@ -260,4 +342,5 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 | d0d340c, 822e08f | Modo fiel probado completo; semillas de da20a06 |
 | 4bbe6af | Tiempos: el T del sumador fuera de los carriles; las marcas de la flash en la SD registradas; detalle por destino |
 | 9f9fab5 | Regresión de 4bbe6af en el simulador |
-| de30cb1 | Tiempos: la decodificación del FPSCR llevada con cada etapa |
+| de30cb1, 60de64f | Tiempos: la decodificación del FPSCR llevada con cada etapa |
+| (este) | Tiempos: el error de dirección con un gemelo de los bits bajos del AGU; el reloj del AICA; la opción de la fecha solo al cargar; la primera prueba en placa |

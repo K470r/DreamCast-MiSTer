@@ -1,6 +1,7 @@
 // tb_flash_time.sv: dc_flash_time.sv on a real flash. +flash= the dump, +want= the same with the time put in by
 // tools/dc_flash_time.py (+secs= the time). Three runs: the time after the flash, the time before it, no time (the
-// wait ends by itself). Checks the copy byte for byte and that the machine is held only while the patch waits.
+// wait ends by itself); and a fourth: the option off as the flash loads, turned on afterwards (nothing written, never
+// held). Checks the copy byte for byte and that the machine is held only while the patch waits.
 `timescale 1ns/1ps
 module tb_flash_time;
 	logic clk = 0; always #5 clk = ~clk;
@@ -43,6 +44,7 @@ module tb_flash_time;
 		$readmemh(ff, fl); $readmemh(wf, want);
 		if (!$value$plusargs("mode=%d", mode)) mode = 0;
 		nw = 0;
+		if (mode == 3) en = 0;
 		if (mode == 1) begin rtc_secs = secs; @(posedge clk); rtc_ld <= 1; @(posedge clk); rtc_ld <= 0; end
 		load();
 		if (mode == 0) begin
@@ -50,9 +52,16 @@ module tb_flash_time;
 			if (ready) begin $display("MAL: listo sin la hora"); errs++; end
 			rtc_secs = secs; @(posedge clk); rtc_ld <= 1; @(posedge clk); rtc_ld <= 0;
 		end
+		if (mode == 3) begin
+			rtc_secs = secs; @(posedge clk); rtc_ld <= 1; @(posedge clk); rtc_ld <= 0;
+			repeat (5000) @(posedge clk);   // the wait over
+			en = 1;                          // the OSD's option turned on with the machine running
+			for (int i = 0; i < 300; i++) begin @(posedge clk); if (!ready) begin $display("MAL: retenida al encender la opción"); errs++; break; end end
+		end
 		repeat (mode == 2 ? 5000 : 200) @(posedge clk);
 		if (!ready) begin $display("MAL: no quedó listo"); errs++; end
-		check(mode == 0 ? "hora después de la flash" : mode == 1 ? "hora antes de la flash" : "sin hora (espera vencida)", mode != 2);
+		check(mode == 0 ? "hora después de la flash" : mode == 1 ? "hora antes de la flash" : mode == 2 ? "sin hora (espera vencida)" :
+		      "opción encendida después de la carga (nada escrito)", mode < 2);
 		$display("fin: %0d errores", errs);
 		if (errs == 0) $display("dc_flash_time: todo bien");
 		$finish;

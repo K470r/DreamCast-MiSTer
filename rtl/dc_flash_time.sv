@@ -10,10 +10,13 @@
 // bytes are written again through the loader. The new CRC needs no second read: the CRC is linear, so the old CRC
 // changes by the CRC (start 0, not inverted) of a block holding only the time's change.
 //
-// This is not what a console does (there only the BIOS writes the flash): the OSD's "Date from MiSTer in flash" turns
+// This is not what a console does (there only the BIOS writes the flash): the OSD's "MiSTer time to flash" turns
 // it on (en), off by default; the faithful way is the flash saved to the SD card (dc_flash_sd.sv), the date set once.
 // ready is low only while a patch is still to come (a block found, no time yet, at most about 1.6 s after the
-// flash): the machine is held meanwhile. Each load of the flash (boot1.rom, then boot1.vhd if there is one) is
+// flash): the machine is held meanwhile. The option is taken as the flash loads (en_q): turned on or off later it
+// changes nothing until the next load (2026-12-24: on the first board test, turning it on with the BIOS in its menu
+// froze the OSD for good: the patch's six bytes went to the loader while the machine ran, where its port is not
+// served, and the loader's wait held hps_io). Each load of the flash (boot1.rom, then boot1.vhd if there is one) is
 // looked at afresh; the time is dc_rtc.sv's, taken once per power-up.
 `default_nettype none
 module dc_flash_time #(parameter int TMO_W = 27) (
@@ -56,6 +59,7 @@ module dc_flash_time #(parameter int TMO_W = 27) (
 	logic [31:0] t;
 	// the patch
 	logic        done = 1'b0, busy = 1'b0, dl_seen = 1'b0;
+	logic        en_q = 1'b0;           // the option, as the flash loaded
 	logic [5:0]  k;                     // the delta block's byte (0-61), then the byte written (0-5)
 	logic        wph = 1'b0;            // writing
 	logic [15:0] dc;                    // the delta's CRC
@@ -79,11 +83,12 @@ module dc_flash_time #(parameter int TMO_W = 27) (
 		endcase
 	end
 	assign pw = wph;
-	assign ready = !en || done || !found || flash_dl || (tmo == '1);
+	assign ready = !en_q || done || !found || flash_dl || (tmo == '1);
 	logic        fdl_d = 1'b0;
 
 	always_ff @(posedge clk)
 	begin
+		if (flash_dl) en_q <= en;
 		if (rtc_ld && !have) begin have <= 1'b1; t <= rtc_secs; end
 
 		// the flash streaming in (a new load starts afresh)
@@ -112,7 +117,7 @@ module dc_flash_time #(parameter int TMO_W = 27) (
 
 		// after the flash: the wait, then the delta's CRC (62 bytes, one a clock), then the six bytes
 		if (!flash_dl && dl_seen && found && !done && tmo != '1) tmo <= tmo + 1'b1;
-		if (en && !flash_dl && found && have && !done && !busy && !wph)
+		if (en_q && !flash_dl && found && have && !done && !busy && !wph)
 		begin
 			busy <= 1'b1; k <= 6'd0; dc <= 16'h0000;
 		end

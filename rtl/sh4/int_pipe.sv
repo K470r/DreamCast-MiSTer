@@ -2342,6 +2342,7 @@ logic   [31:0]  effective_addr_second; //second MAC.W/MAC.L byte address
 logic   [31:0]  address_update;        //first post-increment result
 logic   [31:0]  address_update_second; //second post-increment result
 logic           address_error;        //word or longword alignment violation
+(* keep *) logic [1:0] ea_lo;        //DREAMCAST: the sum's two low bits apart from the carry chain (the twin below)
 logic   [1:0]   ea2_low;              //effective_addr_second's two low bits, for the alignment check
 logic   [31:0]  aligned_store_data;   //store value replicated or lane-aligned
 logic   [3:0]   store_strobe;         //one bit enables each byte lane
@@ -2766,8 +2767,8 @@ always_comb begin
     //PREF addresses the line containing Rn, so it never raises an address error.
     address_error = 1'b0;
     if(idex.mem_op != MEM_NONE && idex.mem_op != MEM_PREF) begin
-        if(idex.mem_size == SIZE_WORD) address_error = effective_addr[0];
-        if(idex.mem_size == SIZE_LONG) address_error = |effective_addr[1:0];
+        if(idex.mem_size == SIZE_WORD) address_error = ea_lo[0];
+        if(idex.mem_size == SIZE_LONG) address_error = |ea_lo;
         //(the second address's low bits without its adder: ex_a + ea_step has ex_a's own, the step being the
         //access's size, 2 for a word and 4 for a longword; this check sat behind that carry chain on the forwarded
         //ex_a, a path into early_d_req_valid and the fetch's fire)
@@ -2821,6 +2822,17 @@ agu u_agu_d (
     .i_PC_INC   (fpc_lag_agu                   ),  //fetch PC lags the target by 2 (gated by !USE_BASE inside)
     .o_ADDR     (ea_addr_sum                   )
 );
+
+//DREAMCAST (2026-12-24): ADDRESS-ERROR TWIN, the sum's two low bits made apart from the carry chain, for
+//address_error. In de30cb1's seed 4 the CPU's paths into r_t and r_t_agu ran from second_access_agu through the AGU's
+//operand select, the adder's low cell (Add0 sumout), address_error, early_ex_fault and early_d_req_base into a rail's
+//ex_complete_r and t_pre_r. Two bits need no chain: the same operands as agu.sv (x: base or fetch PC by i_USE_BASE; y:
+//the addend when en, else the fetch PC's +2 at bit 1), en = i_EN_MODE[0] with i_R_T = 0 as above. ea_lo ==
+//ea_addr_sum[1:0] every cycle (sim-asserted below).
+wire    [1:0]   ea_lo_mode = ((l_is_data_agu && !ma_second_pending_agu) || br_spec_agu) ? idex.agu_en_mode : 2'd0;
+wire    [1:0]   ea_lo_x    = use_base_agu ? ea_addr_base[1:0] : fetch_pc[1:0];
+wire    [1:0]   ea_lo_y    = ea_lo_mode[0] ? ea_addr_addend[1:0] : {fpc_lag_agu & ~use_base_agu, 1'b0};
+assign          ea_lo      = {ea_lo_x[1] ^ ea_lo_y[1] ^ (ea_lo_x[0] & ea_lo_y[0]), ea_lo_x[0] ^ ea_lo_y[0]};
 
 //CACHE-INDEX SLICE TWIN: a 12-bit copy of the whole u_agu_d cone (operand muxes +
 //adder), re-rooted on the private (* preserve *) _idx select/state duplicates. Sum
@@ -5054,6 +5066,8 @@ always_ff @(posedge i_CLK) begin
                ifid_ld_dat, ifid_ld, pair_serve_dat, pair_serve, ma_complete, ex_data_req_accept);
     if(i_RST_n && cen && pred_ok_d !== (pred_ok_d_e && pred_eq))
         $fatal(1, "pred_ok_d's halves differ");
+    if(i_RST_n && ea_lo !== ea_addr_sum[1:0])
+        $fatal(1, "the address-error twin differs from the AGU's sum: %b vs %b", ea_lo, ea_addr_sum[1:0]);
     //the FPSCR writers' carried decode against the original compares
     if(i_RST_n && cen &&
        (fpu_writes_fpscr_q(idex.valid, idex.fpu_op, idex.fsc_dst, idex.fsc_chg) !== fpu_writes_fpscr(idex.valid, idex.fpu_op, idex.fpu_dst, idex.inst) ||

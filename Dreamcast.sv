@@ -118,7 +118,7 @@ localparam CONF_STR = {
 	"-;",
 	"O[15:14],Audio level,0 dB,-6 dB,-12 dB,-18 dB;",
 	"O[18:17],Video cable,RGB,Composite,VGA;",
-	"O[19],Date from MiSTer in flash,Off,On;",
+	"O[19],MiSTer time to flash,Off,On;",
 	"-;",
 `ifndef MISTER_DEBUG_NOHDMI
 	"O[122:121],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
@@ -248,7 +248,7 @@ wire        ld_busy;
 wire        ft_pw, ft_ready;
 wire [16:0] ft_addr;
 wire  [7:0] ft_data;
-wire        ft_ack = ft_pw && !ld_we && !(ioctl_wr && ld_dl);
+wire        ft_ack = ft_pw && hold && !ld_we && !(ioctl_wr && ld_dl);   // (only while the machine is held: aw_sys serves the loader's port in reset alone)
 // the flash on the SD card (dc_flash_sd.sv): boot1.vhd's load replaces boot1.rom's and goes through aw_nvram.sv;
 // dc_flash_time.sv sees either load
 wire        fsd_hold, fsd_ld_on, fsd_ld_wr, fsd_nv_dl, fsd_nv_wr, fsd_nv_ul;

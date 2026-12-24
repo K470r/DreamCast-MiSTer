@@ -256,7 +256,11 @@ module aica_top
 			if (t_we)
 				case (t_addr[3:2])
 					2'd0: if (rtc_en) begin rtc[31:16] <= t_wdata[15:0]; rtc_en <= 1'b0; end
-					2'd1: if (rtc_en) begin rtc[15:0] <= t_wdata[15:0]; rtc_en <= 1'b0; end
+					// (DREAMCAST, 2026-12-24) the low half leaves the enable on: the high half's write is the one that
+					// clears it (Flycast, aica_if.cpp writeRtcReg). The BIOS enables once, then writes the low half
+					// and the high half: the first board test's menu showed MiSTer's high half with the set date's low
+					// half (1998-11-27 00:00 set, 2026-12-24 09:53 shown at 00:35)
+					2'd1: if (rtc_en) rtc[15:0] <= t_wdata[15:0];
 					2'd2: rtc_en <= t_wdata[0];
 					default: ;
 				endcase
@@ -268,6 +272,10 @@ module aica_top
 					default: t_rdata <= '0;
 				endcase
 		end
+// synthesis translate_off
+		if (t_req && t_we && t_addr[3:2] != 2'd3)
+			$display("aica_rtc: escritura +%0d = %04x (en=%b, reloj %08x)", 4 * t_addr[3:2], t_wdata[15:0], rtc_en, rtc);
+// synthesis translate_on
 `ifdef DREAMCAST
 		// the console's clock runs on its battery: a reset of the machine keeps it (only the first reset after
 		// power-up sets RTC_INIT); MiSTer's time, when it comes, sets it
