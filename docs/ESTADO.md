@@ -278,6 +278,11 @@ el arranque de la BIOS: los 50 cuadros idénticos y sin errores de la comprobaci
   voces, accesos y espera del ARM; `aw_sys.sv`) y `aica_w`, cada escritura a los registros de canal y comunes
   (`aica_top.sv`), en el formato de la traza local de Flycast. Se usan con
   `BDIR=... VWAIVE="+define+AW_SNDRATE" ./build.sh`.
+- **Hasta el menú (2026-12-24, flash del dueño con la fecha de hoy):** el logo completo hacia el campo 710, se desvanece
+  (750), gris (780-790), negro del 800 al 890 mientras la BIOS arma el menú (el SH-4 trabaja: miles de accesos al PVR
+  por campo) y el menú en el campo 900 (`capturas/arranque_menu_tras_animacion_campo900.png`). En Flycast el menú sale
+  en el cuadro 720, sin el negro largo: la CPU del core es más lenta. La música del simulador empieza a los 2,40 s y su
+  forma coincide con la de Flycast (correlación 0,999 en 20 156 muestras). Falta oírla y verla en la placa.
 - **Idioma:** el menú ya sale en español ("Música", "Configuración"), guardado por la BIOS en la flash. Falta ver que
   siga así tras apagar y encender.
 
@@ -385,3 +390,4 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 | 9f9fab5 | Regresión de 4bbe6af en el simulador |
 | de30cb1, 60de64f | Tiempos: la decodificación del FPSCR llevada con cada etapa |
 | 8bf4eea | Tiempos: el error de dirección con un gemelo de los bits bajos del AGU; el reloj del AICA; la opción de la fecha solo al cargar; la primera prueba en placa |
+| cf3979d | Arranque: el GD-ROM ocupado un segundo tras el reset (animación y música de la BIOS); `n` no bloqueante en aica_vstep (sonido del simulador) |
