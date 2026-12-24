@@ -75,7 +75,10 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   probarlo en la placa.
 - `holly_sb.sv`: SB_GDSTARD (0x5F74F4) y SB_GDLEND (0x5F74F8), de solo lectura. La BIOS lee GDLEND tras cada lectura
   del disco (en Flycast: 0x3800, 0x4800, 0x800...). Se llevan por DMA: la dirección de inicio y 0 al empezar, la dirección
-  más el largo y el largo al terminar (Flycast además los mueve por tramos de hasta 10 KB a mitad de la transferencia).
+  más el largo y el largo al terminar. Durante la transferencia avanzan con ella: `dc_gdrom.sv` da `gd_step` con cada
+  palabra de 8 bytes escrita y `holly_sb.sv` suma 8 a los dos; GDLEND se lee en pasos de 32 bytes (su máscara
+  0x01ffffe0), como el hardware (Flycast los mueve por tramos de hasta 10 KB). Con un cartucho (Naomi, Atomiswave)
+  `gd_step` es 0. Prueba: `sim/holly/run_holly_sb.sh` (43 de 43: inicio, tras 40 bytes 0x20 y +0x28, al final).
 - CHD: `DcDisc::open_chd` (libchdr) lee los metadatos de pistas de chdman ('CHGD' de GD-ROM, 'CHT2'/'CHTR' de CD):
   las pistas van seguidas en el archivo, cada una rellenada a múltiplo de 4 cuadros de 2448 bytes; el audio va con las
   muestras en big-endian y se da vuelta. El chdman nuevo (0.264) llena los huecos de un GDI (la pista 1 llega hasta la 2,

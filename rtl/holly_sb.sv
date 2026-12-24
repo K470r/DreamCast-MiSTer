@@ -52,6 +52,7 @@ module holly_sb (
 	output logic        gddir,
 	output logic        gd_start,
 	input  logic        gd_done,        // SB_GDST 0, ISTNRM bit 14
+	input  logic        gd_step,        // 8 more bytes moved (DREAMCAST's drive; 0 elsewhere): GDSTARD, GDLEND advance
 	// G2 DMA, channel 0 (the AICA); channels 1-3 are started by no game and only hold their registers
 	output logic [31:0] adstag, adstar, adlen,
 	output logic        addir,
@@ -213,6 +214,9 @@ module holly_sb (
 			if (gd_start) gdst <= 1'b1;
 			if (gd_done) gdst <= 1'b0;
 			if (gd_start) begin gdstard <= gdstar; gdlend <= 32'd0; end
+			// during the transfer they follow it, as Flycast's (which moves them up to 10 KB at a time) and the
+			// hardware's; GDLEND reads in 32-byte steps (its mask), the last word's step and the end agree
+			if (gd_step) begin gdstard <= gdstard + 32'd8; gdlend <= gdlend + 32'd8; end
 			if (gd_done) begin gdstard <= gdstar + gdlen; gdlend <= gdlen & 32'h01ffffe0; end
 			if (ad_start) adst <= 1'b1;
 			if (ad_done) adst <= 1'b0;
@@ -240,7 +244,7 @@ module holly_sb (
 			W_MDST:    rdata = {31'd0, mdst};
 			W_GDST:    rdata = {31'd0, gdst};
 			W_GDSTARD: rdata = gdstard;
-			W_GDLEND:  rdata = gdlend;
+			W_GDLEND:  rdata = gdlend & 32'h01ffffe0;
 			W_ADST:    rdata = {31'd0, adst};
 			W_PDST:    rdata = {31'd0, pdst};
 			W_SDST:    rdata = {31'd0, sdst};

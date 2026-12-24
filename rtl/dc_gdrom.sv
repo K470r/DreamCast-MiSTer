@@ -90,6 +90,7 @@ module dc_gdrom #(
 	input  logic [31:0] gdstar,
 	input  logic [31:0] gdlen,
 	output logic        gd_done,
+	output logic        gd_step,        // a word written: holly_sb's GDSTARD and GDLEND advance by 8
 	output logic        m_we,
 	output logic [25:0] m_addr,
 	output logic [7:0]  m_burst,
@@ -366,6 +367,7 @@ module dc_gdrom #(
 	always_ff @(posedge clk)
 	begin
 		gd_done <= 1'b0;
+		gd_step <= 1'b0;
 		// the spin-up: when it ends, the drive reports the disc (or none), the sense: power-on reset or medium changed
 		disc_q <= disc_in;
 		if (busy)
@@ -456,7 +458,7 @@ module dc_gdrom #(
 					if (!m_busy)
 					begin
 						m_we <= 1'b0;
-						dma_dst <= dma_dst + 24'd8; dma_left <= dma_left - 25'd8; dma_w <= dma_w + 8'd1;
+						dma_dst <= dma_dst + 24'd8; dma_left <= dma_left - 25'd8; dma_w <= dma_w + 8'd1; gd_step <= 1'b1;
 						dph <= 2'd0;
 						if (dma_w == 8'd255) buf_full <= 1'b0;
 						if (dma_left == 25'd8) begin dma_on <= 1'b0; gd_done <= 1'b1; end

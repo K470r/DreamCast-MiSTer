@@ -413,12 +413,13 @@ module aw_sys
 	wire  [28:0] sb_off = r_addr - 29'h005F_6800;
 	logic [159:0] sb_dbg;
 	logic        gd_irq;                // the GD-ROM's (DREAMCAST)
+	logic        gd_step;               // its DMA's progress (DREAMCAST; 0 with a cartridge)
 	holly_sb u_sb (
 		.clk, .rst(rst_core), .req(r_req[0]), .we(r_we), .widx(sb_off[12:2]), .wdata(r_wdata), .ack(ack[0]), .rdata(rd[0]),
 		.nrm_ev, .ext_lvl({2'b00, aica_irq, gd_irq}), .err_ev(28'd0), .irl,
 		.c2dstat, .c2dlen, .c2d_start, .c2d_done, .c2dstat_end,
 		.mdstar, .md_start, .md_done,
-		.gdstar, .gdlen, .gddir, .gd_start, .gd_done,
+		.gdstar, .gdlen, .gddir, .gd_start, .gd_done, .gd_step,
 		.adstag, .adstar, .adlen, .addir, .ad_start, .ad_done,
 		.lmmode0, .lmmode1, .mmsel, .sfres(cpu_rst), .dbg(sb_dbg)
 	);
@@ -444,6 +445,7 @@ module aw_sys
 		.m_snd(cart_snd), .m_soff(cart_soff),
 		.m_busy(m_busy[9]), .m_rvalid(m_rvalid[9]), .m_rdata(r_cart), .dbg_prot(cart_prot)
 	);
+	assign gd_step = 1'b0;
 	// the main board's X76F100 on port A (write: bit 2 SCL, 3 SDA, 4 RST, 5 CS; read: bit 3 SDA, bit 0 = 1: an X76F100).
 	// The port comes across the clocks a bit at a time: a new value is taken once it has held for a clock
 	logic [15:0] pa, pa_q, pa_t;
@@ -491,7 +493,7 @@ module aw_sys
 		.disc_in, .info_we(disc_info_we), .info_addr(disc_info_addr), .info_data(disc_info_data),
 		.sec_lba(disc_lba), .sec_cnt(disc_cnt), .sec_rd(disc_rd), .sec_ack(disc_ack), .sec_baddr(disc_baddr),
 		.sec_bdata(disc_bdata), .sec_bwr(disc_bwr), .cd_tick(audio_tick), .cd_l, .cd_r,
-		.gd_start, .gdstar, .gdlen, .gd_done,
+		.gd_start, .gdstar, .gdlen, .gd_done, .gd_step,
 		.m_we(m_we[9]), .m_addr(m_addr[9]), .m_burst(m_burst[9]), .m_wdata(m_wdata[9]), .m_be(m_be[9]), .m_busy(m_busy[9])
 	);
 	assign m_rd[9] = 1'b0;
@@ -504,6 +506,7 @@ module aw_sys
 		.m_rd(m_rd[9]), .m_we(m_we[9]), .m_addr(m_addr[9]), .m_burst(m_burst[9]), .m_wdata(m_wdata[9]), .m_be(m_be[9]),
 		.m_busy(m_busy[9]), .m_rvalid(m_rvalid[9]), .m_rdata(r_cart)
 	);
+	assign gd_step = 1'b0;
 `endif
 
 	// the PowerVR2
