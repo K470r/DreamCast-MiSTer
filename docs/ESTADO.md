@@ -33,7 +33,7 @@ git" al final).
 | 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador y en la placa (2026-12-24); falta la animación de arranque |
 | 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c) y probada en el simulador: primer arranque, segundo arranque y reset del OSD |
 | 1c | Cerrar tiempos en Quartus | En curso: con de30cb1 la mejor semilla falla por 0,164 ns en la CPU; el arreglo siguiente, por medir |
-| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | Por empezar (plan en `docs/dreamcast.md`) |
+| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | En curso en la rama `claude/fase2` (2026-12-24): lector con TOC, 0x71, lectura PIO y DMA, audio de CD, GDI y CHD, soporte para Main_MiSTer; falta arrancar el disco de prueba en el simulador y probar en la placa. Detalle en `docs/fase2-gdrom.md` |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
 | 4 | Rendimiento, HDMI y 31 kHz | Por empezar |
 
@@ -324,7 +324,9 @@ Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
 - `sim/dc/run_flash_time.sh <flash>`: la opción del OSD que pone la hora en la flash (`dc_flash_time.sv`).
 - `sim/dc/run_flash_sd.sh <flash>`: la flash en la SD (`dc_flash_sd.sv`): montaje, guardado tras la pausa, al abrir el
   OSD, escrituras durante un guardado, imagen de solo lectura.
-- `sim/dc/run_gdrom.sh`: el GD-ROM sin disco.
+- `sim/dc/run_gdrom.sh`: el GD-ROM sin disco y con disco (TOC, 0x71, PIO, DMA, audio de CD; rama `claude/fase2`).
+- `sim/aica/run_exts.sh`: el audio de CD en la mezcla del AICA (rama `claude/fase2`).
+- `hps/dc_disc_test.cpp`: compara dos imágenes de disco (GDI y CHD) sector por sector (rama `claude/fase2`).
 - `sim/sh4/run_hs3tb.sh`: las 122 pruebas de la CPU (con Verilator 5.020 hace falta cambiar `<=` por `=` en la línea 223
   de `sim/sh4/hs3/cpu_core_tb.sv`, solo en una copia).
 - `sim/dc/dcsim`: la máquina completa (ver `sim/dc/README.md`). Opciones usadas aquí: `--bios`, `--flash`, `--cable rgb`,
