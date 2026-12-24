@@ -46,6 +46,7 @@ module aw_sys
 	input  logic [15:0] pad_trig [0:3], // the pads' triggers and sticks (holly_maple.sv)
 	input  logic [31:0] pad_axis [0:3],
 	input  logic [1:0]  cable,          // the video cable as port A tells the BIOS: 0 VGA, 2 RGB, 3 composite
+	input  logic [3:0]  vmu,            // a VMU in each pad's slot 1, its memory in DDR3 (holly_maple.sv, docs/fase3-vmu.md)
 	input  logic        rtc_ld,         // MiSTer's time for the AICA's RTC, once (dc_rtc.sv)
 	input  logic [31:0] rtc_ld_val,
 	// the disc (dc_gdrom.sv): mounted, its information block from the HPS, its sectors (hps_io's 512-byte blocks)
@@ -654,7 +655,7 @@ module aw_sys
 `elsif DREAMCAST
 	holly_maple u_maple (
 		.clk, .rst(rst_core), .start(md_start), .mdstar, .mmsel, .present(pad_present), .pad, .axis(pad_axis),
-		.trig(pad_trig), .gun(4'd0), .gun_trig(4'd0), .occ_set(), .occ_bus(), .occ_end(1'b0), .done(md_done),
+		.trig(pad_trig), .gun(4'd0), .gun_trig(4'd0), .occ_set(), .occ_bus(), .occ_end(1'b0), .done(md_done), .vmu,
 		.m_rd(m_rd[10]), .m_we(m_we[10]), .m_addr(m_addr[10]), .m_burst(m_burst[10]), .m_wdata(m_wdata[10]),
 		.m_be(m_be[10]), .m_busy(m_busy[10]), .m_rvalid(m_rvalid[10]), .m_rdata(r_maple)
 	);

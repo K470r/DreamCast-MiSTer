@@ -18,6 +18,7 @@ module tb_dc_top (
 	output logic        hdr_ok,
 	input  logic [15:0] pad0, pad1, pad2, pad3,
 	input  logic [3:0]  pad_present,
+	input  logic [3:0]  vmu,
 `ifdef DREAMCAST
 	input  logic [15:0] trig0, trig1, trig2, trig3,   // gatillos de cada mando (holly_maple.sv)
 	input  logic [31:0] axis0, axis1, axis2, axis3,   // palancas (0x80 al centro)
@@ -110,7 +111,7 @@ module tb_dc_top (
 `endif
 	aw_sys u_sys (.clk_cpu, .pclk_num(9'd50), .clk, .rst_mem, .rst, .hdr_ok, .pad(pads), .pad_present,
 `ifdef DREAMCAST
-		.pad_trig(trigs), .pad_axis(axes), .cable, .rtc_ld, .rtc_ld_val,
+		.pad_trig(trigs), .pad_axis(axes), .cable, .vmu, .rtc_ld, .rtc_ld_val,
 		.disc_in, .disc_info_we, .disc_info_addr, .disc_info_data, .disc_lba, .disc_cnt, .disc_rd, .disc_ack, .disc_baddr,
 		.disc_bdata, .disc_bwr,
 `endif

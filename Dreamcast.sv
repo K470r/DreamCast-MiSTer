@@ -377,6 +377,7 @@ aw_sys #(.PCLK_NUM(275), .PCLK_DEN(405), .PCLK_RT(1), .CLK_HZ(81_000_000)) u_sys
 (
 	.clk_cpu(clk_cpu), .clk(clk_sys), .rst_mem(~pll_locked), .rst(hold), .hdr_ok(hdr_ok), .pclk_num(cpu_pclk),
 	.pad(pad), .pad_present(4'b1111), .coin(4'd0), .pad_trig(pad_trig), .pad_axis(pad_axis), .cable(cable),
+	.vmu(4'd0),     // (the VMU waits for its file on the SD: docs/fase3-vmu.md)
 	.rtc_ld(rtc_ld), .rtc_ld_val(rtc_secs),
 	.disc_in(disc_in), .disc_info_we(disc_info_we), .disc_info_addr(ioctl_addr[9:0]), .disc_info_data(ioctl_dout),
 	.disc_lba(disc_lba), .disc_cnt(disc_cnt), .disc_rd(disc_rd), .disc_ack(sd_ack[0]), .disc_baddr(sd_buff_addr[11:0]),
