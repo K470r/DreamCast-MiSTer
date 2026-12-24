@@ -4,13 +4,24 @@ Plan aprobado por el dueño el 2026-12-23 (`docs/dreamcast.md`, "Decisiones de a
 detalle para hacerlo, sacado del comportamiento de Flycast (`core/hw/maple/maple_devs.cpp`, `maple_sega_vmu`, y
 `maple_devs.h`; GPL-2, solo como referencia de comportamiento, sin copiar código).
 
-Estado (rama `claude/vmu`, 2026-12-24): el VMU en el Maple está hecho y probado aparte (`sim/dc/run_maple_vmu.sh`: el
-mando con remitente 0x21, el estado y el estado completo, la información del medio sin formato y con formato, la
-escritura de un bloque en sus cuatro fases y su lectura, el reloj, el error fuera de los 128 KB, y sin VMU en el bus B).
-`aw_sys.sv` tiene la entrada `vmu`, `Dreamcast.sv` la deja en 0 hasta que el VMU se guarde en la SD, y `dcsim --vmu`
-pone uno en el puerto A (con su memoria en ceros: sin formato). El reloj del VMU responde una fecha fija
-(1999-01-01 00:00:00) por ahora. Falta: guardar en la SD (`boot2.vhd`), el formato del VMU nuevo, y probarlo con la
-BIOS en el simulador completo.
+Estado (rama `claude/vmu`, 2026-12-24):
+
+- **El VMU en el Maple:** hecho y probado aparte (`sim/dc/run_maple_vmu.sh`: el mando con remitente 0x21, el estado y
+  el estado completo, la información del medio sin formato y con formato, la escritura de un bloque en sus cuatro
+  fases y su lectura, una marca por palabra escrita con su sector, el reloj, el error fuera de los 128 KB, y sin VMU
+  en el bus B). El reloj del VMU responde una fecha fija (1999-01-01 00:00:00) por ahora.
+- **En la SD:** `rtl/dc_vmu_sd.sv` carga `boot2.vhd` (imagen 2, `VDNUM=3` en `Dreamcast.sv`) en la memoria del VMU y
+  escribe de vuelta los sectores tocados tras 3,3 s sin escrituras o al abrir el OSD, como la flash. Usa el puerto de
+  DDR3 del Maple, que `aw_sys.sv` le presta solo con el Maple quieto (`vsd_own`; una lista que llega mientras espera,
+  `pause`). El VMU está en su ranura (`vmu` del bus A) cuando la imagen terminó de cargar; sin archivo no hay VMU.
+  Prueba: `sim/dc/run_vmu_sd.sh` (montaje, guardado tras la pausa y al abrir el OSD, escrituras durante un guardado,
+  solo lectura, sin imagen).
+- **Un VMU nuevo:** `tools/vmu_blank.py SALIDA` crea uno vacío y formateado (bloque raíz, FAT y directorio según el
+  formato documentado). Hay uno hecho en la carpeta del proyecto, `dreamcast-fpga/vmu/boot2.vhd`, para copiar a
+  `games/Dreamcast/boot2.vhd` en la SD del MiSTer.
+- `dcsim --vmu` pone un VMU en el puerto A del simulador (su memoria empieza en ceros: sin formato).
+- **Falta:** probarlo con la BIOS en el simulador completo (el gestor de archivos) y en la placa; la pantalla del VMU y
+  su reloj con la hora de MiSTer.
 
 ## Dónde va
 

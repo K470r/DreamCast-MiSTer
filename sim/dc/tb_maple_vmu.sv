@@ -19,11 +19,15 @@ module tb_maple_vmu;
 	logic [63:0] m_wdata, m_rdata;
 	logic occ_set; logic [1:0] occ_bus;
 	int errors = 0;
+	logic mk; logic [1:0] mk_bus; logic [7:0] mk_sec;
+	int marks5 = 0, marks_other = 0;
+	always @(posedge clk) if (mk) begin if (mk_sec == 8'd5 && mk_bus == 2'd0) marks5++; else marks_other++; end
 
 	initial for (int b = 0; b < 4; b++) begin pad[b] = 0; axis[b] = 32'h80808080; trig[b] = 0; end
 
 	holly_maple dut (.clk, .rst, .start, .mdstar, .mmsel(1'b1), .present(4'b0011), .pad, .axis, .trig, .gun(4'd0),
-		.gun_trig(4'd0), .occ_set, .occ_bus, .occ_end(1'b0), .done, .vmu(4'b0001),
+		.gun_trig(4'd0), .occ_set, .occ_bus, .occ_end(1'b0), .done, .vmu(4'b0001), .pause(1'b0), .idle(), .vmu_mark(mk),
+		.vmu_mark_bus(mk_bus), .vmu_mark_sec(mk_sec),
 		.m_rd, .m_we, .m_addr, .m_burst, .m_wdata, .m_be, .m_busy, .m_rvalid, .m_rdata);
 
 	// la memoria: palabras de 64 bits por dirección de m_addr; la lectura vuelve dos relojes después
@@ -104,6 +108,8 @@ module tb_maple_vmu;
 			frame(2'd0, 8'h0C, 8'h01, d, 34);
 			expect32($sformatf("escritura fase %0d: respuesta", ph), rd32(ANS), {8'd0, 8'h01, 8'h00, 8'd7});
 		end
+		expect32("marcas del sector 5 (una por palabra escrita)", marks5, 128);
+		expect32("marcas de otros sectores", marks_other, 0);
 		begin
 			int bad = 0;
 			for (int ph = 0; ph < 4; ph++) for (int k = 0; k < 32; k++) begin

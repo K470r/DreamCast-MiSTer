@@ -47,6 +47,11 @@ module holly_maple
 	output logic        done,
 `ifdef DREAMCAST
 	input  logic [3:0]  vmu,            // a VMU in the bus's pad, slot 1 (docs/fase3-vmu.md); its 128 KB at VMU_BASE + bus
+	input  logic        pause,          // the memory port is lent (dc_vmu_sd.sv): a list waits, started when it ends
+	output logic        idle,
+	output logic        vmu_mark,       // a block write into a VMU: its bus and sector (dc_vmu_sd.sv saves it)
+	output logic [1:0]  vmu_mark_bus,
+	output logic [7:0]  vmu_mark_sec,
 `endif
 
 	output logic        m_rd,
@@ -188,10 +193,13 @@ module holly_maple
 	logic [31:0] vdat;                  // the word read there
 	logic [7:0]  vk, vlen;              // a block write's words: the one moved, how many
 	logic        occ;                   // a gun holds the bus: the list's end waits for vblank-out
+	logic        pend = 1'b0;           // a start while the port is lent
 `ifdef DREAMCAST
 	wire  [3:0]  vmu_on = vmu;
+	wire         paused = pause;
 `else
 	wire  [3:0]  vmu_on = 4'd0;
+	wire         paused = 1'b0;
 `endif
 	// a gun's status where it differs from the controller's
 	function automatic logic [31:0] gun_word(input logic [5:0] i);
@@ -217,6 +225,12 @@ module holly_maple
 	wire [1:0] bus = h1[17:16];
 	wire       vsel = (st == S_VR || st == S_WD_W);  // the access is the VMU's memory
 	wire [25:0] vword = VMU_BASE + {10'd0, bus, va[16:3]};
+`ifdef DREAMCAST
+	assign idle = (st == S_IDLE);
+	assign vmu_mark = (st == S_WD_W) && wr_take;
+	assign vmu_mark_bus = bus;
+	assign vmu_mark_sec = va[16:9];
+`endif
 
 	always_comb
 	begin
@@ -291,7 +305,8 @@ module holly_maple
 		if (occ_end && occ) begin done <= 1'b1; occ <= 1'b0; end
 		case (st)
 			S_IDLE:
-				if (start) begin addr <= {mdstar[28:5], 5'd0}; st <= S_H1; end
+				if ((start || pend) && !paused) begin addr <= {mdstar[28:5], 5'd0}; st <= S_H1; pend <= 1'b0; end
+				else if (start) pend <= 1'b1;
 			S_H1: if (rd_take) begin ra <= raddr; st <= S_H1W; end
 			S_H1W:
 				if (m_rvalid)
@@ -427,7 +442,7 @@ module holly_maple
 			end
 			default: st <= S_IDLE;
 		endcase
-		if (rst) begin st <= S_IDLE; occ <= 1'b0; end
+		if (rst) begin st <= S_IDLE; occ <= 1'b0; pend <= 1'b0; end
 	end
 endmodule
 `default_nettype wire

@@ -47,6 +47,18 @@ module aw_sys
 	input  logic [31:0] pad_axis [0:3],
 	input  logic [1:0]  cable,          // the video cable as port A tells the BIOS: 0 VGA, 2 RGB, 3 composite
 	input  logic [3:0]  vmu,            // a VMU in each pad's slot 1, its memory in DDR3 (holly_maple.sv, docs/fase3-vmu.md)
+	// dc_vmu_sd.sv: pad A's VMU memory, loaded from and saved to the SD through Maple's DDR3 port, lent while Maple idles
+	input  logic        vsd_req,
+	output logic        vsd_own,
+	input  logic        vsd_rd,
+	input  logic        vsd_we,
+	input  logic [13:0] vsd_word,
+	input  logic [63:0] vsd_wdata,
+	output logic        vsd_busy,
+	output logic        vsd_rvalid,
+	output logic [63:0] vsd_rdata,
+	output logic        vsd_mark,
+	output logic  [7:0] vsd_mark_sec,
 	input  logic        rtc_ld,         // MiSTer's time for the AICA's RTC, once (dc_rtc.sv)
 	input  logic [31:0] rtc_ld_val,
 	// the disc (dc_gdrom.sv): mounted, its information block from the HPS, its sectors (hps_io's 512-byte blocks)
@@ -653,12 +665,33 @@ module aw_sys
 		.m_be(m_be[10]), .m_busy(m_busy[10]), .m_rvalid(m_rvalid[10]), .m_rdata(r_maple)
 	);
 `elsif DREAMCAST
+	// Maple's DDR3 port, lent to dc_vmu_sd.sv (vsd_own) only while Maple is idle; a list started meanwhile waits for it
+	logic        mp_rd, mp_we, mp_idle, mp_mark;
+	logic [25:0] mp_addr;
+	logic [7:0]  mp_burst, mp_be, mp_sec;
+	logic [63:0] mp_wdata;
+	logic [1:0]  mp_mbus;
+	always_ff @(posedge clk)
+		if (rst_core || !vsd_req) vsd_own <= 1'b0;
+		else if (mp_idle) vsd_own <= 1'b1;
 	holly_maple u_maple (
 		.clk, .rst(rst_core), .start(md_start), .mdstar, .mmsel, .present(pad_present), .pad, .axis(pad_axis),
 		.trig(pad_trig), .gun(4'd0), .gun_trig(4'd0), .occ_set(), .occ_bus(), .occ_end(1'b0), .done(md_done), .vmu,
-		.m_rd(m_rd[10]), .m_we(m_we[10]), .m_addr(m_addr[10]), .m_burst(m_burst[10]), .m_wdata(m_wdata[10]),
-		.m_be(m_be[10]), .m_busy(m_busy[10]), .m_rvalid(m_rvalid[10]), .m_rdata(r_maple)
+		.pause(vsd_req || vsd_own), .idle(mp_idle), .vmu_mark(mp_mark), .vmu_mark_bus(mp_mbus), .vmu_mark_sec(mp_sec),
+		.m_rd(mp_rd), .m_we(mp_we), .m_addr(mp_addr), .m_burst(mp_burst), .m_wdata(mp_wdata),
+		.m_be(mp_be), .m_busy(m_busy[10] || vsd_own), .m_rvalid(m_rvalid[10] && !vsd_own), .m_rdata(r_maple)
 	);
+	assign m_rd[10] = vsd_own ? vsd_rd : mp_rd;
+	assign m_we[10] = vsd_own ? vsd_we : mp_we;
+	assign m_addr[10] = vsd_own ? CART_BASE + {12'd0, vsd_word} : mp_addr;
+	assign m_burst[10] = vsd_own ? 8'd1 : mp_burst;
+	assign m_wdata[10] = vsd_own ? vsd_wdata : mp_wdata;
+	assign m_be[10] = vsd_own ? 8'hFF : mp_be;
+	assign vsd_busy = m_busy[10] || !vsd_own;
+	assign vsd_rvalid = m_rvalid[10] && vsd_own;
+	assign vsd_rdata = r_maple;
+	assign vsd_mark = mp_mark && mp_mbus == 2'd0;
+	assign vsd_mark_sec = mp_sec;
 `else
 	holly_maple u_maple (
 		.clk, .rst(rst_core), .start(md_start), .mdstar, .mmsel, .present(pad_present), .pad, .done(md_done),

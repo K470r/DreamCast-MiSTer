@@ -112,6 +112,8 @@ module tb_dc_top (
 	aw_sys u_sys (.clk_cpu, .pclk_num(9'd50), .clk, .rst_mem, .rst, .hdr_ok, .pad(pads), .pad_present,
 `ifdef DREAMCAST
 		.pad_trig(trigs), .pad_axis(axes), .cable, .vmu, .rtc_ld, .rtc_ld_val,
+		.vsd_req(1'b0), .vsd_own(), .vsd_rd(1'b0), .vsd_we(1'b0), .vsd_word(14'd0), .vsd_wdata(64'd0), .vsd_busy(),
+		.vsd_rvalid(), .vsd_rdata(), .vsd_mark(), .vsd_mark_sec(),
 		.disc_in, .disc_info_we, .disc_info_addr, .disc_info_data, .disc_lba, .disc_cnt, .disc_rd, .disc_ack, .disc_baddr,
 		.disc_bdata, .disc_bwr,
 `endif

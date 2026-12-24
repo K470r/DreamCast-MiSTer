@@ -164,7 +164,7 @@ wire  [31:0] joystick_0, joystick_1, joystick_2, joystick_3;
 
 wire         ioctl_upload;
 wire  [64:0] rtc_hps;
-wire   [1:0] img_mounted, sd_ack;
+wire   [2:0] img_mounted, sd_ack;
 wire         img_readonly, sd_buff_wr;
 wire  [63:0] img_size;
 wire  [13:0] sd_buff_addr;
@@ -172,9 +172,12 @@ wire   [7:0] sd_buff_dout;
 wire  [31:0] fsd_lba;
 wire         fsd_rd, fsd_wr;
 wire   [7:0] fsd_buff_din;
+wire  [31:0] vsd_lba;
+wire         vsd_rd, vsd_wr;
+wire   [7:0] vsd_buff_din;
 wire  [15:0] joystick_l_analog_0, joystick_l_analog_1, joystick_l_analog_2, joystick_l_analog_3;
 
-hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1), .VDNUM(2)) hps_io   // (the menu text in a block RAM: room)
+hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1), .VDNUM(3)) hps_io   // (the menu text in a block RAM: room)
 (
 	.clk_sys(clk_sys),
 	.HPS_BUS(HPS_BUS),
@@ -193,18 +196,19 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1), .VDNUM(2)) hps_io   // (the men
 	.joystick_3(joystick_3),
 	.RTC(rtc_hps),
 	// image 1: games/Dreamcast/boot1.vhd, the flash kept on the SD card (dc_flash_sd.sv); image 0: the disc, read by
-	// Main_MiSTer's Dreamcast support (hps/dc_disc.cpp) 2048 bytes at a time: block FAD * 4 of 512 bytes
+	// Main_MiSTer's Dreamcast support (hps/dc_disc.cpp) 2048 bytes at a time: block FAD * 4 of 512 bytes; image 2:
+	// games/Dreamcast/boot2.vhd, pad A's VMU (dc_vmu_sd.sv)
 	.img_mounted(img_mounted),
 	.img_readonly(img_readonly),
 	.img_size(img_size),
-	.sd_lba('{disc_lba, fsd_lba}),
-	.sd_blk_cnt('{disc_cnt, 6'd0}),
-	.sd_rd({fsd_rd, disc_rd}),
-	.sd_wr({fsd_wr, 1'b0}),
+	.sd_lba('{disc_lba, fsd_lba, vsd_lba}),
+	.sd_blk_cnt('{disc_cnt, 6'd0, 6'd0}),
+	.sd_rd({vsd_rd, fsd_rd, disc_rd}),
+	.sd_wr({vsd_wr, fsd_wr, 1'b0}),
 	.sd_ack(sd_ack),
 	.sd_buff_addr(sd_buff_addr),
 	.sd_buff_dout(sd_buff_dout),
-	.sd_buff_din('{8'd0, fsd_buff_din}),
+	.sd_buff_din('{8'd0, fsd_buff_din, vsd_buff_din}),
 	.sd_buff_wr(sd_buff_wr),
 	.joystick_l_analog_0(joystick_l_analog_0),
 	.joystick_l_analog_1(joystick_l_analog_1),
@@ -279,6 +283,17 @@ dc_flash_sd u_fsd (.clk(clk_sys), .flash_dl(flash_dl), .osd(OSD_STATUS), .img_mo
 	.nv_dl(fsd_nv_dl), .nv_wr(fsd_nv_wr), .nv_ul(fsd_nv_ul), .nv_addr(fsd_nv_addr), .nv_wdata(fsd_nv_wdata),
 	.nv_rdata(nv_rdata), .nv_stall(nv_stall), .sram_wr(sram_wr), .sram_wa(sram_wa),
 	.ld_on(fsd_ld_on), .ld_wr(fsd_ld_wr), .ld_addr(fsd_ld_addr), .ld_din(fsd_ld_din), .hold(fsd_hold));
+// pad A's VMU on the SD card (dc_vmu_sd.sv): boot2.vhd into its memory in DDR3, through Maple's port (aw_sys.sv)
+wire        vsd_req, vsd_own, vsd_mrd, vsd_mwe, vsd_busy, vsd_rvalid, vsd_mark, vsd_present;
+wire [13:0] vsd_word;
+wire [63:0] vsd_wdata, vsd_rdata;
+wire  [7:0] vsd_mark_sec;
+dc_vmu_sd u_vsd (.clk(clk_sys), .osd(OSD_STATUS), .img_mounted(img_mounted[2]), .img_readonly(img_readonly),
+	.img_size(img_size), .sd_lba(vsd_lba), .sd_rd(vsd_rd), .sd_wr(vsd_wr), .sd_ack(sd_ack[2]), .sd_buff_addr(sd_buff_addr),
+	.sd_buff_dout(sd_buff_dout), .sd_buff_din(vsd_buff_din), .sd_buff_wr(sd_buff_wr),
+	.m_req(vsd_req), .own(vsd_own), .m_rd(vsd_mrd), .m_we(vsd_mwe), .m_word(vsd_word), .m_wdata(vsd_wdata),
+	.m_busy(vsd_busy), .m_rvalid(vsd_rvalid), .m_rdata(vsd_rdata), .mark(vsd_mark), .mark_sec(vsd_mark_sec),
+	.present(vsd_present));
 wire        ft_dl   = fsd_ld_on ? 1'b1 : flash_dl;
 wire        ft_wr   = fsd_ld_on ? fsd_ld_wr : ioctl_wr;
 wire [16:0] ft_a    = fsd_ld_on ? fsd_ld_addr : ioctl_addr[16:0];
@@ -377,7 +392,9 @@ aw_sys #(.PCLK_NUM(275), .PCLK_DEN(405), .PCLK_RT(1), .CLK_HZ(81_000_000)) u_sys
 (
 	.clk_cpu(clk_cpu), .clk(clk_sys), .rst_mem(~pll_locked), .rst(hold), .hdr_ok(hdr_ok), .pclk_num(cpu_pclk),
 	.pad(pad), .pad_present(4'b1111), .coin(4'd0), .pad_trig(pad_trig), .pad_axis(pad_axis), .cable(cable),
-	.vmu(4'd0),     // (the VMU waits for its file on the SD: docs/fase3-vmu.md)
+	.vmu({3'd0, vsd_present}),       // pad A's VMU, when boot2.vhd is on the SD (docs/fase3-vmu.md)
+	.vsd_req(vsd_req), .vsd_own(vsd_own), .vsd_rd(vsd_mrd), .vsd_we(vsd_mwe), .vsd_word(vsd_word), .vsd_wdata(vsd_wdata),
+	.vsd_busy(vsd_busy), .vsd_rvalid(vsd_rvalid), .vsd_rdata(vsd_rdata), .vsd_mark(vsd_mark), .vsd_mark_sec(vsd_mark_sec),
 	.rtc_ld(rtc_ld), .rtc_ld_val(rtc_secs),
 	.disc_in(disc_in), .disc_info_we(disc_info_we), .disc_info_addr(ioctl_addr[9:0]), .disc_info_data(ioctl_dout),
 	.disc_lba(disc_lba), .disc_cnt(disc_cnt), .disc_rd(disc_rd), .disc_ack(sd_ack[0]), .disc_baddr(sd_buff_addr[11:0]),
