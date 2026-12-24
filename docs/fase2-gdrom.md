@@ -109,6 +109,13 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   la use se colgaba también en la placa. Prueba nueva: `sim/dc/tests/bare/cache_wt.c` (CCR 0x92B y el bucle de borrado
   del disco con la pila en la RAM de la caché y en la principal): se colgaba, ahora pasa. Para depurar el lector:
   `VWAIVE=+define+DC_GDDBG ./build.sh` imprime sus comandos, sus DMA y su estado cada 4 M relojes.
+- **El disco arranca en el simulador (2026-12-24, corrida g10: 34754f2, el CHD de Yukawa, la flash con la fecha):**
+  la BIOS muestra su logo con la animación, lee el disco (desde el campo ~630), se desvanece a gris hacia el 710, carga
+  y corre el arranque del disco (IP.BIN, campo ~720, donde antes se colgaba), que espera sus 2 s con el temporizador TMU
+  hasta el campo ~860, y en el 870 el SH-4 ya ejecuta el programa del juego (PC 0x8C0100F0, 1ST_READ.BIN) y vuelve a
+  leer el disco. Diferencia con Flycast: Flycast muestra la pantalla "SEGA, produced by or under license" durante esa
+  espera; aquí queda gris (por ver: cómo la dibuja IP.BIN). La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
+  igual hasta donde llegó. Sigue: el juego hasta su pantalla de título.
 - Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
   hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)
