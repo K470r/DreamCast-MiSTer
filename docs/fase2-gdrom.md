@@ -114,7 +114,12 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   y corre el arranque del disco (IP.BIN, campo ~720, donde antes se colgaba), que espera sus 2 s con el temporizador TMU
   hasta el campo ~860, y en el 870 el SH-4 ya ejecuta el programa del juego (PC 0x8C0100F0, 1ST_READ.BIN) y vuelve a
   leer el disco. Diferencia con Flycast: Flycast muestra la pantalla "SEGA, produced by or under license" durante esa
-  espera; aquí queda gris (por ver: cómo la dibuja IP.BIN). La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
+  espera; aquí queda gris. Visto con la traza de registros y el frame buffer (`dcsim --fb --trace-regs`): IP.BIN
+  apaga la imagen en el campo 711 (FB_R_CTRL 0x0C, VO_CONTROL en blanco, el borde 0xC0C0C0), dibuja la pantalla en
+  un búfer de 640x480 a 32 bits en la RAM (0x8CED4000: primero el fondo 0xC0C0C0, luego el logo y el texto), lo copia
+  a la VRAM (0xA5200000, FB_R_SOF1 = 0x200000) y en el 726 la enciende (FB_R_CTRL 0x0D). La PVR muestra bien esa
+  VRAM, pero en ella solo está el fondo: el dibujo del logo y del texto no llega al búfer. Es gráfico, de lo que el
+  dueño dejó para después (2026-12-24); no impide el arranque. La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
   igual hasta donde llegó. Sigue: el juego hasta su pantalla de título.
 - Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
