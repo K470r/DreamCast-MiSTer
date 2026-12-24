@@ -70,6 +70,10 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
 - El simulador: `dcsim --gdi disco.gdi` hace de Main_MiSTer con `hps/dc_disc.cpp` (el bloque al arrancar, cada sector
   pedido tras unos 0,25 ms).
 
+- Main_MiSTer: `hps/main_mister/` (el soporte `support/dreamcast/`, el parche con los tres enganches y cómo armarlo).
+  Los archivos tocados compilan para ARM; falta compilar el programa entero con el compilador de Main_MiSTer y
+  probarlo en la placa.
+
 ## Orden de trabajo
 
 1. En el simulador: el modelo del HPS en `dcsim` lee el GDI y atiende las lecturas de bloque y el envío del TOC.
