@@ -97,6 +97,15 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   Pruebas: `tb_gdrom_disc.sv` reproduce 3 sectores (1764 muestras bien, subcódigo durante y al final),
   `sim/aica/run_exts.sh` (la mezcla contra la fórmula de Flycast en cinco casos), `hps/dc_disc_test.cpp` (los bloques
   del GDI y del CHD de prueba traen sus sectores).
+- Arranque del disco de prueba en el simulador (2026-12-24, CHD): la BIOS manda 00, 11, 13, 70, 71, 14, 30 como en
+  Flycast, pasa la comprobación con nuestra 0x71 y lee por DMA con los mismos largos (GDLEND 0x3800, 0x4800, 0x800,
+  0x800, luego 0xA1800 de una vez). Ahí el SH-4 se detenía: el arranque del disco escribe CCR = 0x92B y pone su pila en
+  la RAM de la caché de operandos (0x7C000000, CCR.ORA), y en `sh4_l2.sv` la respuesta a esas lecturas (el estado
+  S_ORD) estaba solo para NAOMI, mientras que tomarlas iba con SH4_ORA: en el Dreamcast la lectura no recibía respuesta
+  nunca. Arreglado (S_ORD con SH4_ORA). La BIOS no usa esa RAM para leer, por eso el menú andaba; cualquier juego que
+  la use se colgaba también en la placa. Prueba nueva: `sim/dc/tests/bare/cache_wt.c` (CCR 0x92B y el bucle de borrado
+  del disco con la pila en la RAM de la caché y en la principal): se colgaba, ahora pasa. Para depurar el lector:
+  `VWAIVE=+define+DC_GDDBG ./build.sh` imprime sus comandos, sus DMA y su estado cada 4 M relojes.
 - Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
   hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)

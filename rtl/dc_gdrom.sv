@@ -712,6 +712,21 @@ module dc_gdrom #(
 		end
 	end
 
+`ifdef DC_GDDBG
+	// (simulation) what the drive does: commands, DMAs, and its state every 4M clocks
+	logic [21:0] dbg_n;
+	always_ff @(posedge clk)
+	begin
+		dbg_n <= dbg_n + 22'd1;
+		if (dbg_n == 22'd0)
+			$display("gdrom: gst %0d rd_left %0d rd_fad %0d dma_on %0d dma_left %0d dma_w %0d dph %0d buf_full %0d fetch %0d sec_rd %0d m_we %0d m_busy %0d",
+				gst, rd_left, rd_fad, dma_on, dma_left, dma_w, dph, buf_full, fetch, sec_rd, m_we, m_busy);
+		if (gd_start) $display("gdrom: DMA a %08h, %0d bytes", gdstar, gdlen);
+		if (gd_done) $display("gdrom: DMA hecho");
+		if (r_req && !rq_q && r_we && r_addr == 8'h80 && gst == G_PKT && pk == 3'd5)
+			$display("gdrom: SPI %02h %02h %02h %02h %02h .. %02h %02h %02h", pkt[0], pkt[1], pkt[2], pkt[3], pkt[4], pkt[8], pkt[9], r_wdata[7:0]);
+	end
+`endif
 	assign m_addr = MAIN_BASE + {5'd0, dma_dst[23:3]};
 	assign m_burst = 8'd1;
 	assign m_be = 8'hFF;

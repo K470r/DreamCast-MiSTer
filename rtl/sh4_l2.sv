@@ -432,7 +432,9 @@ module sh4_l2 #(
 				kill <= tok_one && (tok_set == r_set);
 				st <= S_LOOK;
 			end
-`ifdef NAOMI
+`ifdef SH4_ORA
+			// (was under NAOMI alone: with SH4_ORA and not NAOMI, the Dreamcast core, a read of the operand cache's RAM went
+			// to the default and was never answered: the CPU stopped. A disc's boot code keeps its stack there, 2026-12-24)
 			S_ORD: begin o_valid <= 1'b1; o_data <= ora_q; st <= S_IDLE; end
 `endif
 			default: st <= S_IDLE;
