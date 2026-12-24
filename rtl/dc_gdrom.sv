@@ -114,7 +114,7 @@ module dc_gdrom #(
 	logic [3:0]  rs_key;                // the sense as REQ_ERROR answers it (taken when it comes)
 	logic [7:0]  rs_asc;
 	logic        rq_q;
-	logic [1:0]  dw;                    // a data register read waits for the memories (three clocks: the bytes below are registers)
+	logic [2:0]  dw;                    // a data register read waits for the memories (five clocks: the bytes below are registers)
 
 	localparam logic [3:0] S_PAUSE = 4'd1, S_STANDBY = 4'd2, S_PLAY = 4'd3, S_NODISC = 4'd7;
 	logic        busy;                  // spinning up
@@ -143,8 +143,12 @@ module dc_gdrom #(
 	// ---------------------------------------------------------------- CD audio
 	// the tracks (the TOC's entries in the information block, tracks 1 to 31: the start and control of each; an
 	// entry of FF, a track not in that area, is left out)
-	logic [23:0] tk_fad [1:31];
-	logic [3:0]  tk_ctrl [1:31];
+	// (start and control in a block RAM, {ctrl, fad} at the track's number, read a clock later by the scan below: as
+	// registers with their 31-way choice they took about 870 flip-flops, the fit, 2026-12-24)
+	logic        tkw;                   // an entry's write, a clock after its last byte
+	logic [4:0]  tkw_a;
+	logic [27:0] tkw_d;
+	logic [31:0] tk_q;
 	logic [31:1] tk_ok;
 	logic [23:0] leadout;               // the disc's end (session 0's answer, bytes 3..5)
 	logic [7:0]  ent0, ent1, ent2;
@@ -162,6 +166,7 @@ module dc_gdrom #(
 	end
 	always_ff @(posedge clk)
 	begin
+		tkw <= 1'b0;
 		if (iq_we)
 		begin
 			logic [6:0] n;
@@ -174,7 +179,7 @@ module dc_gdrom #(
 					default:
 						if (ent0 != 8'hFF)
 						begin
-							tk_fad[5'(n)] <= {ent1, ent2, iq_data}; tk_ctrl[5'(n)] <= ent0[7:4]; tk_ok[5'(n)] <= 1'b1;
+							tkw <= 1'b1; tkw_a <= 5'(n); tkw_d <= {ent0[7:4], ent1, ent2, iq_data}; tk_ok[5'(n)] <= 1'b1;
 						end
 				endcase
 			if (iq_addr == 10'h333) leadout[23:16] <= iq_data;
@@ -191,15 +196,17 @@ module dc_gdrom #(
 	logic [3:0]  c_ctrl, pos_ctrl;
 	logic [4:0]  s_i;                   // the entry read (a clock behind sc_i: the timing)
 	logic        s_ok;
-	logic [23:0] s_fad;
-	logic [3:0]  s_ctrl;
+	wire  [23:0] s_fad = tk_q[23:0];    // the RAM's word for s_i
+	wire  [3:0]  s_ctrl = tk_q[27:24];
+	bram_be #(.W(32), .D(32), .LANE(32)) u_tk (.clk, .we(tkw), .wa(tkw_a), .be(4'hF), .wd({4'd0, tkw_d}), .ra(sc_i),
+		.rq(tk_q));
 	always_ff @(posedge clk)
 	begin
 		// tracks in order: the last one starting at or before the position
 		logic [4:0]  t;
 		logic [23:0] st;
 		logic [3:0]  ct;
-		s_i <= sc_i; s_ok <= tk_ok[sc_i]; s_fad <= tk_fad[sc_i]; s_ctrl <= tk_ctrl[sc_i];
+		s_i <= sc_i; s_ok <= tk_ok[sc_i];
 		t = (s_i == 5'd1) ? 5'd0 : c_trk;
 		st = (s_i == 5'd1) ? 24'd150 : c_start;
 		ct = (s_i == 5'd1) ? 4'd4 : c_ctrl;
@@ -320,19 +327,21 @@ module dc_gdrom #(
 	endfunction
 
 	// the data register's word: from the information block (TOC, session), the sector, or the bytes above
-	// (the timing: the offset, then the two bytes, each in a register; a data register read waits three clocks, so
-	// the offset's part, the offset, then the two bytes are the read's own by then: dpos and the command do not change
-	// between the reads)
+	// (the timing: the offset's part, the offset, then the byte, each in a register; one rbyte works out the low and
+	// the high byte on alternate clocks (its logic once: the fit, 2026-12-24). A data register read waits five clocks,
+	// so both bytes are the read's own by then: dpos and the command do not change between the reads)
 	logic [7:0]  radd;                  // the offset from byte 2 (status, mode, sense), else 0
-	logic [11:0] roff, roff1;
+	logic [11:0] roff;
+	logic        rsel, roff_hi;             // the byte worked out this clock: the low and the high in turn (one rbyte)
 	logic [7:0]  rd_lo_c, rd_hi_c;
 	always_ff @(posedge clk)
 	begin
 		radd <= ((dcmd == 8'h10) || (dcmd == 8'h11) || (dcmd == 8'h13)) ? pkt[2] : 8'd0;
-		roff <= dpos + 12'(radd);
-		roff1 <= dpos + 12'(radd) + 12'd1;
-		rd_lo_c <= rbyte(dcmd, roff[10:0], rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk, pos_elapsed, cd_st);
-		rd_hi_c <= rbyte(dcmd, roff1[10:0], rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk, pos_elapsed, cd_st);
+		rsel <= !rsel;
+		roff <= dpos + 12'(radd) + 12'(rsel);
+		roff_hi <= rsel;
+		if (roff_hi) rd_hi_c <= rbyte(dcmd, roff[10:0], rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk, pos_elapsed, cd_st);
+		else rd_lo_c <= rbyte(dcmd, roff[10:0], rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk, pos_elapsed, cd_st);
 	end
 	logic [15:0] dword;
 	always_comb
@@ -510,11 +519,11 @@ module dc_gdrom #(
 
 		rq_q <= r_req;
 		r_ack <= 1'b0;
-		// a register access: one each request (held until the ack); a data register read waits three clocks
-		if (dw != 2'd0)
+		// a register access: one each request (held until the ack); a data register read waits five clocks
+		if (dw != 3'd0)
 		begin
-			dw <= dw - 2'd1;
-			if (dw == 2'd1)
+			dw <= dw - 3'd1;
+			if (dw == 3'd1)
 			begin
 				r_ack <= 1'b1;
 				r_rdata <= {16'd0, dword};
@@ -535,7 +544,7 @@ module dc_gdrom #(
 		else if (r_req && !rq_q)
 		begin
 			r_rdata <= 32'd0;
-			if (!r_we && r_addr == 8'h80 && gst == G_DIN) dw <= 2'd3;
+			if (!r_we && r_addr == 8'h80 && gst == G_DIN) dw <= 3'd5;
 			else r_ack <= 1'b1;
 			if (!r_we)
 				case (r_addr)
@@ -737,7 +746,7 @@ module dc_gdrom #(
 			status <= 8'h00;                    // not ready yet (the spin-up)
 			busy <= 1'b1; spin <= 27'd0; after_rst <= 1'b1; has_disc <= 1'b0; dstate <= S_PAUSE; disc_start <= disc_in;
 			error <= 8'h00; ireason <= 8'h00; seccnt <= 8'h00; features <= 8'h00; drvsel <= 8'h00;
-			bytecnt <= 16'd0; pk <= 3'd0; dcmd <= 8'h00; dpos <= 12'd0; dend <= 12'd0; dbase <= 10'd0; dw <= 2'd0; ex <= 3'd0;
+			bytecnt <= 16'd0; pk <= 3'd0; dcmd <= 8'h00; dpos <= 12'd0; dend <= 12'd0; dbase <= 10'd0; dw <= 3'd0; ex <= 3'd0;
 			sns_key <= 4'd2; sns_asc <= 8'h04; rs_key <= 4'd0; rs_asc <= 8'h00;   // not ready, becoming ready
 			irq <= 1'b0; r_ack <= 1'b0; rq_q <= 1'b0; gd_done <= 1'b0;
 			rd_left <= '0; rd_fad <= '0; cur_fad <= '0; buf_full <= 1'b0; fetch <= 1'b0; sec_rd <= 1'b0;
