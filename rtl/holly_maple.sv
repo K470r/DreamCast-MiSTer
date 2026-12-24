@@ -444,5 +444,11 @@ module holly_maple
 		endcase
 		if (rst) begin st <= S_IDLE; occ <= 1'b0; pend <= 1'b0; end
 	end
+`ifdef DC_MAPLEDBG
+	// (simulation) each frame to a VMU: its command, function and location, and the answer's code
+	always_ff @(posedge clk)
+		if (st == S_ANS && i == 8'd0 && isvmu)
+			$display("maple: VMU bus %0d cmd %02x func %08x pos %08x -> %02x, %0d palabras", bus, fh[7:0], p1, p2, resp, n);
+`endif
 endmodule
 `default_nettype wire
