@@ -73,7 +73,7 @@ module holly_sb (
 		W_GDSTAR = 11'h301, W_GDLEN = 11'h302, W_GDDIR = 11'h303, W_GDEN = 11'h305, W_GDST = 11'h306,
 		W_ADSTAG = 11'h400, W_ADSTAR = 11'h401, W_ADLEN = 11'h402, W_ADDIR = 11'h403, W_ADEN = 11'h405,
 		W_ADST = 11'h406, W_E1ST = 11'h40E, W_E2ST = 11'h416, W_DDST = 11'h41E, W_G2ID = 11'h420,
-		W_PDST = 11'h506, W_MMSEL = 11'h13A;
+		W_PDST = 11'h506, W_MMSEL = 11'h13A, W_GDSTARD = 11'h33D, W_GDLEND = 11'h33E;
 
 	// ---------------------------------------------------------------- Flycast's write masks (sb.cpp setRW): what a
 	// register keeps of a write, and bits always set; known = 0: not a stored register (read 0, writes ignored)
@@ -145,6 +145,10 @@ module holly_sb (
 
 	// ---------------------------------------------------------------- the DMA starts and status
 	logic c2dst, mdst, gdst, adst, mden, gden, aden, pdst, sdst, e1st, e2st, ddst;
+	// SB_GDSTARD/SB_GDLEND (read only): where the G1 DMA is and how much it moved; the BIOS reads GDLEND after a disc
+	// read. Kept per DMA, as Flycast leaves them: the start address and 0 at the start, address + length and the
+	// length at its end (Flycast also moves them in steps of its own, at most 10 KB, during a transfer).
+	logic [31:0] gdstard, gdlend;
 	wire wr = req && we;
 	wire wr1 = wr && wdata[0];
 	assign c2d_start = wr1 && widx == W_C2DST && !c2dst;
@@ -160,7 +164,7 @@ module holly_sb (
 			iml2e <= '0; iml4e <= '0; iml6e <= '0;
 			c2dstat <= 32'h10000000; c2dlen <= '0; c2dst <= 1'b0;
 			mdstar <= '0; mden <= 1'b0; mdst <= 1'b0;
-			gdstar <= '0; gdlen <= '0; gddir <= 1'b0; gden <= 1'b0; gdst <= 1'b0;
+			gdstar <= '0; gdlen <= '0; gddir <= 1'b0; gden <= 1'b0; gdst <= 1'b0; gdstard <= '0; gdlend <= '0;
 			adstag <= '0; adstar <= '0; adlen <= '0; addir <= 1'b0; aden <= 1'b0; adst <= 1'b0;
 			pdst <= 1'b0; sdst <= 1'b0; e1st <= 1'b0; e2st <= 1'b0; ddst <= 1'b0;
 `ifdef SB_MMSEL1
@@ -208,6 +212,8 @@ module holly_sb (
 			if (md_done) mdst <= 1'b0;
 			if (gd_start) gdst <= 1'b1;
 			if (gd_done) gdst <= 1'b0;
+			if (gd_start) begin gdstard <= gdstar; gdlend <= 32'd0; end
+			if (gd_done) begin gdstard <= gdstar + gdlen; gdlend <= gdlen & 32'h01ffffe0; end
 			if (ad_start) adst <= 1'b1;
 			if (ad_done) adst <= 1'b0;
 		end
@@ -233,6 +239,8 @@ module holly_sb (
 			W_C2DST:   rdata = {31'd0, c2dst};
 			W_MDST:    rdata = {31'd0, mdst};
 			W_GDST:    rdata = {31'd0, gdst};
+			W_GDSTARD: rdata = gdstard;
+			W_GDLEND:  rdata = gdlend;
 			W_ADST:    rdata = {31'd0, adst};
 			W_PDST:    rdata = {31'd0, pdst};
 			W_SDST:    rdata = {31'd0, sdst};

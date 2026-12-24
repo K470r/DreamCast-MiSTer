@@ -73,6 +73,15 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
 - Main_MiSTer: `hps/main_mister/` (el soporte `support/dreamcast/`, el parche con los tres enganches y cómo armarlo).
   Los archivos tocados compilan para ARM; falta compilar el programa entero con el compilador de Main_MiSTer y
   probarlo en la placa.
+- `holly_sb.sv`: SB_GDSTARD (0x5F74F4) y SB_GDLEND (0x5F74F8), de solo lectura. La BIOS lee GDLEND tras cada lectura
+  del disco (en Flycast: 0x3800, 0x4800, 0x800...). Se llevan por DMA: la dirección de inicio y 0 al empezar, la dirección
+  más el largo y el largo al terminar (Flycast además los mueve por tramos de hasta 10 KB a mitad de la transferencia).
+- Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
+  veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
+  hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)
+  cae en ese tiempo: la BIOS lee el estado (0) y espera, como sin disco.
+- Diferencia abierta: al terminar de girar con disco el core queda en "pausa" (0x81); Flycast arranca en "reposo" (0x82)
+  y solo pasa a pausa si el disco entra con el lector ocupado o tras 0x71.
 
 ## Orden de trabajo
 
