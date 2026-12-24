@@ -121,7 +121,9 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   VRAM, pero en ella solo está el fondo: el dibujo del logo y del texto no llega al búfer. Es gráfico, de lo que el
   dueño dejó para después (2026-12-24); no impide el arranque. La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
   igual hasta donde llegó. Después el juego dibuja con la PVR: pantalla negra en el 900 y "PRESENTED BY SEGA" en el
-  1020 (`capturas/yukawa_presented_by_sega_campo1020.png` en la carpeta del proyecto). Sigue: hasta su título.
+  1020 (`capturas/yukawa_presented_by_sega_campo1020.png` en la carpeta del proyecto), que se desvanece, y en el
+  1220 aparece el título del juego, el cofre del tesoro con "© SEGA ENTERPRISES, LTD., 1999"
+  (`capturas/yukawa_titulo_campo1220.png`). **El primer disco arranca hasta su título en el simulador.**
 - Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
   hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)
