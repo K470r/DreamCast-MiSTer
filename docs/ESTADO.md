@@ -82,7 +82,11 @@ git" al final).
 Fallos conocidos del simulador y del core (del trabajo del simulador, PR #1): el SH-4 no tiene FPU de doble precisión
 (frena el 3D de KallistiOS); el color se desvía hasta 7 niveles frente a Flycast; una franja oscura bajo el logo (zona
 del texto de licencia) sin investigar. El sonido de los arranques medidos antes del 2026-12-24 estaba mal en el
-simulador (ver "Animación y música de arranque").
+simulador (ver "Animación y música de arranque"). Hasta 34754f2 (rama `claude/fase2`) las lecturas de la RAM de la caché de
+operandos del SH-4 (CCR.ORA, 0x7C000000) no se respondían en el Dreamcast y el SH-4 se detenía: la BIOS no las usa,
+pero el arranque de un disco sí (`docs/fase2-gdrom.md`); main lo tendrá al unir la fase 2. La prueba `cpu_fpu`
+compilada con el gcc de Ubuntu (`sh4-linux-gnu`, `-m4`, doble precisión) se reinicia en bucle; con `sh-elf-gcc
+-m4-single` no.
 
 ## Quartus: resultados
 
