@@ -343,4 +343,4 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 | 4bbe6af | Tiempos: el T del sumador fuera de los carriles; las marcas de la flash en la SD registradas; detalle por destino |
 | 9f9fab5 | Regresión de 4bbe6af en el simulador |
 | de30cb1, 60de64f | Tiempos: la decodificación del FPSCR llevada con cada etapa |
-| (este) | Tiempos: el error de dirección con un gemelo de los bits bajos del AGU; el reloj del AICA; la opción de la fecha solo al cargar; la primera prueba en placa |
+| 8bf4eea | Tiempos: el error de dirección con un gemelo de los bits bajos del AGU; el reloj del AICA; la opción de la fecha solo al cargar; la primera prueba en placa |
