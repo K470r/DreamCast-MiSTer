@@ -1,0 +1,62 @@
+# Fase 2: el GD-ROM con disco
+
+Diseño y avance de la lectura de discos. Empezado el 2026-12-24, en la rama `claude/fase2` (sale de
+`claude/arranque`). El plan aprobado está en `docs/dreamcast.md` ("Decisiones de arquitectura: discos y VMU"): el HPS
+lee la imagen (GDI o CHD) y entrega sectores; la FPGA solo hace de controlador del lector.
+
+## Lo que pide la BIOS para arrancar un disco (medido en Flycast)
+
+Referencia: Flycast como biblioteca (`sim/flycast/fcref`) con la BIOS y la flash del dueño y el disco de prueba de la
+carpeta del proyecto (`dreamcast-fpga/discos/`, fuera de git: cuatro pistas, la de datos de alta densidad en el FAD
+45000 y otra en el 541232, sectores de datos de 2048 bytes). Arranca: animación, el logo de licencia de SEGA y la
+pantalla de título del juego (cuadros 600 a 750). Una traza local de los registros (no subida) da, en los primeros
+15 s, solo estos comandos:
+
+| Comando | Veces | Qué es |
+|---|---|---|
+| ATA EF | 2 | SET FEATURES (la BIOS pone el modo de transferencia; la lectura va por DMA: features 0x01) |
+| SPI 00 | 9 | TEST UNIT |
+| SPI 11 | 3 | REQ_MODE (8 bytes desde el 0x12: la versión del lector) |
+| SPI 70 | 3 | comprobación de seguridad (sin datos) |
+| SPI 71 | 3 | datos de seguridad (unos 1000 bytes) |
+| SPI 14 | 6 | TOC de la zona de baja densidad y de la de alta (408 bytes) |
+| SPI 30 | 11 | CD_READ, parámetro 0x24: solo datos, 2048 bytes, por FAD, con DMA |
+
+Las lecturas llegan a la RAM principal por el DMA del G1 (`SB_GDSTAR` 0x5F7404, `SB_GDLEN` 0x5F7408, `SB_GDDIR`
+0x5F740C, `SB_GDEN` 0x5F7414, `SB_GDST` 0x5F7418): por ejemplo 0x3800 bytes (7 sectores) a 0x8C008000.
+
+## El comando 0x71 (seguridad)
+
+La BIOS no acepta cualquier respuesta: con la respuesta en ceros (prueba local en Flycast) rechaza el disco y va al
+menú. El formato lo documenta MAME (`src/devices/bus/ata/gdrom.cpp`, licencia BSD-3-Clause): la respuesta real son 43
+bytes (el primero, 0x1F para un GD-ROM válido; la BIOS solo mira su bit 0x10) escondidos en el bloque, cada uno tras un
+byte que dice cuántos saltar. Una respuesta **propia**, armada con ese formato (registros `00 03 dato` para los 43
+bytes, ceros hasta 1012 bytes), arranca el disco en Flycast igual que la grabada. Así no hace falta copiar la tabla
+de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
+
+## Cómo llegan los sectores (MiSTer)
+
+- **Bloques de hps_io:** como el core de PSX, el disco es una imagen montada en `hps_io` (la unidad 0, libre: la 1 es
+  la flash `boot1.vhd`), leída por bloques. Main_MiSTer traduce el número de bloque a la pista y al archivo de la
+  imagen (GDI ahora; CHD con libchdr después) y entrega 2048 bytes de datos (o 2352 para audio).
+- **El TOC:** al montar, Main_MiSTer manda la tabla de pistas por `ioctl` (un índice propio), y el core arma con ella
+  las respuestas de TOC, sesión y estado.
+- **Main_MiSTer:** hace falta un soporte `support/dreamcast/` (montar `.gdi`/`.chd`, la tabla de pistas, la lectura de
+  sectores) y llamarlo desde `user_io.cpp` como PSX. Es un cambio en Main_MiSTer, fuera de este repositorio.
+
+## En la FPGA
+
+- `dc_gdrom.sv`: el estado del disco (pausa o espera tras la comprobación), los comandos de la tabla de arriba, el
+  TOC desde la tabla que manda el HPS, la respuesta 0x71 propia, y CD_READ por PIO y por DMA.
+- El DMA del G1: copia los sectores del búfer a la RAM principal (DDR3) por el árbitro, con `SB_GDST`/`SB_GDLEN` y la
+  interrupción de fin. Hoy `gd_start` termina de inmediato (`gd_done`).
+- El búfer de sectores: unos pocos KB; los bloques de RAM están al 91 %, así que puede ir en SDRAM o DDR3.
+
+## Orden de trabajo
+
+1. En el simulador: el modelo del HPS en `dcsim` lee el GDI y atiende las lecturas de bloque y el envío del TOC.
+2. `dc_gdrom.sv` con disco: TOC, sesión, estado, 70/71, CD_READ por PIO.
+3. El DMA del G1.
+4. Arrancar el disco de prueba en el simulador y comparar con Flycast.
+5. El soporte en Main_MiSTer y la prueba en la placa.
+6. Audio de CD (CDDA: CD_PLAY por el AICA), CHD y lo que pidan los juegos.
