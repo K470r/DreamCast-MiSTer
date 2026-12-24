@@ -31,7 +31,7 @@ git" al final).
 | Fase | Qué | Estado |
 |---|---|---|
 | 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador y en la placa (2026-12-24); falta la animación de arranque |
-| 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c) y probada en el simulador: primer arranque, segundo arranque y reset del OSD |
+| 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c, 8bf4eea) y probada en el simulador y en la placa (semilla 4 de 8bf4eea, 2026-12-24): el OSD no se bloquea y la fecha queda al reiniciar |
 | 1c | Cerrar tiempos en Quartus | Cumple con 8bf4eea, semilla 4 (+0,348 ns CPU, +0,082 ns sistema, 2026-12-24); el margen del sistema es poco |
 | 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | Por empezar (plan en `docs/dreamcast.md`) |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
@@ -258,6 +258,18 @@ el arranque de la BIOS: los 50 cuadros idénticos y sin errores de la comprobaci
   89f2b1a1, SHA1 8951d1bb219ab2ff8583033d2119c899cc81f18c) es igual al `mpr-21931.ic501` que lista MAME
   (`src/mame/sega/dccons.cpp`). La flash es de cada consola y no tiene huella de referencia; sus cabeceras KATANA_FLASH
   están y 0x1A000 dice "00111Dreamcast". Causa y arreglo: ver "Animación y música de arranque" abajo.
+
+## Segunda prueba en placa (2026-12-24)
+
+- **Qué se probó:** el .rbf de la semilla 4 de 8bf4eea (la primera que cumple todos los tiempos), en el mismo MiSTer y
+  CRT. Es la versión sin la animación de arranque (c9e4e47 vino después).
+- **Lo que dijo el dueño (14:54 UTC):** "El OSD ya no se bloquea, pongo la fecha manualmente y ya deja de pedirla al
+  reiniciar, el resto sigue igual". Queda probado en la placa: el arreglo del OSD ("MiSTer time to flash" tomada al
+  cargar), el del reloj del AICA (la fecha puesta entra entera) y la flash guardada en la SD (boot1.vhd conserva la fecha
+  entre arranques). No dijo si el menú muestra bien la hora; "el resto sigue igual" es lo de la primera prueba (logo sin
+  animación ni música, sonidos del menú bien, el icono del mando algo raro).
+- **Por probar en la placa:** la animación y la música de arranque (c9e4e47) y el lector de discos (fase 2), en la
+  próxima compilación.
 
 ## Animación y música de arranque (2026-12-24, rama claude/arranque)
 
