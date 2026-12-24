@@ -19,7 +19,11 @@ Estado (rama `claude/vmu`, 2026-12-24):
 - **Un VMU nuevo:** `tools/vmu_blank.py SALIDA` crea uno vacío y formateado (bloque raíz, FAT y directorio según el
   formato documentado). Hay uno hecho en la carpeta del proyecto, `dreamcast-fpga/vmu/boot2.vhd`, para copiar a
   `games/Dreamcast/boot2.vhd` en la SD del MiSTer.
-- `dcsim --vmu` pone un VMU en el puerto A del simulador (su memoria empieza en ceros: sin formato).
+- `dcsim --vmu` pone un VMU en el puerto A del simulador (su memoria empieza en ceros: sin formato); `--vmu-file f`
+  lo carga de un archivo de 128 KB (como `boot2.vhd`). Con `VWAIVE=+define+DC_MAPLEDBG ./build.sh` el simulador
+  imprime cada trama al VMU (comando, función, posición, respuesta). Primera corrida (2026-12-24, la BIOS sin disco y
+  el VMU vacío de `vmu_blank.py`): la BIOS lo encuentra hacia el campo 90 y le pide su estado (respuesta 5, 28
+  palabras).
 - **Falta:** probarlo con la BIOS en el simulador completo (el gestor de archivos) y en la placa; la pantalla del VMU y
   su reloj con la hora de MiSTer.
 
