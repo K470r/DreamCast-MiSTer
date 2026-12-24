@@ -12,6 +12,7 @@
 //     as its reading starts: a write in between marks it again. sram_wr and sram_wa come in through a register (wr_q,
 //     wa_q) and the mark is the block's last word, so it wins over that clear: in da20a06's build (seed 4) the 81 MHz
 //     clock's worst paths ran from the PVR's requests through the arbiter and aw_bus into sram_wr and the 256 marks.
+//     Which sector is marked comes two clocks after its mark (any_dirty, first_dirty: registered, below).
 // hold: the machine is held while the image loads, and from the end of the flash's download (boot1.rom) for up to 2^25
 // clocks (0.4 s) while the mount may still come (Main_MiSTer mounts the image right after the ROMs).
 `default_nettype none
@@ -73,8 +74,8 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 	logic [7:0]  sec;                   // the sector being moved
 	logic [9:0]  i;                     // its byte
 	logic [255:0] dirty = '0;
-	logic        any_dirty;
-	logic [7:0]  first_dirty;
+	logic        any_dirty = 1'b0;      // (registered, below)
+	logic [7:0]  first_dirty = '0;
 	logic [IDLE_W-1:0] idle = '0;
 	logic        osd_d = 1'b0, save_req = 1'b0;
 	logic [WAIT_W-1:0] mw = '0;         // the wait for the mount
@@ -83,10 +84,21 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 	logic        wr_q = 1'b0;           // sram_wr, sram_wa's sector, a clock later
 	logic [7:0]  wa_q = '0;
 
-	always_comb begin
-		any_dirty = |dirty;
-		first_dirty = 8'd0;
-		for (int k = 255; k >= 0; k--) if (dirty[k]) first_dirty = 8'(k);
+	// any marked sector and the first, in two registered steps (16 groups of 16, then the first group): in 8bf4eea's
+	// build (seed 4) the 81 MHz clock's worst path ran from the marks through the OR of all 256 and the priority encoder
+	// into the choice of the sector, its clear and i (+0.082 ns). Two clocks late is harmless: a sector is chosen at most
+	// once every few thousand clocks (its 512 bytes in between), and marks are only set meanwhile, except by that choice.
+	logic [15:0] g_any;
+	logic [3:0]  g_idx [0:15];
+	always_ff @(posedge clk) begin
+		for (int g = 0; g < 16; g++) begin
+			g_any[g] <= |dirty[16 * g +: 16];
+			g_idx[g] <= 4'd0;
+			for (int k = 15; k >= 0; k--) if (dirty[16 * g + k]) g_idx[g] <= 4'(k);
+		end
+		any_dirty <= |g_any;
+		first_dirty <= 8'd0;
+		for (int g = 15; g >= 0; g--) if (g_any[g]) first_dirty <= {4'(g), g_idx[g]};
 	end
 
 	assign hold = loading || mw_on;

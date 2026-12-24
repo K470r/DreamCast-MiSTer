@@ -32,13 +32,8 @@ git" al final).
 |---|---|---|
 | 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador y en la placa (2026-12-24); falta la animación de arranque |
 | 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c) y probada en el simulador: primer arranque, segundo arranque y reset del OSD |
-<<<<<<< HEAD
-| 1c | Cerrar tiempos en Quartus | En curso: con de30cb1 la mejor semilla falla por 0,164 ns en la CPU; el arreglo siguiente, por medir |
-| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | En curso en la rama `claude/fase2` (2026-12-24): lector con TOC, 0x71, lectura PIO y DMA, audio de CD, GDI y CHD, soporte para Main_MiSTer; falta arrancar el disco de prueba en el simulador y probar en la placa. Detalle en `docs/fase2-gdrom.md` |
-=======
 | 1c | Cerrar tiempos en Quartus | Cumple con 8bf4eea, semilla 4 (+0,348 ns CPU, +0,082 ns sistema, 2026-12-24); el margen del sistema es poco |
-| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | Por empezar (plan en `docs/dreamcast.md`) |
->>>>>>> origin/main
+| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | En curso en la rama `claude/fase2` (2026-12-24): lector con TOC, 0x71, lectura PIO y DMA, audio de CD, GDI y CHD, soporte para Main_MiSTer; falta arrancar el disco de prueba en el simulador y probar en la placa. Detalle en `docs/fase2-gdrom.md` |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
 | 4 | Rendimiento, HDMI y 31 kHz | Por empezar |
 
