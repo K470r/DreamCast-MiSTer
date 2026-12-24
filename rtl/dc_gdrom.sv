@@ -100,7 +100,7 @@ module dc_gdrom #(
 	output logic [7:0]  m_be,
 	input  logic        m_busy
 );
-	typedef enum logic [2:0] { G_CMD, G_PKT, G_DIN, G_DOUT, G_RD, G_DMA } gst_t;
+	typedef enum logic [2:0] { G_CMD, G_PKT, G_DIN, G_DOUT, G_RD, G_DMA, G_EXE } gst_t;
 	gst_t        gst;
 	logic [7:0]  status, error, ireason, seccnt, features, drvsel;
 	logic [15:0] bytecnt;
@@ -114,7 +114,7 @@ module dc_gdrom #(
 	logic [3:0]  rs_key;                // the sense as REQ_ERROR answers it (taken when it comes)
 	logic [7:0]  rs_asc;
 	logic        rq_q;
-	logic [1:0]  dw;                    // a data register read waits for the memories (two clocks)
+	logic [1:0]  dw;                    // a data register read waits for the memories (three clocks: the bytes below are registers)
 
 	localparam logic [3:0] S_PAUSE = 4'd1, S_STANDBY = 4'd2, S_PLAY = 4'd3, S_NODISC = 4'd7;
 	logic        busy;                  // spinning up
@@ -148,30 +148,39 @@ module dc_gdrom #(
 	logic [31:1] tk_ok;
 	logic [23:0] leadout;               // the disc's end (session 0's answer, bytes 3..5)
 	logic [7:0]  ent0, ent1, ent2;
+	// (the info port's byte a clock later, with its entry's offset: the timing, 2026-12-24; the HPS writes slowly)
+	logic        iq_we, iq_tab;
+	logic [9:0]  iq_addr, iq_o;
+	logic [7:0]  iq_data;
 	always_ff @(posedge clk)
 	begin
-		if (info_we)
+		iq_we <= info_we; iq_addr <= info_addr; iq_data <= info_data;
+		// an entry: 4 bytes; area 0 at 0x000, area 1 at 0x198 (entries 1..31 of each)
+		iq_o <= (info_addr >= 10'h198) ? info_addr - 10'h198 : info_addr;
+		iq_tab <= info_addr < 10'h330;
+		if (rst) iq_we <= 1'b0;
+	end
+	always_ff @(posedge clk)
+	begin
+		if (iq_we)
 		begin
-			// an entry: 4 bytes; area 0 at 0x000, area 1 at 0x198 (entries 1..31 of each)
-			logic [9:0] o;
 			logic [6:0] n;
-			o = (info_addr >= 10'h198) ? info_addr - 10'h198 : info_addr;
-			n = 7'(o[9:2]) + 7'd1;
-			if (info_addr < 10'h330 && n <= 7'd31)
-				case (o[1:0])
-					2'd0: ent0 <= info_data;
-					2'd1: ent1 <= info_data;
-					2'd2: ent2 <= info_data;
+			n = 7'(iq_o[9:2]) + 7'd1;
+			if (iq_tab && n <= 7'd31)
+				case (iq_o[1:0])
+					2'd0: ent0 <= iq_data;
+					2'd1: ent1 <= iq_data;
+					2'd2: ent2 <= iq_data;
 					default:
 						if (ent0 != 8'hFF)
 						begin
-							tk_fad[5'(n)] <= {ent1, ent2, info_data}; tk_ctrl[5'(n)] <= ent0[7:4]; tk_ok[5'(n)] <= 1'b1;
+							tk_fad[5'(n)] <= {ent1, ent2, iq_data}; tk_ctrl[5'(n)] <= ent0[7:4]; tk_ok[5'(n)] <= 1'b1;
 						end
 				endcase
-			if (info_addr == 10'h333) leadout[23:16] <= info_data;
-			if (info_addr == 10'h334) leadout[15:8] <= info_data;
-			if (info_addr == 10'h335) leadout[7:0] <= info_data;
-			if (info_addr == 10'h000) tk_ok <= '0;      // a new block
+			if (iq_addr == 10'h333) leadout[23:16] <= iq_data;
+			if (iq_addr == 10'h334) leadout[15:8] <= iq_data;
+			if (iq_addr == 10'h335) leadout[7:0] <= iq_data;
+			if (iq_addr == 10'h000) tk_ok <= '0;      // a new block
 		end
 	end
 	// where a position is: its track, the track's start and control, one entry a clock (the answers use the last scan)
@@ -180,22 +189,28 @@ module dc_gdrom #(
 	logic [4:0]  c_trk, pos_trk;
 	logic [23:0] c_start, pos_start;
 	logic [3:0]  c_ctrl, pos_ctrl;
+	logic [4:0]  s_i;                   // the entry read (a clock behind sc_i: the timing)
+	logic        s_ok;
+	logic [23:0] s_fad;
+	logic [3:0]  s_ctrl;
 	always_ff @(posedge clk)
 	begin
 		// tracks in order: the last one starting at or before the position
 		logic [4:0]  t;
 		logic [23:0] st;
 		logic [3:0]  ct;
-		t = (sc_i == 5'd1) ? 5'd0 : c_trk;
-		st = (sc_i == 5'd1) ? 24'd150 : c_start;
-		ct = (sc_i == 5'd1) ? 4'd4 : c_ctrl;
-		if (tk_ok[sc_i] && tk_fad[sc_i] <= pos_fad) begin t = sc_i; st = tk_fad[sc_i]; ct = tk_ctrl[sc_i]; end
+		s_i <= sc_i; s_ok <= tk_ok[sc_i]; s_fad <= tk_fad[sc_i]; s_ctrl <= tk_ctrl[sc_i];
+		t = (s_i == 5'd1) ? 5'd0 : c_trk;
+		st = (s_i == 5'd1) ? 24'd150 : c_start;
+		ct = (s_i == 5'd1) ? 4'd4 : c_ctrl;
+		if (s_ok && s_fad <= pos_fad) begin t = s_i; st = s_fad; ct = s_ctrl; end
 		c_trk <= t; c_start <= st; c_ctrl <= ct;
-		if (sc_i == 5'd31) begin pos_trk <= (t == 5'd0) ? 5'd1 : t; pos_start <= st; pos_ctrl <= ct; end
+		if (s_i == 5'd31) begin pos_trk <= (t == 5'd0) ? 5'd1 : t; pos_start <= st; pos_ctrl <= ct; end
 		sc_i <= (sc_i == 5'd31) ? 5'd1 : sc_i + 5'd1;
-		if (rst) begin sc_i <= 5'd1; pos_trk <= 5'd1; pos_start <= 24'd150; pos_ctrl <= 4'd4; end
+		if (rst) begin sc_i <= 5'd1; s_i <= 5'd0; pos_trk <= 5'd1; pos_start <= 24'd150; pos_ctrl <= 4'd4; end
 	end
-	wire [23:0] pos_elapsed = pos_fad - pos_start;
+	logic [23:0] pos_elapsed;                // (a register: the timing)
+	always_ff @(posedge clk) pos_elapsed <= pos_fad - pos_start;
 
 	// play: its range and state; the buffer's two halves (588 samples each, at 0 and 1024)
 	localparam logic [1:0] CD_NOINFO = 2'd0, CD_PLAYING = 2'd1, CD_PAUSED = 2'd2, CD_ENDED = 2'd3;
@@ -203,6 +218,7 @@ module dc_gdrom #(
 	logic [23:0] cd_start, cd_end, cd_cur, cd_next;   // the range, the sector playing, the next to read
 	logic [3:0]  cd_rep;
 	logic        cd_more;                 // sectors left to read
+	logic        nx_last;                 // the next sector is the range's last
 	logic [1:0]  afull;                   // the halves holding a sector
 	logic [23:0] hfad [0:1];              // their sectors
 	logic        aplay;                   // the half playing
@@ -212,7 +228,7 @@ module dc_gdrom #(
 	logic [31:0] aud_q;
 	bram_be #(.W(32), .D(2048)) u_aud (.clk, .we(sec_bwr && afetch && sec_baddr < 12'd2352), .wa({afh, sec_baddr[11:2]}),
 		.be(4'd1 << sec_baddr[1:0]), .wd({4{sec_bdata}}), .ra({aplay, apos}), .rq(aud_q));
-	assign pos_fad = (cd_st == CD_PLAYING || cd_st == CD_PAUSED || cd_st == CD_ENDED) ? cd_cur : cur_fad;
+	always_ff @(posedge clk) pos_fad <= (cd_st == CD_PLAYING || cd_st == CD_PAUSED || cd_st == CD_ENDED) ? cd_cur : cur_fad;
 
 	// a read (SPI 30): the next sector and how many are left; the buffer holds one sector
 	logic [23:0] rd_fad, rd_left, cur_fad;
@@ -222,6 +238,10 @@ module dc_gdrom #(
 	logic [23:0] dma_dst;               // main RAM, byte address
 	logic [24:0] dma_left;              // bytes
 	logic [1:0]  dph;                   // the DMA's word: 0 address the buffer, 1 its data comes, 2 written
+
+	// the security data's first 129 bytes (SPI 71), byte i at bits 8i: records of 00 03 and a character of
+	// "T-0000000 SEGA ENTERPRISES ..." (the bytes the core always gave, from a table since 2026-12-24)
+	localparam logic [8*129-1:0] SEC71 = 1032'h2003004103004E03004103005403004103004B03004103004703004503005303002003004103004703004503005303005303004503005303004903005203005003005203004503005403004E03004503002003004103004703004503005303002003003003003003003003003003003003003003003003002D03005403001F0300;
 
 	// the response bytes (i: from the start of the command's data); st: the drive's state
 	function automatic logic [7:0] rbyte(input logic [7:0] c, input logic [10:0] i, input logic [3:0] key,
@@ -275,32 +295,8 @@ module dc_gdrom #(
 					4'd8: b = asc;
 					default: b = 8'h00;
 				endcase
-			8'h71:  // security data: records 00 03 byte for the 43 bytes, then zeros
-				if (i < 11'd129)
-				begin
-					logic [5:0] n;
-					logic [1:0] r;
-					n = 6'(i / 11'd3); r = 2'(i % 11'd3);
-					if (r == 2'd1) b = 8'h03;
-					else if (r == 2'd2)
-						case (n)
-							6'd0: b = 8'h1F;
-							6'd1: b = "T"; 6'd2: b = "-";
-							6'd3, 6'd4, 6'd5, 6'd6, 6'd7, 6'd8, 6'd9: b = "0";
-							6'd10, 6'd15, 6'd31, 6'd42: b = " ";
-							6'd11, 6'd24, 6'd26, 6'd27, 6'd32: b = "S";
-							6'd12, 6'd16, 6'd19, 6'd25, 6'd28, 6'd33: b = "E";
-							6'd13, 6'd29, 6'd34: b = "G";
-							6'd14, 6'd30, 6'd35, 6'd37, 6'd39, 6'd41: b = "A";
-							6'd17, 6'd40: b = "N";
-							6'd18, 6'd38: b = "T";
-							6'd20, 6'd22: b = "R";
-							6'd21: b = "P";
-							6'd23: b = "I";
-							6'd36: b = "K";
-							default: b = 8'h00;
-						endcase
-				end
+			8'h71:  // security data: records 00 03 byte for the 43 bytes, then zeros (a table: no division by 3 here)
+				if (i < 11'd129) b = SEC71[8 * i[7:0] +: 8];
 			8'h40, 8'hC0:   // subcode: format 1 (40), the Q channel; format 0 (C0) its header and no subcode yet
 				case (i[6:0])
 					7'd1: b = (cst == 2'd1) ? 8'h11 : (cst == 2'd2) ? 8'h12 : (cst == 2'd3) ? 8'h13 : 8'h15;
@@ -324,11 +320,20 @@ module dc_gdrom #(
 	endfunction
 
 	// the data register's word: from the information block (TOC, session), the sector, or the bytes above
-	wire [11:0] roff = dpos + (((dcmd == 8'h10) || (dcmd == 8'h11) || (dcmd == 8'h13)) ? 12'(pkt[2]) : 12'd0);
-	wire [7:0]  rd_lo_c = rbyte(dcmd, roff[10:0], rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk,
-	                            pos_elapsed, cd_st);
-	wire [7:0]  rd_hi_c = rbyte(dcmd, 11'(roff + 12'd1), rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk,
-	                            pos_elapsed, cd_st);
+	// (the timing: the offset, then the two bytes, each in a register; a data register read waits three clocks, so
+	// the offset's part, the offset, then the two bytes are the read's own by then: dpos and the command do not change
+	// between the reads)
+	logic [7:0]  radd;                  // the offset from byte 2 (status, mode, sense), else 0
+	logic [11:0] roff, roff1;
+	logic [7:0]  rd_lo_c, rd_hi_c;
+	always_ff @(posedge clk)
+	begin
+		radd <= ((dcmd == 8'h10) || (dcmd == 8'h11) || (dcmd == 8'h13)) ? pkt[2] : 8'd0;
+		roff <= dpos + 12'(radd);
+		roff1 <= dpos + 12'(radd) + 12'd1;
+		rd_lo_c <= rbyte(dcmd, roff[10:0], rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk, pos_elapsed, cd_st);
+		rd_hi_c <= rbyte(dcmd, roff1[10:0], rs_key, rs_asc, drv_st, pos_fad, cd_rep, pos_ctrl, pos_trk, pos_elapsed, cd_st);
+	end
 	logic [15:0] dword;
 	always_comb
 		case (dcmd)
@@ -364,8 +369,35 @@ module dc_gdrom #(
 		irq <= 1'b1;
 	endtask
 	wire        sns_chk = (sns_key != 4'd0) && (sns_key != 4'hB);
-	wire [10:0] alloc = 11'({pkt[3], pkt[4]} > 16'd408 ? 16'd408 : {pkt[3], pkt[4]});
+	logic [10:0] alloc, l40, lc0;      // the TOC's length, the subcode's (Q channel, format 0); registers: the timing
+	logic [9:0]  b15;                  // the session's answer in the information block
+	always_ff @(posedge clk)
+	begin
+		alloc <= 11'({pkt[3], pkt[4]} > 16'd408 ? 16'd408 : {pkt[3], pkt[4]});
+		l40 <= ({pkt[3], pkt[4]} > 16'd14) ? 11'd14 : 11'({pkt[3], pkt[4]});
+		lc0 <= ({pkt[3], pkt[4]} > 16'd100) ? 11'd100 : 11'({pkt[3], pkt[4]});
+		b15 <= 10'h330 + 10'(pkt[2]) * 10'd6;
+	end
 	wire        ready = has_disc && !busy;
+
+	// an SPI command's numbers, worked out in the clocks after its last word (G_EXE), so that no MSF conversion or
+	// compare is in the clock that takes the word (the timing, 2026-12-24): FAD = M * 4500 + S * 75 + F
+	logic [23:0] msf_a1, msf_a2, msf_e1, msf_e2, msf_a, msf_e;  // bytes 2..4 and 8..10 as MSF
+	logic [23:0] sp_a, sp_e0, sp_e;     // play / seek: the start and the end (byte 1's mode: 2 MSF, else FAD; end 0: the
+	logic        sp_ae, sp_aend;        // disc's end); start before the end, and before the end playing
+	logic [2:0]  ex;                    // clocks left to the command (G_EXE)
+	always_ff @(posedge clk)
+	begin
+		msf_a1 <= 24'(pkt[2]) * 24'd4500; msf_a2 <= 24'(pkt[3]) * 24'd75 + 24'(pkt[4]);
+		msf_e1 <= 24'(pkt[8]) * 24'd4500; msf_e2 <= 24'(pkt[9]) * 24'd75 + 24'(pkt[10]);
+		msf_a <= msf_a1 + msf_a2;
+		msf_e <= msf_e1 + msf_e2;
+		sp_a <= (pkt[1][2:0] == 3'd2) ? msf_a : {pkt[2], pkt[3], pkt[4]};
+		sp_e0 <= (pkt[1][2:0] == 3'd2) ? msf_e : {pkt[8], pkt[9], pkt[10]};
+		sp_e <= (sp_e0 == 24'd0) ? leadout : sp_e0;
+		sp_ae <= sp_a < sp_e;
+		sp_aend <= sp_a < cd_end;
+	end
 
 	always_ff @(posedge clk)
 	begin
@@ -389,6 +421,7 @@ module dc_gdrom #(
 			cd_st <= CD_NOINFO; afull <= 2'b00; adrop <= afetch;
 		end
 
+		nx_last <= cd_next + 24'd1 >= cd_end;   // (a register: the timing; cd_next does not change while a sector comes)
 		// a sector from the HPS: asked while the buffer is free and a read has sectors left; in when its ack falls
 		if (!fetch && !afetch && !buf_full && rd_left != 24'd0 && ready && (gst == G_RD || gst == G_DMA))
 		begin
@@ -412,7 +445,7 @@ module dc_gdrom #(
 			if (!adrop)
 			begin
 				afull[afh] <= 1'b1; hfad[afh] <= cd_next;
-				if (cd_next + 24'd1 >= cd_end)
+				if (nx_last)
 				begin
 					if (cd_rep != 4'd0) begin cd_next <= cd_start; if (cd_rep != 4'd15) cd_rep <= cd_rep - 4'd1; end
 					else cd_more <= 1'b0;
@@ -477,7 +510,7 @@ module dc_gdrom #(
 
 		rq_q <= r_req;
 		r_ack <= 1'b0;
-		// a register access: one each request (held until the ack); a data register read waits two clocks
+		// a register access: one each request (held until the ack); a data register read waits three clocks
 		if (dw != 2'd0)
 		begin
 			dw <= dw - 2'd1;
@@ -502,7 +535,7 @@ module dc_gdrom #(
 		else if (r_req && !rq_q)
 		begin
 			r_rdata <= 32'd0;
-			if (!r_we && r_addr == 8'h80 && gst == G_DIN) dw <= 2'd2;
+			if (!r_we && r_addr == 8'h80 && gst == G_DIN) dw <= 2'd3;
 			else r_ack <= 1'b1;
 			if (!r_we)
 				case (r_addr)
@@ -530,123 +563,9 @@ module dc_gdrom #(
 							pk <= pk + 3'd1;
 							if (pk == 3'd5)
 							begin
-								// the SPI command (its bytes 0 to 9 already in, byte 10 in this word's low half)
-								case (pkt[0])
-									8'h00: fin(busy);
-									8'h70: fin(1'b0);
-									8'h10: din(8'h10, 12'(pkt[4]), sns_chk, 10'd0);
-									8'h11: din(8'h11, 12'(pkt[4]), sns_chk, 10'd0);
-									8'h12:
-									begin
-										// set mode: its bytes come in, then the end
-										dpos <= 12'd0;
-										dend <= 12'(pkt[4]);
-										if (pkt[4] == 8'd0) fin(sns_chk);
-										else
-										begin
-											bytecnt <= {8'd0, pkt[4]};
-											ireason <= 8'h00;
-											status <= {1'b0, status[6:4], 1'b1, status[2:1], sns_chk};
-											gst <= G_DOUT;
-											irq <= 1'b1;
-										end
-									end
-									8'h13:
-									begin
-										din(8'h13, 12'(pkt[4]), 1'b0, 10'd0);
-										rs_key <= sns_key; rs_asc <= sns_asc; sns_key <= 4'd0; sns_asc <= 8'h00;
-									end
-									8'h14:
-										if (ready) din(8'h14, 12'(alloc), sns_chk, pkt[1][0] ? 10'h198 : 10'h000);
-										else din(8'hF4, 12'(alloc), sns_chk, 10'd0);     // no disc: all FF
-									8'h15:
-										if (ready) din(8'h15, 12'(pkt[4]), sns_chk, 10'h330 + 10'(pkt[2]) * 10'd6);
-										else din(8'hF5, 12'(pkt[4]), sns_chk, 10'd0);   // no disc: the state, zeros
-									8'h71:
-										if (ready) begin din(8'h71, 12'd1012, 1'b0, 10'd0); dstate <= S_PAUSE; end
-										else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
-									8'h30:
-										if (ready)
-										begin
-											// FAD (or MSF when bit 0 of byte 1), count in bytes 8..10
-											rd_fad <= pkt[1][0] ? 24'(pkt[2]) * 24'd4500 + 24'(pkt[3]) * 24'd75 + 24'(pkt[4])
-											                    : {pkt[2], pkt[3], pkt[4]};
-											rd_left <= {pkt[8], pkt[9], r_wdata[7:0]};
-											buf_full <= 1'b0; dma_w <= 8'd0;
-											cd_st <= CD_NOINFO; afull <= 2'b00; adrop <= afetch;   // (audio stops)
-											status <= 8'h80;                 // BSY while the drive reads
-											gst <= features[0] ? G_DMA : G_RD;
-											if ({pkt[8], pkt[9], r_wdata[7:0]} == 24'd0) fin(1'b0);
-										end
-										else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
-									8'h20:   // CD audio: play (1 FAD, 2 MSF: start in bytes 2..4, end in 8..10, repeats in 6; 7 resume)
-										if (!ready) begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
-										else
-										begin
-											logic [23:0] a, e;
-											a = (pkt[1][2:0] == 3'd2) ? 24'(pkt[2]) * 24'd4500 + 24'(pkt[3]) * 24'd75 + 24'(pkt[4])
-											                          : {pkt[2], pkt[3], pkt[4]};
-											e = (pkt[1][2:0] == 3'd2) ? 24'(pkt[8]) * 24'd4500 + 24'(pkt[9]) * 24'd75 + 24'(r_wdata[7:0])
-											                          : {pkt[8], pkt[9], r_wdata[7:0]};
-											if (e == 24'd0) e = leadout;
-											if (pkt[1][2:0] == 3'd1 || pkt[1][2:0] == 3'd2)
-											begin
-												cd_start <= a; cd_cur <= a; cd_next <= a; cd_end <= e; cd_more <= a < e;
-												cd_rep <= pkt[6][3:0]; cd_st <= CD_PLAYING; dstate <= S_PLAY;
-												afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
-											end
-											else if (pkt[1][2:0] == 3'd7 && cd_st == CD_PAUSED)
-											begin
-												if (cd_cur > cd_end) begin cd_st <= CD_ENDED; dstate <= S_STANDBY; end
-												else begin cd_st <= CD_PLAYING; dstate <= S_PLAY; end
-											end
-											fin(1'b0);
-										end
-									8'h21:   // seek (1 FAD, 2 MSF: paused there; 3 stop, home; 4 pause)
-										if (!ready) begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
-										else
-										begin
-											logic [23:0] a;
-											a = (pkt[1][2:0] == 3'd2) ? 24'(pkt[2]) * 24'd4500 + 24'(pkt[3]) * 24'd75 + 24'(pkt[4])
-											                          : {pkt[2], pkt[3], pkt[4]};
-											if (cd_st == CD_PLAYING) cd_st <= CD_PAUSED;
-											case (pkt[1][2:0])
-												3'd1, 3'd2:
-												begin
-													dstate <= S_PAUSE;
-													cd_start <= a; cd_cur <= a; cd_next <= a; cd_more <= a < cd_end;
-													afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
-												end
-												3'd3:
-												begin
-													dstate <= S_STANDBY; cd_st <= CD_NOINFO;
-													cd_start <= 24'd150; cd_cur <= 24'd150; cd_next <= 24'd150;
-													afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
-												end
-												3'd4: dstate <= S_PAUSE;
-												default: ;
-											endcase
-											fin(1'b0);
-										end
-									8'h22:   // scan: taken, nothing done (as Flycast)
-										if (ready) fin(1'b0);
-										else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
-									8'h40:   // subcode: format 0 (100 bytes) or the Q channel (14)
-									begin
-										logic [15:0] al;
-										al = {pkt[3], pkt[4]};
-										if (pkt[1][3:0] == 4'd0) din(8'hC0, (al > 16'd100) ? 12'd100 : 12'(al), sns_chk, 10'd0);
-										else din(8'h40, (al > 16'd14) ? 12'd14 : 12'(al), sns_chk, 10'd0);
-									end
-									8'h31:
-										if (ready) begin sns_key <= 4'd5; sns_asc <= 8'h20; fin(1'b1); end
-										else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
-									default:
-									begin
-										sns_key <= 4'd5; sns_asc <= 8'h20;  // illegal request: unsupported command
-										fin(1'b1);
-									end
-								endcase
+								// the SPI command is whole: it runs a few clocks later (below), when its numbers are worked out
+								gst <= G_EXE; ex <= 3'd6;
+								status <= {1'b1, status[6:4], 1'b0, status[2:0]};   // BSY, not DRQ
 							end
 						end
 						else if (gst == G_DOUT)
@@ -701,13 +620,124 @@ module dc_gdrom #(
 					default: ;
 				endcase
 		end
+		// the SPI command, six clocks after its last word (its numbers are in the registers by then: msf_a, sp_a, ...)
+		if (gst == G_EXE)
+		begin
+			ex <= ex - 3'd1;
+			if (ex == 3'd1)
+			begin
+				gst <= G_CMD;
+					case (pkt[0])
+						8'h00: fin(busy);
+						8'h70: fin(1'b0);
+						8'h10: din(8'h10, 12'(pkt[4]), sns_chk, 10'd0);
+						8'h11: din(8'h11, 12'(pkt[4]), sns_chk, 10'd0);
+						8'h12:
+						begin
+							// set mode: its bytes come in, then the end
+							dpos <= 12'd0;
+							dend <= 12'(pkt[4]);
+							if (pkt[4] == 8'd0) fin(sns_chk);
+							else
+							begin
+								bytecnt <= {8'd0, pkt[4]};
+								ireason <= 8'h00;
+								status <= {1'b0, status[6:4], 1'b1, status[2:1], sns_chk};
+								gst <= G_DOUT;
+								irq <= 1'b1;
+							end
+						end
+						8'h13:
+						begin
+							din(8'h13, 12'(pkt[4]), 1'b0, 10'd0);
+							rs_key <= sns_key; rs_asc <= sns_asc; sns_key <= 4'd0; sns_asc <= 8'h00;
+						end
+						8'h14:
+							if (ready) din(8'h14, 12'(alloc), sns_chk, pkt[1][0] ? 10'h198 : 10'h000);
+							else din(8'hF4, 12'(alloc), sns_chk, 10'd0);     // no disc: all FF
+						8'h15:
+							if (ready) din(8'h15, 12'(pkt[4]), sns_chk, b15);
+							else din(8'hF5, 12'(pkt[4]), sns_chk, 10'd0);   // no disc: the state, zeros
+						8'h71:
+							if (ready) begin din(8'h71, 12'd1012, 1'b0, 10'd0); dstate <= S_PAUSE; end
+							else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+						8'h30:
+							if (ready)
+							begin
+								// FAD (or MSF when bit 0 of byte 1), count in bytes 8..10
+								rd_fad <= pkt[1][0] ? msf_a : {pkt[2], pkt[3], pkt[4]};
+								rd_left <= {pkt[8], pkt[9], pkt[10]};
+								buf_full <= 1'b0; dma_w <= 8'd0;
+								cd_st <= CD_NOINFO; afull <= 2'b00; adrop <= afetch;   // (audio stops)
+								status <= 8'h80;                 // BSY while the drive reads
+								gst <= features[0] ? G_DMA : G_RD;
+								if ({pkt[8], pkt[9], pkt[10]} == 24'd0) fin(1'b0);
+							end
+							else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+						8'h20:   // CD audio: play (1 FAD, 2 MSF: start in bytes 2..4, end in 8..10, repeats in 6; 7 resume)
+							if (!ready) begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+							else
+							begin
+								if (pkt[1][2:0] == 3'd1 || pkt[1][2:0] == 3'd2)
+								begin
+									cd_start <= sp_a; cd_cur <= sp_a; cd_next <= sp_a; cd_end <= sp_e; cd_more <= sp_ae;
+									cd_rep <= pkt[6][3:0]; cd_st <= CD_PLAYING; dstate <= S_PLAY;
+									afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
+								end
+								else if (pkt[1][2:0] == 3'd7 && cd_st == CD_PAUSED)
+								begin
+									if (cd_cur > cd_end) begin cd_st <= CD_ENDED; dstate <= S_STANDBY; end
+									else begin cd_st <= CD_PLAYING; dstate <= S_PLAY; end
+								end
+								fin(1'b0);
+							end
+						8'h21:   // seek (1 FAD, 2 MSF: paused there; 3 stop, home; 4 pause)
+							if (!ready) begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+							else
+							begin
+								if (cd_st == CD_PLAYING) cd_st <= CD_PAUSED;
+								case (pkt[1][2:0])
+									3'd1, 3'd2:
+									begin
+										dstate <= S_PAUSE;
+										cd_start <= sp_a; cd_cur <= sp_a; cd_next <= sp_a; cd_more <= sp_aend;
+										afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
+									end
+									3'd3:
+									begin
+										dstate <= S_STANDBY; cd_st <= CD_NOINFO;
+										cd_start <= 24'd150; cd_cur <= 24'd150; cd_next <= 24'd150;
+										afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
+									end
+									3'd4: dstate <= S_PAUSE;
+									default: ;
+								endcase
+								fin(1'b0);
+							end
+						8'h22:   // scan: taken, nothing done (as Flycast)
+							if (ready) fin(1'b0);
+							else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+						8'h40:   // subcode: format 0 (100 bytes) or the Q channel (14)
+							if (pkt[1][3:0] == 4'd0) din(8'hC0, 12'(lc0), sns_chk, 10'd0);
+							else din(8'h40, 12'(l40), sns_chk, 10'd0);
+						8'h31:
+							if (ready) begin sns_key <= 4'd5; sns_asc <= 8'h20; fin(1'b1); end
+							else begin sns_key <= 4'd2; sns_asc <= 8'h3A; fin(1'b1); end
+						default:
+						begin
+							sns_key <= 4'd5; sns_asc <= 8'h20;  // illegal request: unsupported command
+							fin(1'b1);
+						end
+					endcase
+			end
+		end
 		if (rst)
 		begin
 			gst <= G_CMD;
 			status <= 8'h00;                    // not ready yet (the spin-up)
 			busy <= 1'b1; spin <= 27'd0; after_rst <= 1'b1; has_disc <= 1'b0; dstate <= S_PAUSE; disc_start <= disc_in;
 			error <= 8'h00; ireason <= 8'h00; seccnt <= 8'h00; features <= 8'h00; drvsel <= 8'h00;
-			bytecnt <= 16'd0; pk <= 3'd0; dcmd <= 8'h00; dpos <= 12'd0; dend <= 12'd0; dbase <= 10'd0; dw <= 2'd0;
+			bytecnt <= 16'd0; pk <= 3'd0; dcmd <= 8'h00; dpos <= 12'd0; dend <= 12'd0; dbase <= 10'd0; dw <= 2'd0; ex <= 3'd0;
 			sns_key <= 4'd2; sns_asc <= 8'h04; rs_key <= 4'd0; rs_asc <= 8'h00;   // not ready, becoming ready
 			irq <= 1'b0; r_ack <= 1'b0; rq_q <= 1'b0; gd_done <= 1'b0;
 			rd_left <= '0; rd_fad <= '0; cur_fad <= '0; buf_full <= 1'b0; fetch <= 1'b0; sec_rd <= 1'b0;

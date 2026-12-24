@@ -88,17 +88,24 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 	// build (seed 4) the 81 MHz clock's worst path ran from the marks through the OR of all 256 and the priority encoder
 	// into the choice of the sector, its clear and i (+0.082 ns). Two clocks late is harmless: a sector is chosen at most
 	// once every few thousand clocks (its 512 bytes in between), and marks are only set meanwhile, except by that choice.
+	// The lowest set bit of 16 by its isolation (x & -x, a carry chain) and ORs of it, not a chain of 16 choices: a loop
+	// of ifs had come out 16 levels deep (Yosys, LUT6; 2026-12-24).
+	function automatic logic [3:0] low16(input logic [15:0] x);
+		logic [15:0] o;
+		o = x & (~x + 16'd1);
+		return {|(o & 16'hFF00), |(o & 16'hF0F0), |(o & 16'hCCCC), |(o & 16'hAAAA)};
+	endfunction
 	logic [15:0] g_any;
 	logic [3:0]  g_idx [0:15];
 	always_ff @(posedge clk) begin
+		logic [3:0] gl;
 		for (int g = 0; g < 16; g++) begin
 			g_any[g] <= |dirty[16 * g +: 16];
-			g_idx[g] <= 4'd0;
-			for (int k = 15; k >= 0; k--) if (dirty[16 * g + k]) g_idx[g] <= 4'(k);
+			g_idx[g] <= low16(dirty[16 * g +: 16]);
 		end
 		any_dirty <= |g_any;
-		first_dirty <= 8'd0;
-		for (int g = 15; g >= 0; g--) if (g_any[g]) first_dirty <= {4'(g), g_idx[g]};
+		gl = low16(g_any);
+		first_dirty <= {gl, g_idx[gl]};
 	end
 
 	assign hold = loading || mw_on;

@@ -142,3 +142,12 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
 5. El soporte en Main_MiSTer y la prueba en la placa.
 6. Audio de CD (CDDA: CD_PLAY por el AICA) y CHD: hechos en simulación (2026-12-24); falta probarlos en la placa y lo
    que pidan los juegos.
+
+## Tiempos (2026-12-24)
+
+La primera compilación de esta rama falló el reloj del sistema por unos 8 ns: el GD-ROM armaba la palabra del registro
+de datos (con una división entre 3) y ejecutaba cada comando SPI (con las conversiones MSF y sus comparaciones) en un
+solo reloj. Desde el arreglo: la lectura del registro de datos espera tres relojes (sus bytes son registros), y tras la
+última palabra del paquete el lector está ocupado (BSY, estado `G_EXE`) seis relojes mientras calcula los números del
+comando, como un lector real que tarda en tomarlo. Detalle y medidas en `docs/ESTADO.md`, "Tiempos de la fase 2".
+
