@@ -113,8 +113,10 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
   hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)
   cae en ese tiempo: la BIOS lee el estado (0) y espera, como sin disco.
-- Diferencia abierta: al terminar de girar con disco el core queda en "pausa" (0x81); Flycast arranca en "reposo" (0x82)
-  y solo pasa a pausa si el disco entra con el lector ocupado o tras 0x71.
+- Estado tras el giro (resuelto en la rama, 2026-12-24): antes el core quedaba siempre en "pausa" (0x81) y Flycast
+  arranca en "reposo" (0x82). Ahora, como Flycast (`gd_setdisc` y `GDRomschd`): reposo si el disco estaba al empezar a
+  girar (un reset con el disco puesto, o un disco metido con el lector quieto), pausa si llega mientras gira. Prueba:
+  `tb_gdrom_disc.sv` (los tres casos, y sacar el disco: 0x07).
 
 ## Orden de trabajo
 

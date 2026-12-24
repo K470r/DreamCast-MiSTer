@@ -1,4 +1,4 @@
-// tb_gdrom_disc.sv: dc_gdrom.sv con disco: el bloque de información que manda el HPS, el arranque (estado pausa,
+// tb_gdrom_disc.sv: dc_gdrom.sv con disco: el bloque de información que manda el HPS, el arranque (estado reposo,
 // formato GD-ROM), el TOC de la zona de alta densidad, la respuesta 0x71 (decodificada como lo hace la BIOS), y la
 // lectura de sectores por PIO y por DMA con un HPS y una memoria de mentira, y el audio de CD (reproducir 3 sectores
 // de la pista 2, las muestras que salen, el subcódigo durante y al final). sim/dc/run_gdrom.sh la corre.
@@ -136,7 +136,7 @@ module tb_gdrom_disc;
 		@(posedge clk); info_we <= 0; disc_in <= 1;
 		acc(0, 8'h8C, 0, q); expect8("arranque: ocupado", q, 8'h00);
 		repeat (500) @(posedge clk);
-		acc(0, 8'h8C, 0, q); expect8("con disco: pausa, GD-ROM", q, 8'h81);
+		acc(0, 8'h8C, 0, q); expect8("con disco (metido con el lector quieto): reposo, GD-ROM", q, 8'h82);
 		// TOC de la zona de alta densidad: la entrada 2 (pista 3)
 		b = '{8'h14, 8'h01, 8'h00, 8'h01, 8'h98, 0, 0, 0, 0, 0, 0, 0};
 		packet12(b);
@@ -258,6 +258,22 @@ module tb_gdrom_disc;
 			expect8("subcódigo: FAD (alto)", sc[12], 8'h02);
 			expect8("subcódigo: FAD (bajo)", sc[13], 8'h5A);
 		end
+		// el disco sacado y vuelto a meter con el lector quieto: gira de nuevo y queda en reposo (0x82), como Flycast
+		disc_in <= 0; repeat (600) @(posedge clk);
+		acc(0, 8'h8C, 0, q); expect8("sin disco tras sacarlo", q, 8'h07);
+		disc_in <= 1; repeat (20) @(posedge clk);
+		acc(0, 8'h8C, 0, q); expect8("disco metido: ocupado", q, 8'h00);
+		repeat (600) @(posedge clk);
+		acc(0, 8'h8C, 0, q); expect8("disco metido: reposo, GD-ROM", q, 8'h82);
+		// un reset con el disco puesto: reposo al terminar de girar; un disco que llega mientras gira: pausa
+		rst <= 1; repeat (3) @(posedge clk); rst <= 0;
+		repeat (600) @(posedge clk);
+		acc(0, 8'h8C, 0, q); expect8("reset con disco: reposo", q, 8'h82);
+		disc_in <= 0; repeat (600) @(posedge clk);
+		rst <= 1; repeat (3) @(posedge clk); rst <= 0;
+		repeat (50) @(posedge clk); disc_in <= 1;
+		repeat (600) @(posedge clk);
+		acc(0, 8'h8C, 0, q); expect8("disco llegado durante el giro: pausa", q, 8'h81);
 		if (areads != 3) begin $display("FALLA: %0d sectores de audio pedidos, se esperaban 3", areads); errors++; end
 		if (errors == 0) $display("dc_gdrom con disco: todo bien"); else $display("dc_gdrom con disco: %0d fallas", errors);
 		$finish;

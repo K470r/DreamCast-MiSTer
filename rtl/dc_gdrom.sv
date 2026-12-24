@@ -34,11 +34,13 @@
 //
 // After a reset the drive is busy for BUSY_CLKS (one second), as a drive spinning up after power-on (2026-12-24): the
 // state reads 0 (busy) and the status 0x00 (not even DRDY), the sense 2 / 0x04 (not ready, becoming ready); then the
-// state 1 (pause) with a disc or 7 (no disc), and the sense 6 / 0x29 (power-on reset). The BIOS plays its boot
+// state 2 (standby) with a disc that was there when the spin-up began, 1 (pause) with one that came in during it, or 7
+// (no disc), and the sense 6 / 0x29 (power-on reset). That is Flycast's (gdromv3.cpp gd_setdisc: standby, or pause when
+// the disc comes with the drive busy; GDRomschd: standby at the end of the busy time). The BIOS plays its boot
 // animation and music while the drive is busy; with the drive ready and empty at once it skipped both (the first board
 // test: the logo complete at once, no music). Flycast does the same (imgread/common.cpp initDrive and
 // discSwapCallback, a second at the SH-4's 200 MHz). A disc put in or taken out later spins the drive up again, with
-// the sense 6 / 0x28 (medium changed) after.
+// the sense 6 / 0x28 (medium changed) after, and the disc put in reads standby.
 //
 // CD audio (CDDA): play takes a start, an end (0: the disc's end) and repeats (15: for ever); the drive reads the
 // sectors' 2352 bytes (588 stereo samples of 16 bits, 44.1 kHz) into one of two halves of an 8 KB buffer while the other
@@ -118,6 +120,7 @@ module dc_gdrom #(
 	logic        busy;                  // spinning up
 	logic [26:0] spin;
 	logic        after_rst;             // the spin-up after a reset (not after a disc change)
+	logic        disc_start;            // a disc was there when the spin-up began (standby after it; else pause)
 	logic        disc_q;
 	logic        has_disc;              // the disc the drive spun up with
 	logic [3:0]  dstate;                // its state once spun up
@@ -375,13 +378,14 @@ module dc_gdrom #(
 			spin <= spin + 27'd1;
 			if (spin == 27'(BUSY_CLKS - 1))
 			begin
-				busy <= 1'b0; has_disc <= disc_in; dstate <= S_PAUSE;
+				busy <= 1'b0; has_disc <= disc_in; dstate <= (disc_in && disc_start) ? S_STANDBY : S_PAUSE;
 				sns_key <= 4'd6; sns_asc <= after_rst ? 8'h29 : 8'h28; after_rst <= 1'b0;
 			end
 		end
 		else if (disc_in != disc_q)
 		begin
 			busy <= 1'b1; spin <= 27'd0; sns_key <= 4'd2; sns_asc <= 8'h04; has_disc <= 1'b0; rd_left <= '0;
+			disc_start <= disc_in;
 			cd_st <= CD_NOINFO; afull <= 2'b00; adrop <= afetch;
 		end
 
@@ -701,7 +705,7 @@ module dc_gdrom #(
 		begin
 			gst <= G_CMD;
 			status <= 8'h00;                    // not ready yet (the spin-up)
-			busy <= 1'b1; spin <= 27'd0; after_rst <= 1'b1; has_disc <= 1'b0; dstate <= S_PAUSE;
+			busy <= 1'b1; spin <= 27'd0; after_rst <= 1'b1; has_disc <= 1'b0; dstate <= S_PAUSE; disc_start <= disc_in;
 			error <= 8'h00; ireason <= 8'h00; seccnt <= 8'h00; features <= 8'h00; drvsel <= 8'h00;
 			bytecnt <= 16'd0; pk <= 3'd0; dcmd <= 8'h00; dpos <= 12'd0; dend <= 12'd0; dbase <= 10'd0; dw <= 2'd0;
 			sns_key <= 4'd2; sns_asc <= 8'h04; rs_key <= 4'd0; rs_asc <= 8'h00;   // not ready, becoming ready
