@@ -4,6 +4,17 @@
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <strings.h>
+// CHD with libchdr: asked for (the simulator's build.sh, when libchdr is installed) or inside Main_MiSTer
+// (support/dreamcast/, next to Main_MiSTer's lib/libchdr)
+#if !defined(DC_DISC_CHD) && defined(__has_include)
+#if __has_include("../../lib/libchdr/include/libchdr/chd.h")
+#define DC_DISC_CHD
+#endif
+#endif
+#ifdef DC_DISC_CHD
+#include <libchdr/chd.h>
+#endif
 
 static std::string dir_of(const std::string& p)
 {
@@ -21,9 +32,31 @@ static uint64_t file_size(const std::string& p)
 	return n < 0 ? 0 : (uint64_t)n;
 }
 
+bool DcDisc::open(const std::string& path, std::string* err)
+{
+	const size_t dot = path.find_last_of('.');
+	const std::string ext = dot == std::string::npos ? std::string() : path.substr(dot);
+	if (!strcasecmp(ext.c_str(), ".gdi")) return open_gdi(path, err);
+	if (!strcasecmp(ext.c_str(), ".chd")) return open_chd(path, err);
+	if (err) *err = "not a .gdi or .chd";
+	return false;
+}
+
+void DcDisc::close()
+{
+#ifdef DC_DISC_CHD
+	if (chd) chd_close((chd_file*)chd);
+#endif
+	chd = nullptr;
+	tracks.clear();
+	is_gd = false;
+	hunk.clear();
+	hunk_num = -1;
+}
+
 bool DcDisc::open_gdi(const std::string& path, std::string* err)
 {
-	tracks.clear();
+	close();
 	std::ifstream in(path);
 	if (!in) { if (err) *err = "cannot open " + path; return false; }
 	int count = 0;
@@ -49,6 +82,7 @@ bool DcDisc::open_gdi(const std::string& path, std::string* err)
 		const uint64_t bytes = file_size(t.file);
 		if (!bytes) { if (err) *err = "missing " + t.file; tracks.clear(); return false; }
 		t.sectors = (uint32_t)((bytes - (t.offset < bytes ? t.offset : bytes)) / t.size);
+		t.end = t.fad + t.sectors;
 		tracks.push_back(t);
 	}
 	if ((int)tracks.size() != count || count == 0) { if (err) *err = "track count"; tracks.clear(); return false; }
@@ -58,9 +92,82 @@ bool DcDisc::open_gdi(const std::string& path, std::string* err)
 	return true;
 }
 
+// CHD: the tracks from the CD metadata chdman writes ('CHGD' for a GD-ROM, 'CHT2' or 'CHTR' for a CD). Each track's
+// frames lie in the file one after the other, each track padded to a multiple of 4 frames. Its sectors on the disc
+// follow from FAD 150 by FRAMES (plus PREGAP when the pregap isn't in the file: PGTYPE without a leading V) and
+// POSTGAP. chdman now fills a GDI's gaps (FRAMES then counts the empty sectors up to the next track, as PAD says); an
+// older GD-ROM CHD doesn't, so its track 3 is moved to FAD 45150, the start of the high density area.
+bool DcDisc::open_chd(const std::string& path, std::string* err)
+{
+	close();
+#ifndef DC_DISC_CHD
+	if (err) *err = "built without CHD (DC_DISC_CHD)";
+	(void)path;
+	return false;
+#else
+	chd_file* f = nullptr;
+	if (chd_open(path.c_str(), CHD_OPEN_READ, nullptr, &f) != CHDERR_NONE) { if (err) *err = "cannot open " + path; return false; }
+	chd = f;
+	const chd_header* h = chd_get_header(f);
+	hunk_bytes = h->hunkbytes;
+	hunk_units = h->unitbytes ? h->hunkbytes / h->unitbytes : 0;
+	if (h->unitbytes != 2448 || !hunk_units) { if (err) *err = "not a CD CHD"; close(); return false; }
+	uint32_t tag = GDROM_TRACK_METADATA_TAG;
+	char meta[256];
+	uint32_t len = 0;
+	if (chd_get_metadata(f, tag, 0, meta, sizeof(meta) - 1, &len, nullptr, nullptr) != CHDERR_NONE)
+	{
+		tag = CDROM_TRACK_METADATA2_TAG;
+		if (chd_get_metadata(f, tag, 0, meta, sizeof(meta) - 1, &len, nullptr, nullptr) != CHDERR_NONE)
+		{
+			tag = CDROM_TRACK_METADATA_TAG;
+			if (chd_get_metadata(f, tag, 0, meta, sizeof(meta) - 1, &len, nullptr, nullptr) != CHDERR_NONE)
+			{ if (err) *err = "no track list"; close(); return false; }
+		}
+	}
+	is_gd = tag == GDROM_TRACK_METADATA_TAG;
+	uint32_t fad = 150, frame = 0;
+	for (uint32_t i = 0; ; i++)
+	{
+		if (chd_get_metadata(f, tag, i, meta, sizeof(meta) - 1, &len, nullptr, nullptr) != CHDERR_NONE) break;
+		meta[len < sizeof(meta) ? len : sizeof(meta) - 1] = 0;
+		int num = 0, frames = 0, pad = 0, pregap = 0, postgap = 0;
+		char type[256] = {}, sub[256] = {}, pgtype[256] = {}, pgsub[256] = {};   // as long as meta
+		int got;
+		if (tag == GDROM_TRACK_METADATA_TAG)
+			got = sscanf(meta, GDROM_TRACK_METADATA_FORMAT, &num, type, sub, &frames, &pad, &pregap, pgtype, pgsub, &postgap);
+		else if (tag == CDROM_TRACK_METADATA2_TAG)
+			got = sscanf(meta, CDROM_TRACK_METADATA2_FORMAT, &num, type, sub, &frames, &pregap, pgtype, pgsub, &postgap);
+		else
+			got = sscanf(meta, CDROM_TRACK_METADATA_FORMAT, &num, type, sub, &frames);
+		if (got < 4 || frames <= 0) { if (err) *err = std::string("bad track: ") + meta; close(); return false; }
+		DcTrack t;
+		t.number = num;
+		const bool audio = !strcmp(type, "AUDIO");
+		t.ctrl = audio ? 0 : 4;
+		t.size = !strcmp(type, "MODE1") || !strcmp(type, "MODE2_FORM1") ? 2048 : 2352;
+		if (t.size == 2352 && !audio && strcmp(type, "MODE1_RAW")) { if (err) *err = std::string("track type ") + type; close(); return false; }
+		const bool pg_in_file = pgtype[0] == 'V';
+		if (is_gd && num == 3 && fad < 45150) fad = 45150;
+		t.fad = fad + (uint32_t)pregap;                                   // index 1
+		t.chd_frame = frame + (pg_in_file ? (uint32_t)pregap : 0);
+		t.sectors = (uint32_t)frames - (pg_in_file ? (uint32_t)pregap : 0);
+		// a gap chdman filled up to the next track (its PAD, more than the 4-frame alignment) isn't the track's data
+		t.end = t.fad + t.sectors - ((is_gd && pad > 3 && (uint32_t)pad < t.sectors) ? (uint32_t)pad : 0);
+		tracks.push_back(t);
+		fad = t.fad + t.sectors + (uint32_t)postgap;
+		frame += ((uint32_t)frames + 3) & ~3u;
+	}
+	if (tracks.empty()) { if (err) *err = "no tracks"; close(); return false; }
+	for (const DcTrack& t : tracks) if (t.fad >= 45150) is_gd = true;
+	hunk.assign(hunk_bytes, 0);
+	return true;
+#endif
+}
+
 uint32_t DcDisc::leadout() const
 {
-	return tracks.empty() ? 150 : tracks.back().fad + tracks.back().sectors;
+	return tracks.empty() ? 150 : tracks.back().end;
 }
 
 static void entry(uint8_t* p, int ctrl, uint32_t fad)
@@ -93,7 +200,7 @@ void DcDisc::info(uint8_t out[DC_DISC_INFO_SIZE]) const
 		}
 		entry(toc + 99 * 4, tracks[first].ctrl, (uint32_t)tracks[first].number << 16);
 		entry(toc + 100 * 4, tracks[last].ctrl, (uint32_t)tracks[last].number << 16);
-		entry(toc + 101 * 4, 4, tracks[last].fad + tracks[last].sectors);   // the lead-out: control 4 (as the drive answers)
+		entry(toc + 101 * 4, 4, tracks[last].end);   // the lead-out: control 4 (as the drive answers)
 	}
 	// sessions: a GD-ROM has two (tracks 1.. at 150, and the high density area); a CD one
 	uint8_t* ses = out + 0x330;
@@ -127,14 +234,34 @@ static bool read_at(const std::string& file, uint64_t off, uint8_t* out, size_t 
 	return ok;
 }
 
+// n bytes from byte off of the sector fad of track t, as the image keeps it (a GDI's file, or a CHD frame)
+bool DcDisc::read_raw(const DcTrack* t, uint32_t fad, uint64_t off, uint8_t* out, size_t n) const
+{
+	if (!chd) return read_at(t->file, t->offset + (uint64_t)(fad - t->fad) * t->size + off, out, n);
+#ifdef DC_DISC_CHD
+	const uint32_t unit = t->chd_frame + (fad - t->fad);
+	const int64_t hn = unit / hunk_units;
+	if (hn != hunk_num)
+	{
+		if (chd_read((chd_file*)chd, (uint32_t)hn, hunk.data()) != CHDERR_NONE) { hunk_num = -1; return false; }
+		hunk_num = hn;
+	}
+	memcpy(out, hunk.data() + (size_t)(unit % hunk_units) * 2448 + off, n);
+	if (!(t->ctrl & 4))                                  // CHD audio: big-endian samples; give them as a GDI has them
+		for (size_t i = 0; i + 1 < n; i += 2) { const uint8_t b = out[i]; out[i] = out[i + 1]; out[i + 1] = b; }
+	return true;
+#else
+	return false;
+#endif
+}
+
 bool DcDisc::read2048(uint32_t fad, uint8_t* out) const
 {
 	memset(out, 0, 2048);
 	const DcTrack* t = find(fad);
 	if (!t) return false;
-	uint64_t off = t->offset + (uint64_t)(fad - t->fad) * t->size;
-	if (t->size == 2352 && (t->ctrl & 4)) off += 16;    // a raw data sector: sync and header first
-	return read_at(t->file, off, out, 2048);
+	// a raw data sector: sync and header first
+	return read_raw(t, fad, (t->size == 2352 && (t->ctrl & 4)) ? 16 : 0, out, 2048);
 }
 
 bool DcDisc::read2352(uint32_t fad, uint8_t* out) const
@@ -142,6 +269,6 @@ bool DcDisc::read2352(uint32_t fad, uint8_t* out) const
 	memset(out, 0, 2352);
 	const DcTrack* t = find(fad);
 	if (!t) return false;
-	if (t->size == 2352) return read_at(t->file, t->offset + (uint64_t)(fad - t->fad) * 2352, out, 2352);
-	return read_at(t->file, t->offset + (uint64_t)(fad - t->fad) * 2048, out + 16, 2048);
+	if (t->size == 2352) return read_raw(t, fad, 0, out, 2352);
+	return read_raw(t, fad, 0, out + 16, 2048);
 }

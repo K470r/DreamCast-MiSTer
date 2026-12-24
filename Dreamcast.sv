@@ -93,7 +93,7 @@ wire        fs_int = (ar == 2'd1) && (scale_sel != 3'd0) && (HDMI_WIDTH != 12'd0
 // Atomiswave core's: the HDMI deinterlace, Aspect ratio and Scale lines, video_freak, and the scandoubler (31 kHz VGA).
 localparam CONF_STR = {
 	"Dreamcast;;",
-	"S0,GDI,Load disc;",                  // (Main_MiSTer's Dreamcast support reads it: docs/fase2-gdrom.md)
+	"S0,GDICHD,Load disc;",                  // (Main_MiSTer's Dreamcast support reads it: docs/fase2-gdrom.md)
 	"-;",
 	"O[2],Video,480i,240p;",
 	"D1O[3],480i fields,Normal,Swapped;",

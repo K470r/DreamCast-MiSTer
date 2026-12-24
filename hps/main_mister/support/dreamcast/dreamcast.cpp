@@ -45,8 +45,7 @@ void dreamcast_mount_cd(int index, const char* filename)
 	if (filename && filename[0])
 	{
 		std::string err;
-		const char* ext = strrchr(filename, '.');
-		if (ext && !strcasecmp(ext, ".gdi") && disc.open_gdi(getFullPath(filename), &err))
+		if (disc.open(getFullPath(filename), &err))
 		{
 			disc.info(info);
 			printf("Dreamcast: %s, %d tracks, %s\n", filename, (int)disc.track_list().size(), disc.gdrom() ? "GD-ROM" : "CD");
@@ -56,7 +55,7 @@ void dreamcast_mount_cd(int index, const char* filename)
 		printf("Dreamcast: cannot open %s: %s\n", filename, err.c_str());
 	}
 	// no disc: the block with byte 0x343 = 0, the image's size 0
-	disc = DcDisc();
+	disc.close();
 	send_disc(index, info, 0);
 }
 

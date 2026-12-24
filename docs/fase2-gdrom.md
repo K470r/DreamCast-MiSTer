@@ -76,6 +76,14 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
 - `holly_sb.sv`: SB_GDSTARD (0x5F74F4) y SB_GDLEND (0x5F74F8), de solo lectura. La BIOS lee GDLEND tras cada lectura
   del disco (en Flycast: 0x3800, 0x4800, 0x800...). Se llevan por DMA: la dirección de inicio y 0 al empezar, la dirección
   más el largo y el largo al terminar (Flycast además los mueve por tramos de hasta 10 KB a mitad de la transferencia).
+- CHD: `DcDisc::open_chd` (libchdr) lee los metadatos de pistas de chdman ('CHGD' de GD-ROM, 'CHT2'/'CHTR' de CD):
+  las pistas van seguidas en el archivo, cada una rellenada a múltiplo de 4 cuadros de 2448 bytes; el audio va con las
+  muestras en big-endian y se da vuelta. El chdman nuevo (0.264) llena los huecos de un GDI (la pista 1 llega hasta la 2,
+  la 2 hasta la 3 en FAD 45150...; PAD dice cuánto es relleno), así que el final de cada pista para el TOC descuenta ese
+  relleno; un CHD viejo de GD-ROM sin relleno lleva su pista 3 a FAD 45150. Con el disco de prueba pasado a CHD
+  (`chdman createcd`) da el mismo bloque de información y los mismos 2352 bytes en los 8413 sectores del GDI
+  (`hps/dc_disc_test.cpp`). En Main_MiSTer el CHD sale solo (usa su lib/libchdr); el simulador lo lee si está
+  libchdr-dev. El OSD acepta GDI y CHD.
 - Tiempos del arranque con disco en Flycast (ciclos del SH-4 a 200 MHz): la BIOS saluda al lector a los 0,08 s (EF dos
   veces, luego paquetes A0) y lo lee de verdad desde los 8,85 s, con la animación ya hecha; el título del juego sale
   hacia el cuadro 600-750. En el core el lector está ocupado el primer segundo, así que el saludo de los 0,65 s (campo 39)

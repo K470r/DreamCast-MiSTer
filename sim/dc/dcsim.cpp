@@ -311,7 +311,7 @@ static void usage()
 "  --trace-pc a b    cada PC retirado en los campos [a,b)        --trace-regs a b  accesos a registros en [a,b)\n"
 "  --fst a b         ondas FST en los campos [a,b) (solo binario dcsim_trace)\n"
 "  --dump n zona     vuelca main|vram|snd|flash|all en el campo n\n"
-"  --gdi f           un disco GDI en el lector (hps/dc_disc.cpp hace de Main_MiSTer)\n"
+"  --gdi f           un disco GDI o CHD en el lector (hps/dc_disc.cpp hace de Main_MiSTer)\n"
 "  --stats n         informe de velocidad cada n campos (30)\n"
 "  --until texto     termina cuando el SCIF imprime una línea con ese texto (pruebas)\n"
 "  --after n         con --until: sigue n campos más (para ver la imagen que queda)\n"
@@ -391,7 +391,7 @@ int main(int argc, char** argv)
 	if (!gdiF.empty())
 	{
 		std::string e;
-		if (!disc.open_gdi(gdiF, &e)) { fprintf(stderr, "disco: %s\n", e.c_str()); return 2; }
+		if (!disc.open(gdiF, &e)) { fprintf(stderr, "disco: %s\n", e.c_str()); return 2; }
 		discInfo.resize(DC_DISC_INFO_SIZE); disc.info(discInfo.data());
 		for (auto& tr : disc.track_list()) printf("disco: pista %d FAD %u, %u sectores de %d bytes%s\n", tr.number, tr.fad, tr.sectors, tr.size, tr.ctrl & 4 ? "" : " (audio)");
 	}

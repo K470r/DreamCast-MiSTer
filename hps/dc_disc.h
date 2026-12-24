@@ -2,8 +2,8 @@
 // block the core keeps (the drive's TOC and session answers, built here) and the data of a sector by its FAD.
 // Shared by the simulator (sim/dc/dcsim.cpp) and, later, by Main_MiSTer's Dreamcast support. Own code (GPL-3).
 //
-// Images: GDI (a text list of tracks: number, LBA, type 4 data or 0 audio, sector size 2048 or 2352, file, offset).
-// CHD comes later (Main_MiSTer has libchdr).
+// Images: GDI (a text list of tracks: number, LBA, type 4 data or 0 audio, sector size 2048 or 2352, file, offset)
+// and CHD (chdman createcd of a GDI or a CD; read with libchdr: built in with DC_DISC_CHD, or by itself in Main_MiSTer).
 //
 // How the core asks (Dreamcast.sv): the disc is hps_io's image 0, blocks of 512 bytes, four a request: block FAD * 4
 // carries the 2048 bytes of FAD (read2048). The information block goes once by ioctl, index 0x80, when the disc is
@@ -28,15 +28,26 @@ struct DcTrack {
 	int      number = 0;
 	uint32_t fad = 0;           // first sector
 	uint32_t sectors = 0;
+	uint32_t end = 0;           // where the track's data ends, for the lead-out in the TOC (a CHD's gap fill aside)
 	int      ctrl = 4;          // 4 data, 0 audio
 	int      size = 2048;       // bytes per sector in the file
 	std::string file;
 	uint64_t offset = 0;        // bytes before the first sector in the file
+	uint32_t chd_frame = 0;     // CHD: the unit of the track's first sector (fad); data sectors with no header when
+	                            // size is 2048, raw 2352-byte frames otherwise (audio with its samples big-endian)
 };
 
 class DcDisc {
 public:
+	DcDisc() = default;
+	DcDisc(const DcDisc&) = delete;
+	DcDisc& operator=(const DcDisc&) = delete;
+	~DcDisc() { close(); }
 	bool open_gdi(const std::string& path, std::string* err = nullptr);
+	bool open_chd(const std::string& path, std::string* err = nullptr);   // false with no DC_DISC_CHD
+	// by the name's ending: .gdi or .chd
+	bool open(const std::string& path, std::string* err = nullptr);
+	void close();
 	bool is_open() const { return !tracks.empty(); }
 	// the block above
 	void info(uint8_t out[DC_DISC_INFO_SIZE]) const;
@@ -50,6 +61,11 @@ public:
 	uint32_t leadout() const;
 private:
 	const DcTrack* find(uint32_t fad) const;
+	bool read_raw(const DcTrack* t, uint32_t fad, uint64_t off, uint8_t* out, size_t n) const;
 	std::vector<DcTrack> tracks;
 	bool is_gd = false;
+	void* chd = nullptr;                    // chd_file*
+	uint32_t hunk_bytes = 0, hunk_units = 0;
+	mutable std::vector<uint8_t> hunk;      // the last hunk read
+	mutable int64_t hunk_num = -1;
 };

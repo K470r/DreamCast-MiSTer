@@ -23,10 +23,12 @@ if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trac
 mkdir -p $B
 SH4="$(ls $R/sh4/*_pkg.sv) $R/sh4_fpu.sv $R/sh4_fvec.sv $(ls $R/sh4/*.sv | grep -v _pkg.sv | tr '\n' ' ')"
 cp $R/fsca_quarter.hex $B/
+# discos CHD (hps/dc_disc.cpp) si está libchdr (Ubuntu: libchdr-dev); sin ella, solo GDI
+if pkg-config --exists libchdr 2>/dev/null; then CHDC="-DDC_DISC_CHD $(pkg-config --cflags libchdr)"; CHDL="$(pkg-config --libs libchdr)"; else CHDC=""; CHDL=""; echo "sin libchdr: el simulador lee solo GDI"; fi
 verilator --cc --exe --build -j ${VJ:-4} -O3 --sv $VD $TR ${SAVABLE:+--savable} --threads $THREADS --timescale 1ns/1ps \
 	-Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-PINMISSING ${VWAIVE:-} \
 	$S/../sh4/hs3/verilator_waivers.vlt -I$R --top-module tb_dc_top -Mdir $B -o $EXE \
-	-CFLAGS "-I$S/inc -I$S/../common -I$S/../../hps -O2 -std=c++17 $CD" -LDFLAGS "-lz ${TRACE:+-llz4}" \
+	-CFLAGS "$CHDC -I$S/inc -I$S/../common -I$S/../../hps -O2 -std=c++17 $CD" -LDFLAGS "-lz ${TRACE:+-llz4} $CHDL" \
 	$R/aw_pkg.sv $SH4 $R/afifo.sv $R/sh4_l2.sv $R/cpu_bridge.sv $R/aw_bus.sv $R/fsca_unit.sv \
 	$R/holly_sb.sv $R/holly_ch2.sv $R/holly_maple.sv $R/holly_g2dma.sv $EXTRA \
 	$R/bg_bias.sv $R/holly_pvr.sv $R/ta_fifo.sv $R/vram_snap.sv $R/dbg_log.sv $R/aw2d_lb.sv $R/aw2d_wcomb.sv $R/aw2d_core.sv \
