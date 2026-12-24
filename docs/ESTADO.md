@@ -18,8 +18,8 @@ git" al final).
 - **En Quartus 17.0.2 Lite** el core cabe (93-94 % de ALMs, 91 % de bloques de RAM, 76-79 % de DSP). Los tiempos fallan
   por poco en el reloj de la CPU (firmado a 73,6 MHz) y en el del sistema (81 MHz); da20a06 acorta las tres rutas que
   fallaban; medido, la CPU empeoró. Con 4bbe6af y de30cb1 (los arreglos de sus rutas) la mejor semilla deja la CPU en
-  −0,164 ns y el reloj de 81 MHz cumple en otra (+0,126 ns); el arreglo siguiente (el error de dirección calculado
-  aparte del sumador) está por medir.
+  −0,164 ns y el reloj de 81 MHz cumple en otra (+0,126 ns). Con 8bf4eea (el error de dirección calculado aparte del
+  sumador) la semilla 4 cumple todos los tiempos por primera vez (CPU +0,348 ns, sistema +0,082 ns; 2026-12-24).
 - **Primera prueba en placa (2026-12-24)**: el .rbf de la semilla 2 de de30cb1 arranca en el MiSTer del dueño, por
   SCART RGB a un televisor CRT de 15 kHz. Se ven la carga de boot0.rom, el logo, la pantalla de fecha y hora
   (11/27/1998 00:00), el mando responde, la BIOS guarda la fecha y arranca de nuevo, y llega al menú con sus cuatro
@@ -32,7 +32,7 @@ git" al final).
 |---|---|---|
 | 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador y en la placa (2026-12-24); falta la animación de arranque |
 | 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c) y probada en el simulador: primer arranque, segundo arranque y reset del OSD |
-| 1c | Cerrar tiempos en Quartus | En curso: con de30cb1 la mejor semilla falla por 0,164 ns en la CPU; el arreglo siguiente, por medir |
+| 1c | Cerrar tiempos en Quartus | Cumple con 8bf4eea, semilla 4 (+0,348 ns CPU, +0,082 ns sistema, 2026-12-24); el margen del sistema es poco |
 | 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | Por empezar (plan en `docs/dreamcast.md`) |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
 | 4 | Rendimiento, HDMI y 31 kHz | Por empezar |
@@ -107,6 +107,10 @@ Informes en la carpeta del proyecto, `quartus-2026-12-22/` (y `quartus-2026-12-2
 | de30cb1, semilla 2 | | | | −0,184 ns (TNS −0,7) | −0,005 ns |
 | de30cb1, semilla 3 | | | | −0,245 ns (TNS −1,2) | **+0,126 ns** |
 | de30cb1, semilla 4 | | | | −0,336 ns (TNS −2,6) | −0,167 ns |
+| 8bf4eea, semilla 1 | | | | −0,307 ns | −0,586 ns |
+| 8bf4eea, semilla 2 | | | | **+0,192 ns** | −0,174 ns |
+| 8bf4eea, semilla 3 | | | | **+0,087 ns** | −0,235 ns |
+| 8bf4eea, semilla 4 | | | | **+0,348 ns** | **+0,082 ns** (cumple todo) |
 
 El informe trae una sola esquina (lenta, 1100 mV, 100 °C). Hold, recuperación y lo demás cumplen. En NAOMI la misma CPU
 varió de −0,69 a +0,44 ns solo con la semilla (`docs/naomi_origen.md`).
@@ -194,6 +198,19 @@ Rutas de la semilla 4 de de30cb1 (`quartus-2026-12-24/`, los ocho informes), le�
 - CPU, −0,006 ns: `ifid.inst` a `ifid.pc` (la carga de IF/ID), casi resuelta.
 - Sistema, −0,167 ns: rutas del autor en la PVR (`aw2d_core|ctl` a la RAM de `aw2d_tex`; `emu|hold` por `nv_own` y el
   árbitro a `n_rq`; `rq_wp` a `rsel`); cumple en la semilla 3. Se deja.
+
+Semillas de 8bf4eea (`quartus-2026-12-24b/`, quinto bloque de `semillas.txt` y los informes de la semilla 4; el dueño
+hizo `git pull` la noche del 2026-12-23, así que es 8bf4eea, sin la animación de c9e4e47; faltan los dos
+`detalle_por_destino`), leídas el 2026-12-24: la semilla 4 cumple en todos los relojes (setup, hold, recovery, removal,
+ancho de pulso; los informes de rutas negativas dicen "Nothing to report"). Lo más justo:
+
+- Sistema, +0,082 ns: en `dc_flash_sd` de las marcas de sectores sucios (`dirty[27]`, `dirty[106]`, `dirty[24]`...) a
+  `i[3]`, `i[4]` y `dirty[58]`: el OR de las 256 marcas y el codificador de prioridad del primer sector sucio, en el
+  mismo reloj que la elección del sector, su borrado y la puesta a cero de `i`. Después la PVR (`sr_bg_v` a `rdcnt`,
+  +0,307) y CH2 (`yph` a `fw_addr`, +0,342).
+- CPU, +0,348 ns: `fpscr_r[20]` a `ifid.pc[5]`; después las escrituras del tag de la caché de operandos (+0,378).
+
+Arreglo de la ruta de `dirty[]` en la rama `claude/fase2` (ver `docs/fase2-gdrom.md`); entra en la compilación siguiente.
 
 Arreglo (commit siguiente a 60de64f), exacto: un gemelo de los dos bits bajos de la suma del AGU (`ea_lo`, con `keep`),
 hecho con las mismas entradas que `agu.sv` (la base o el PC de búsqueda según `i_USE_BASE`; el sumando cuando `en`, si
@@ -360,7 +377,7 @@ Todos en la carpeta del proyecto `dreamcast-fpga/` (fuera del repositorio; **nun
 - `bios/`: el volcado de la BIOS y de la flash del dueño (`dc_boot.bin.gz`, `dc_flash.bin`).
 - `discos/`: un disco de prueba (GDI en zip, homebrew) para la fase 2.
 - `capturas/`: las capturas del simulador de la tabla de arriba.
-- `quartus-2026-12-22/`: los informes de Quartus del dueño (y `semilla4/`); `quartus-2026-12-23/`: las semillas de da20a06 y `semilla4/` con sus seis informes de rutas; `quartus-2026-12-23b/`: las semillas de 4bbe6af (el `semillas.txt` trae las tres pasadas seguidas) y los ocho informes de su semilla 4; `quartus-2026-12-24/`: lo mismo para de30cb1 (cuarto bloque de `semillas.txt`).
+- `quartus-2026-12-22/`: los informes de Quartus del dueño (y `semilla4/`); `quartus-2026-12-23/`: las semillas de da20a06 y `semilla4/` con sus seis informes de rutas; `quartus-2026-12-23b/`: las semillas de 4bbe6af (el `semillas.txt` trae las tres pasadas seguidas) y los ocho informes de su semilla 4; `quartus-2026-12-24/`: lo mismo para de30cb1 (cuarto bloque de `semillas.txt`); `quartus-2026-12-24b/`: 8bf4eea (quinto bloque, y siete informes de su semilla 4).
 - `Dreamcast_MiSTer.bundle`: respaldo completo del repositorio (git bundle, se actualiza con cada entrega).
 - `investigacion-repos-2026-12-18.md`: las notas originales de la investigación (copiadas en `docs/investigacion-inicial.md`).
 
