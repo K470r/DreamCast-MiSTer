@@ -350,9 +350,39 @@ Sin quitar funciones:
 | Opción | Rama | Ahorro esperado | Riesgo |
 |---|---|---|---|
 | Empaquetar más registros (`ALM_REGISTER_PACKING_EFFORT HIGH`) | `claude/fase2-area` | medido: unos 10 LAB (4.216 de 4.191, 2026-12-25; no cabe) | tiempos |
-| Lo anterior y sin duplicación del Fitter (`PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION OFF`, `ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION AUTO`) | `claude/fase2-area2` | además parte de las 3.500 ALUT creadas | tiempos, más que la anterior: esas opciones son las que dieron +0,082 ns |
+| Lo anterior y sin duplicación del Fitter (`PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION OFF`, `ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION AUTO`) | `claude/fase2-area2` | medido: nada (41.824 ALM, 4.228 LAB, semilla 2, 2026-12-25; las mismas 61.963 ALUT y 35.282 registros que 6b62a0e: el Fitter no duplicaba registros; los 534 duplicados son del empaquetado) | ninguno: no cambia el ajuste |
 | GD-ROM: posiciones de 20 bits (un FAD de GD-ROM cabe: máximo 549.150) y una sola conversión MSF | `claude/fase2-recorte2` (ca4d3a8, b275ab1); con la variante 2 del Fitter: `claude/fase2-area2-recorte` | Yosys: 3.583 a 3.223 LUT y 1.185 a 1.069 registros en `dc_gdrom`, 2 multiplicadores menos; en Quartus quizá 150-250 ALM | el comando SPI corre un reloj más tarde (siete tras su última palabra); un byte 2 por encima de 0F o un minuto por encima de 232 (fuera de cualquier disco) pierde sus bits altos |
 | Memorias en LAB (MLAB) a bloques M10K | no se hace | unos 10 ALM por memoria; casi todas se leen sin registro (el SH-4, `aw_bus`) y no pueden pasar | poco ahorro |
+
+### De dónde salen las ALUT que añade el Fitter (2026-12-25)
+
+Informe del ajuste de `claude/fase2-area2` (semilla 2; `dreamcast-fpga/quartus-2026-12-25-area2/Dreamcast.fit.rpt.gz`):
+la síntesis deja 58.487 ALUT y el Fitter usa 61.963 (+3.476; por entradas: +1.919 de 6, +927 de 5, +758 de 3 o menos),
+con 516 registros menos. Todo es síntesis física "por rendimiento" (5.093 celdas modificadas, 4.450 registros
+movidos, 2.116 creadas, 1.984 borradas). Por módulo (ALUT propias, síntesis y Fitter):
+
+| Módulo | Síntesis | Fitter | Más |
+|---|---|---|---|
+| `aw2d_tex` (el texturizador del renderizador) | 2.860 | 4.944 | 2.084 |
+| `int_pipe` (la CPU) | 6.955 | 7.392 | 437 |
+| `holly_pvr` | 2.121 | 2.345 | 224 |
+| `aw2d_core` | 5.753 | 5.902 | 149 |
+| `sh4_fpu` | 1.621 | 1.699 | 78 |
+| el resto | | | unas 500 |
+
+El texturizador tiene 2.078 celdas modificadas, 1.897 registros movidos y 616 celdas creadas por la síntesis física.
+Variantes sobre `claude/fase2-recorte2`, con el resto de los ajustes como en 8bf4eea (la que cumplió los tiempos), y la
+síntesis física apagada solo en `aw2d_tex` (asignación por instancia en `Dreamcast.qsf`):
+
+| Rama | En `aw2d_tex` | Ahorro posible | Riesgo |
+|---|---|---|---|
+| `claude/fase2-tex-a` | sin mover registros (`PHYSICAL_SYNTHESIS_REGISTER_RETIMING OFF`) | la parte que venga de mover registros | reloj del sistema: rutas del texturizador con +0,5 ns en 8bf4eea |
+| `claude/fase2-tex-b` | sin rehacer la lógica (`PHYSICAL_SYNTHESIS_COMBO_LOGIC OFF`) | la parte que venga de la lógica | el mismo |
+| `claude/fase2-tex-c` | las dos | hasta las 2.084 ALUT, unos 1.000 ALM | el mayor de los tres para el reloj del sistema; la CPU no cambia |
+
+En el informe hay que ver que Quartus aplicó la asignación (sección "Ignored Assignments" sin ella) y las ALUT de
+`aw2d_tex` en "Fitter Resource Utilization by Entity". Apagar la síntesis física en todo el diseño también le quitaría
+las 437 ALUT a la CPU, que es el reloj con menos margen (+0,348 ns en 8bf4eea), por eso no se propone.
 
 El crecimiento de `int_pipe` y de su divisor (`sh4_fpu:u_fdiv`) entre la síntesis de 52b9413 y la de 6b62a0e (6.839 a 6.955
 ALUT propias, y 869 a 1.122: unas 290 en total) no viene del código: es el mismo en las dos, el divisor ya va recortado
