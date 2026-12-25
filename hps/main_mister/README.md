@@ -65,3 +65,13 @@ El disco necesita además el .rbf de la rama `claude/fase2` (con la entrada "Loa
 3. Al sacar el disco (un nombre vacío): el bloque en ceros y el tamaño 0.
 
 Pendiente: audio de CD, el cambio de disco con el juego andando.
+
+## El registro de lecturas del disco (2026-12-25, rama `claude/fase2-siguiente`)
+
+`dreamcast.cpp` escribe en `/media/fat/logs/dreamcast_disc.log` una línea por cada montaje ("mount", "no disc") y por
+cada tanda de lecturas seguidas que pide el core (datos: el FAD del primer sector y cuántos bloques de 512 bytes;
+audio: el FAD y sus bloques), con los segundos desde el primer montaje. Sirve para ver en una prueba en la placa hasta
+dónde lee la BIOS o el juego antes de fallar, sin recompilar el core. Compilado como el de arriba (mismo commit de
+Main_MiSTer y compilador): `bin/MiSTer`, SHA-256 6bb5c07b8e78e95b36cd0583c21fc477702f30267c6803e655738f9bb3e31dba,
+en la carpeta del proyecto como `dreamcast-fpga/main_mister/MiSTer_registro`, fuera de git. Sin probar en la placa.
+
