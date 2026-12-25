@@ -151,3 +151,12 @@ solo reloj. Desde el arreglo: la lectura del registro de datos espera cinco relo
 última palabra del paquete el lector está ocupado (BSY, estado `G_EXE`) seis relojes mientras calcula los números del
 comando, como un lector real que tarda en tomarlo. Detalle y medidas en `docs/ESTADO.md`, "Tiempos de la fase 2".
 
+## Posiciones en 20 bits (2026-12-25)
+
+Para que la fase 2 quepa en la FPGA, el lector guarda los FAD en 20 bits (el último sector de un GD-ROM está hacia el
+FAD 549.150, por debajo de 2^20 = 1.048.576) y convierte MSF a FAD con una sola lógica, para el principio (bytes 2..4)
+y el final (bytes 8..10) en relojes alternos. El comando SPI corre siete relojes después de su última palabra (BSY
+mientras tanto). Las respuestas (estado 0x10, subcódigo 0x40) dan el byte alto del FAD con sus cuatro bits altos en 0,
+como antes con cualquier disco. Commits ca4d3a8 y b275ab1 (rama `claude/fase2-recorte2`); pruebas en
+`tb_gdrom_disc.sv`; el detalle en `docs/ESTADO.md`, "Opciones para que quepa".
+
