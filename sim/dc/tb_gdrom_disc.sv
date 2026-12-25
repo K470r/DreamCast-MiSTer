@@ -258,6 +258,46 @@ module tb_gdrom_disc;
 			expect8("subcódigo: FAD (alto)", sc[12], 8'h02);
 			expect8("subcódigo: FAD (bajo)", sc[13], 8'h5A);
 		end
+		// MSF (modo 2): la misma conversión para el principio (bytes 2..4) y el final (8..10), 2026-12-25
+		begin
+			logic [7:0] sc [0:13];
+			int a0;
+			// seek a 01:02:03 = FAD 4500 + 150 + 3 = 4653 (0x122D): pausa ahí
+			b = '{8'h21, 8'h02, 8'h01, 8'h02, 8'h03, 0, 0, 0, 0, 0, 0, 0};
+			packet12(b);
+			wait_irq();
+			acc(0, 8'h9C, 0, q); expect8("seek MSF: final", q, 8'h40);
+			b = '{8'h40, 8'h01, 0, 8'h00, 8'h0E, 0, 0, 0, 0, 0, 0, 0};
+			packet12(b);
+			wait_irq();
+			for (int w = 0; w < 7; w++) begin acc(0, 8'h80, 0, q); sc[2 * w] = q[7:0]; sc[2 * w + 1] = q[15:8]; end
+			acc(0, 8'h9C, 0, q);
+			expect8("seek MSF: FAD (byte 1)", sc[11], 8'h00);
+			expect8("seek MSF: FAD (byte 2)", sc[12], 8'h12);
+			expect8("seek MSF: FAD (byte 3)", sc[13], 8'h2D);
+			a0 = areads;
+			// play de 01:02:03 a 01:02:03: el principio no está antes del final, no se lee nada
+			b = '{8'h20, 8'h02, 8'h01, 8'h02, 8'h03, 0, 8'h00, 0, 8'h01, 8'h02, 8'h03, 0};
+			packet12(b);
+			wait_irq();
+			acc(0, 8'h9C, 0, q);
+			repeat (3000) @(posedge clk);
+			if (areads != a0) begin $display("FALLA play MSF vacío: %0d sectores pedidos", areads - a0); errors++; end
+			else $display("ok    play MSF de 01:02:03 a 01:02:03: nada que leer");
+			// play de 01:02:03 a 01:02:04: un sector
+			b = '{8'h20, 8'h02, 8'h01, 8'h02, 8'h03, 0, 8'h00, 0, 8'h01, 8'h02, 8'h04, 0};
+			packet12(b);
+			wait_irq();
+			acc(0, 8'h9C, 0, q);
+			repeat (3000) @(posedge clk);
+			if (areads != a0 + 1) begin $display("FALLA play MSF: %0d sectores pedidos, se esperaba 1", areads - a0); errors++; end
+			else $display("ok    play MSF de 01:02:03 a 01:02:04: un sector");
+			// stop
+			b = '{8'h21, 8'h03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+			packet12(b);
+			wait_irq();
+			acc(0, 8'h9C, 0, q);
+		end
 		// el disco sacado y vuelto a meter con el lector quieto: gira de nuevo y queda en reposo (0x82), como Flycast
 		disc_in <= 0; repeat (600) @(posedge clk);
 		acc(0, 8'h8C, 0, q); expect8("sin disco tras sacarlo", q, 8'h07);
@@ -274,7 +314,7 @@ module tb_gdrom_disc;
 		repeat (50) @(posedge clk); disc_in <= 1;
 		repeat (600) @(posedge clk);
 		acc(0, 8'h8C, 0, q); expect8("disco llegado durante el giro: pausa", q, 8'h81);
-		if (areads != 3) begin $display("FALLA: %0d sectores de audio pedidos, se esperaban 3", areads); errors++; end
+		if (areads != 4) begin $display("FALLA: %0d sectores de audio pedidos, se esperaban 4", areads); errors++; end
 		if (errors == 0) $display("dc_gdrom con disco: todo bien"); else $display("dc_gdrom con disco: %0d fallas", errors);
 		$finish;
 	end
