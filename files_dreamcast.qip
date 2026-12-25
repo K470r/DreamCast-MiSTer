@@ -17,6 +17,7 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_gdrom.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_rtc.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_flash_time.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_flash_sd.sv
+set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_vmu_sd.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/aw2d_ddrarb.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/sdram_main.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/aica_sdram.sv

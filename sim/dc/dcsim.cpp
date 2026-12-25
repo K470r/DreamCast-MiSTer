@@ -306,6 +306,8 @@ static void usage()
 "  --flash-time      con --rtc: la hora también en la configuración del sistema de la flash (la opción del OSD)\n"
 "  --reset-at n      el reset del OSD al empezar el campo n (como Dreamcast.sv: rst unos 5000 relojes; DDR3 y reloj siguen)\n"
 "  --cable vga|rgb|compuesto  lo que el puerto A le dice a la BIOS (por defecto compuesto)\n"
+"  --vmu             un VMU en la ranura 1 del mando del puerto A (holly_maple.sv; su memoria en la DDR3 empieza en ceros)\n"
+"  --vmu-file f      lo mismo, con su memoria cargada de f (128 KB, como boot2.vhd; tools/vmu_blank.py hace uno vacío)\n"
 "Salidas (en --out dir, por defecto dcsim_out):\n"
 "  --every n         PNG de la salida de video cada n campos     --fb   además PNG del frame buffer\n"
 "  --video           video.mp4 de la salida de video (ffmpeg)    --wav  audio.wav\n"
@@ -331,6 +333,8 @@ int main(int argc, char** argv)
 	std::string biosF, flashF, imageF, exeF, stubF, mapleF, savePref, loadPref, gdiF;
 	int saveAt = -1;
 	int cable = 3;                            // compuesto, como la mayoría de las consolas
+	int vmuMask = 0;                          // --vmu
+	std::string vmuF;                         // --vmu-file
 	std::vector<std::pair<int, std::string>> dumps;
 	for (int i = 1; i < argc; i++)
 	{
@@ -371,6 +375,8 @@ int main(int argc, char** argv)
 		else if (a == "--flash-time") flashTime = true;
 		else if (a == "--reset-at") resetAt = std::stoi(nx());
 		else if (a == "--rtc") { const std::string c = nx(); rtcSet = c == "now" ? (long long)time(nullptr) + 631152000LL : std::stoll(c); }
+		else if (a == "--vmu") vmuMask = 1;
+		else if (a == "--vmu-file") { vmuMask = 1; vmuF = nx(); }
 		else if (a == "--cable") { const std::string c = nx(); cable = c == "vga" ? 0 : c == "rgb" ? 2 : 3; }
 		else if (a[0] == '+') ;   // argumentos de Verilator
 		else { fprintf(stderr, "opción desconocida %s (--help)\n", a.c_str()); return 2; }
@@ -465,7 +471,7 @@ int main(int argc, char** argv)
 #endif
 	t->pad_present = 0x1; t->spg_fast = spgFast; t->p240 = 0; t->audio_att = 0;
 #ifdef DC_MAP_DREAMCAST
-	t->cable = cable; t->rtc_ld = 0; t->rtc_ld_val = rtcSet >= 0 ? (u32)rtcSet : 0; t->axis0 = t->axis1 = t->axis2 = t->axis3 = 0x80808080u;
+	t->cable = cable; t->vmu = vmuMask; t->rtc_ld = 0; t->rtc_ld_val = rtcSet >= 0 ? (u32)rtcSet : 0; t->axis0 = t->axis1 = t->axis2 = t->axis3 = 0x80808080u;
 #endif
 	VideoCapture vc;
 	WavWriter ww;
@@ -484,6 +490,14 @@ int main(int argc, char** argv)
 		for (int i = 0; i < 40; i++) step();
 		if (hpsMode) hpsLoad();
 		else for (auto& b : blobs) for (size_t k = 0; k < b.d.size(); k++) ddr.wr8(b.at + k, b.d[k]);
+		// el VMU del puerto A, como lo deja dc_vmu_sd.sv en la DDR3 (aw_pkg.sv CART_BASE, byte 0x24400000)
+		if (!vmuF.empty())
+		{
+			std::vector<u8> v;
+			if (!readFile(vmuF, v) || v.size() != 0x20000) { fprintf(stderr, "%s: no es un VMU de 128 KB\n", vmuF.c_str()); return 2; }
+			for (size_t k = 0; k < v.size(); k++) ddr.wr8(0x24400000u + k, v[k]);
+			printf("VMU: %s en DDR3 24400000\n", vmuF.c_str());
+		}
 		// la hora de MiSTer, como la manda Main_MiSTer al arrancar el core (Dreamcast.sv: dc_rtc.sv)
 		if (rtcSet >= 0) { t->rtc_ld = 1; for (int i = 0; i < 4; i++) step(); t->rtc_ld = 0; for (int i = 0; i < 4; i++) step(); }
 		t->rst = 0;
