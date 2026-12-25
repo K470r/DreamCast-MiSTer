@@ -392,7 +392,10 @@ de Quartus al cambiar el resto del diseño; no hay arreglo desde el RTL.
 
 Pruebas del recorte del GD-ROM: `sim/dc/run_gdrom.sh` (con pruebas nuevas del modo MSF: seek a 01:02:03, play vacío y
 de un sector, que pasan también con el lector anterior), `sim/dc/lint.sh`, 11 niveles lógicos como máximo
-(`tools/timing/profundidad`), y el arranque del disco de prueba en el simulador (ver abajo).
+(`tools/timing/profundidad`), y el arranque del disco de prueba en el simulador: 910 campos desde el encendido con el
+CHD de Yukawa (2026-12-25, `dcsim --gdi`), 0 excepciones, 341 sectores leídos, el programa del juego desde el campo 870
+(PC 8C0100F0) y los 92 cuadros guardados (uno cada 10 campos) idénticos a la corrida con de14da5; los mismos relojes y
+el mismo PC final (8C06ADA8).
 
 Quitando algo (lo decide Edwin; ahorros estimados, sin medir en Quartus):
 
