@@ -393,6 +393,10 @@ Sobre la que cupo (`claude/fase2-sin-videocalc`, ff393f9):
   `games/Dreamcast/boot2.vhd` en la SD, `VDNUM` 3). La unión no tuvo conflictos; pasan `sim/dc/lint.sh`,
   `run_gdrom.sh`, `run_maple_vmu.sh`, `run_vmu_sd.sh` y `run_flash_sd.sh`.
 
+Arranque completo en el simulador de `claude/fase2-siguiente-vmu` (2026-12-25): 910 campos desde el encendido con el
+CHD de Yukawa y un VMU vacío (`--vmu-file`, de `tools/vmu_blank.py`), 0 excepciones, 341 sectores leídos, la pantalla
+de licencia de SEGA en el campo 740 y el programa del juego desde el 870, como sin VMU.
+
 Lo que pide el VMU, estimado: `holly_maple` de 649 a 1.357 LUT en Yosys (+708; Yosys cuenta casi el doble que
 Quartus: el Maple de hoy son 334 ALUT en Quartus), y `dc_vmu_sd` como `dc_flash_sd` (360 ALUT, 173 registros y un
 M10K en Quartus), más el reparto del puerto de la DDR3 en `aw_sys`: unas 800-900 ALUT y 400 registros, unos 550-650
