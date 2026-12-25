@@ -137,12 +137,14 @@ static void cpuEdge()
 static DcDisc disc;
 static std::vector<u8> discInfo;
 static int discSt = 0, discIdx = 0, discWait = 0, discReads = 0;
+static int discAt = 0;                   // --gdi-at: el campo en que se mete el disco (0: desde el encendido)
 static u8 discBuf[64 * 512];
 static int discLen = 0;
 static const int DISC_WAIT = 20000;      // relojes del sistema entre el pedido y los datos (unos 0,25 ms)
 static void discTick()
 {
 	if (discInfo.empty()) return;
+	if (field < discAt) return;           // (sin disco todavía: como "Load disc" con la consola ya andando)
 	t->disc_info_we = 0; t->disc_bwr = 0;
 	switch (discSt)
 	{
@@ -315,6 +317,7 @@ static void usage()
 "  --fst a b         ondas FST en los campos [a,b) (solo binario dcsim_trace)\n"
 "  --dump n zona     vuelca main|vram|snd|flash|all en el campo n\n"
 "  --gdi f           un disco GDI o CHD en el lector (hps/dc_disc.cpp hace de Main_MiSTer)\n"
+"  --gdi-at n        con --gdi: el disco entra al empezar el campo n (como \"Load disc\" con la BIOS ya andando)\n"
 "  --stats n         informe de velocidad cada n campos (30)\n"
 "  --until texto     termina cuando el SCIF imprime una línea con ese texto (pruebas)\n"
 "  --after n         con --until: sigue n campos más (para ver la imagen que queda)\n"
@@ -345,6 +348,7 @@ int main(int argc, char** argv)
 		else if (a == "--flash") flashF = nx();
 		else if (a == "--image") imageF = nx();
 		else if (a == "--gdi") gdiF = nx();
+		else if (a == "--gdi-at") discAt = atoi(nx());
 		else if (a == "--exe") exeF = nx();
 		else if (a == "--stub") stubF = nx();
 		else if (a == "--load") hpsMode = !strcmp(nx(), "hps");
