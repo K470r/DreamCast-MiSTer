@@ -1085,10 +1085,21 @@ module holly_pvr
 	always_ff @(posedge clk)
 	begin
 		if (startrender && !fb_w_tex) begin rsof_b <= rsof_a; rsof_a <= fb_w_sof1; rsof_n <= {rsof_n[0], 1'b1}; end
+		// the read-out turned off (FB_R_CTRL bit 0 written 0): the renders before it no longer count, so a picture the
+		// CPU then puts where the last one was drawn is shown (the disc's IP.BIN: the SEGA licence screen, drawn by the
+		// CPU at 0x200000 where the BIOS had rendered its last frame; 2026-12-24)
+		if (r_req && r_we && ri == A_FB_R_CTRL && !r_wdata[0]) rsof_n <= 2'd0;
 		if (rst) rsof_n <= 2'd0;
 	end
 	wire shows_render = (rsof_n[0] && fb_r_sof1[VB-1:0] == rsof_a) || (rsof_n[1] && fb_r_sof1[VB-1:0] == rsof_b);
 	assign copy_mode = (idle_f >= 4'd4) && fb_r_ctrl[0] && !shows_render;
+`ifdef DC_PVRDBG
+	// (simulation) at each vertical blank: whether the CPU's frame buffer is copied, and why not
+	always_ff @(posedge clk)
+		if (vbl_start)
+			$display("pvr: copia %0d idle_f %0d fb_r_ctrl %08x sof1 %06x rsof_n %b rsof_a %06x rsof_b %06x rendering %0d fs %0d frow %0d fpx %0d fleft %0d fwb %0d busy %b tf %0d bgo %0d tst %0d",
+				copy_mode, idle_f, fb_r_ctrl, fb_r_sof1, rsof_n, rsof_a, rsof_b, rendering, fs, frow, fpx, fleft, fwb, m_busy, tf_active, bg_out, tst);
+`endif
 
 	typedef enum logic [2:0] { F_IDLE, F_LINE, F_RD, F_RDW, F_WR } fst_t;
 	fst_t fs;
@@ -1106,7 +1117,10 @@ module holly_pvr
 	logic [47:0] flq;
 	wire  [1:0]  fdepth = fb_r_ctrl[3:2];
 	wire  [9:0]  fxw = fb_r_size[9:0] + 10'd1;                     // longwords a line
-	wire  [9:0]  fstride = fb_r_size[9:0] + fb_r_size[29:20];      // longwords from a line's start to the next's
+	// longwords from a line's start to the next's: 11 bits (an interlaced 640-pixel 32-bit picture with the other
+	// field's lines between, as the disc's licence screen: 639 + 641 = 1280; 10 bits wrapped it to 256 and the copy
+	// showed the picture's top rows over and over, 2026-12-24)
+	wire  [10:0] fstride = 11'(fb_r_size[9:0]) + 11'(fb_r_size[29:20]);
 	wire         fwtake = (fs == F_WR) && !m_busy[6] && !tf_active;
 	assign fc_wr = fs == F_WR;
 	wire  [8:0]  fwb_n = fwb + 9'(fwtake);
