@@ -349,16 +349,28 @@ Sin quitar funciones:
 
 | Opción | Rama | Ahorro esperado | Riesgo |
 |---|---|---|---|
-| Empaquetar más registros (`ALM_REGISTER_PACKING_EFFORT HIGH`) | `claude/fase2-area` | parte de los 3.122 ALM con solo registros | tiempos |
+| Empaquetar más registros (`ALM_REGISTER_PACKING_EFFORT HIGH`) | `claude/fase2-area` | medido: unos 10 LAB (4.216 de 4.191, 2026-12-25; no cabe) | tiempos |
 | Lo anterior y sin duplicación del Fitter (`PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION OFF`, `ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION AUTO`) | `claude/fase2-area2` | además parte de las 3.500 ALUT creadas | tiempos, más que la anterior: esas opciones son las que dieron +0,082 ns |
-| GD-ROM: posiciones de 20 bits (un FAD de GD-ROM cabe: máximo 549.150) y una sola conversión MSF | por hacer | unas 150-250 ALUT y 2 DSP (estimado) | ninguno visible |
-| Memorias en LAB (MLAB) a bloques M10K | por hacer | unos 10 ALM por memoria; casi todas se leen sin registro (el SH-4, `aw_bus`) y no pueden pasar | poco ahorro |
+| GD-ROM: posiciones de 20 bits (un FAD de GD-ROM cabe: máximo 549.150) y una sola conversión MSF | `claude/fase2-recorte2` (ca4d3a8, b275ab1); con la variante 2 del Fitter: `claude/fase2-area2-recorte` | Yosys: 3.583 a 3.223 LUT y 1.185 a 1.069 registros en `dc_gdrom`, 2 multiplicadores menos; en Quartus quizá 150-250 ALM | el comando SPI corre un reloj más tarde (siete tras su última palabra); un byte 2 por encima de 0F o un minuto por encima de 232 (fuera de cualquier disco) pierde sus bits altos |
+| Memorias en LAB (MLAB) a bloques M10K | no se hace | unos 10 ALM por memoria; casi todas se leen sin registro (el SH-4, `aw_bus`) y no pueden pasar | poco ahorro |
+
+El crecimiento de `int_pipe` y de su divisor (`sh4_fpu:u_fdiv`) entre la síntesis de 52b9413 y la de 6b62a0e (6.839 a 6.955
+ALUT propias, y 869 a 1.122: unas 290 en total) no viene del código: es el mismo en las dos, el divisor ya va recortado
+(`DIVU`: solo división y raíz), y sus máquinas de estados quedaron con la misma codificación. Es variación de la síntesis
+de Quartus al cambiar el resto del diseño; no hay arreglo desde el RTL.
+
+Pruebas del recorte del GD-ROM: `sim/dc/run_gdrom.sh` (con pruebas nuevas del modo MSF: seek a 01:02:03, play vacío y
+de un sector, que pasan también con el lector anterior), `sim/dc/lint.sh`, 11 niveles lógicos como máximo
+(`tools/timing/profundidad`), y el arranque del disco de prueba en el simulador (ver abajo).
 
 Quitando algo (lo decide Edwin; ahorros estimados, sin medir en Quartus):
 
 | Opción | Ahorro | Qué se pierde |
 |---|---|---|
-| `video_calc` del marco (`sys/hps_io.sv`): mide el modo de video para el menú de MiSTer | 485 ALUT y 582 registros (síntesis de 6b62a0e), unos 350 ALM | la información de video (resolución, frecuencia) que Main_MiSTer muestra y usa; sin HDMI su uso es poco |
+| `video_calc` del marco (`sys/hps_io.sv`): mide el modo de video para el menú de MiSTer. Preparada, sin unir: `claude/fase2-sin-videocalc` (macro `MISTER_NO_VIDEO_CALC` en `Dreamcast.qsf`, sobre el recorte del GD-ROM) | 485 ALUT y 582 registros (síntesis de 6b62a0e), unos 350 ALM | la información de video (resolución, frecuencia) que Main_MiSTer muestra y usa; sin HDMI su uso es poco. Sin probar en placa |
+| La opción del OSD "MiSTer time to flash" (`dc_flash_time`, apagada por defecto) | 166 ALUT y 217 registros, unos 200 ALM | el atajo de poner la hora de MiSTer en la flash; la fecha sigue entrando por la BIOS y se guarda en `boot1.vhd` |
+| La caché de segundo nivel de la CPU (`sh4_l2`, heredada; la consola no la tiene) | 750 ALUT y 294 registros, unos 500 ALM | velocidad: la CPU espera más a la DDR3 (sin medir cuánto) |
+| El divisor aparte de la FPU (`sh4_fpu:u_fdiv`): la división y la raíz en la unidad principal | 869-1.122 ALUT y 432 registros, unos 700 ALM | velocidad en juegos 3D (la división dura 17 relojes y detendría la unidad); cambio grande en `int_pipe`, con riesgo |
 | El audio de CD (CDDA): reproducción en el GD-ROM y mezcla en el AICA | unas 500-800 ALUT, 4 M10K, 2-4 DSP | la música en pistas de audio de los discos (muchos juegos la usan) |
 
 ## Primera prueba en placa (2026-12-24)
