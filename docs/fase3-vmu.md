@@ -91,3 +91,11 @@ el sector sucio con un bucle de `if` de 16 niveles, el mismo de la flash en la S
 DDR3) sin registro hacia el árbitro, 13 a 15 niveles contra 9 en 8bf4eea; ahora sale de un registro y cada acceso
 empieza un reloj después de entrar a su estado (`st_d`). Pruebas `run_maple_vmu.sh` y `run_vmu_sd.sh`: bien.
 
+## Ajuste (2026-12-24)
+
+La fase 2 no cupo en el chip (ver `docs/ESTADO.md`, "El ajuste de la fase 2"). El guardado del VMU, como el de la flash,
+marca ahora grupos de 8 sectores (4 KB, 32 marcas) en vez de cada sector (256): un grupo marcado guarda sus 8
+sectores seguidos. Medido con Yosys antes de este cambio, la rama añade unos 700 LUT en el Maple (`holly_maple.sv`:
+el VMU, sus respuestas y el estado más ancho) y el guardado (`dc_vmu_sd.sv`, como la flash en la SD). Falta compilarla
+sobre la fase 2 ya recortada para saber si cabe. Prueba `run_vmu_sd.sh`: bien.
+

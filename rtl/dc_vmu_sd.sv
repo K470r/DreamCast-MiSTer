@@ -4,9 +4,10 @@
 //     DDR3 (holly_maple.sv reads and writes it there) 8 bytes at a time through a memory port of its own (m_*, shared
 //     with holly_maple's: aw_sys.sv gives it to this module only while Maple is idle, `own`). The VMU is in its slot
 //     (`present`) once the whole image is in; a VMU the console finds later is one put in, as on a Dreamcast.
-//   - the saving: each block write of holly_maple (mark, mark_sec) marks its sector. When the OSD opens, or 2^28
-//     clocks (3.3 s) after the last write, each marked sector is read back from DDR3 into the buffer and written to the
-//     image; the mark is cleared as its reading starts (a write in between marks it again).
+//   - the saving: each block write of holly_maple (mark, mark_sec) marks its sector's group of 8 (4 KB). When the
+//     OSD opens, or 2^28 clocks (3.3 s) after the last write, each marked group's sectors are read back from DDR3 into
+//     the buffer and written to the image, one by one; the mark is cleared as the group's first sector's reading
+//     starts (a write in between marks it again).
 // Without the file there is no VMU. A read-only file is loaded and not saved.
 `default_nettype none
 module dc_vmu_sd #(parameter int IDLE_W = 28) (
@@ -63,11 +64,11 @@ module dc_vmu_sd #(parameter int IDLE_W = 28) (
 	logic [5:0]  w;                     // its word
 	logic [2:0]  k;                     // the word's byte
 	logic [63:0] word;
-	logic [255:0] dirty = '0;
+	logic [31:0] dirty = '0;            // a mark a group of 8 sectors (4 KB), as dc_flash_sd.sv's (the fit, 2026-12-24)
 	logic        any_dirty = 1'b0;
-	logic [7:0]  first_dirty = '0;
-	logic [15:0] g_any;
-	logic [3:0]  g_idx [0:15];
+	logic [4:0]  first_dirty = '0;      // the first marked group
+	logic [1:0]  g_any;
+	logic [3:0]  g_idx [0:1];
 	logic [IDLE_W-1:0] idle = '0;
 	logic        osd_d = 1'b0, save_req = 1'b0, ack_d = 1'b0;
 	logic        mark_q = 1'b0;
@@ -81,14 +82,12 @@ module dc_vmu_sd #(parameter int IDLE_W = 28) (
 		return {|(o & 16'hFF00), |(o & 16'hF0F0), |(o & 16'hCCCC), |(o & 16'hAAAA)};
 	endfunction
 	always_ff @(posedge clk) begin
-		logic [3:0] gl;
-		for (int g = 0; g < 16; g++) begin
+		for (int g = 0; g < 2; g++) begin
 			g_any[g] <= |dirty[16 * g +: 16];
 			g_idx[g] <= low16(dirty[16 * g +: 16]);
 		end
 		any_dirty <= |g_any;
-		gl = low16(g_any);
-		first_dirty <= {gl, g_idx[gl]};
+		first_dirty <= g_any[0] ? {1'b0, g_idx[0]} : {1'b1, g_idx[1]};
 	end
 
 	assign sd_lba = {24'd0, sec};
@@ -118,7 +117,7 @@ module dc_vmu_sd #(parameter int IDLE_W = 28) (
 					else mounted <= 1'b0;
 				end
 				else if (save_req && mounted && any_dirty) begin
-					save_req <= 1'b0; sec <= first_dirty; dirty[first_dirty] <= 1'b0; w <= 6'd0; st <= S_SV_R;
+					save_req <= 1'b0; sec <= {first_dirty, 3'd0}; dirty[first_dirty] <= 1'b0; w <= 6'd0; st <= S_SV_R;
 				end
 				else if (!any_dirty) save_req <= 1'b0;
 			// the load: a sector from the image ...
@@ -147,15 +146,16 @@ module dc_vmu_sd #(parameter int IDLE_W = 28) (
 					else begin w <= w + 6'd1; st <= S_SV_R; end
 				end
 			end
-			// ... then the sector to the image, and the next marked one
+			// ... then the sector to the image, the group's next sector, and the next marked group
 			S_WR: begin sd_wr <= 1'b1; if (sd_ack) begin sd_wr <= 1'b0; st <= S_WRACK; end end
 			S_WRACK: if (ack_d && !sd_ack) begin
-				if (any_dirty) begin sec <= first_dirty; dirty[first_dirty] <= 1'b0; w <= 6'd0; st <= S_SV_R; end
+				if (sec[2:0] != 3'd7) begin sec <= sec + 8'd1; w <= 6'd0; st <= S_SV_R; end
+				else if (any_dirty) begin sec <= {first_dirty, 3'd0}; dirty[first_dirty] <= 1'b0; w <= 6'd0; st <= S_SV_R; end
 				else st <= S_IDLE;
 			end
 			default: st <= S_IDLE;
 		endcase
-		if (mark_q) dirty[mark_sq] <= 1'b1;   // last: a write wins over its sector's clear
+		if (mark_q) dirty[mark_sq[7:3]] <= 1'b1;   // last: a write wins over its group's clear
 	end
 	initial begin present = 1'b0; sd_rd = 1'b0; sd_wr = 1'b0; end
 endmodule
