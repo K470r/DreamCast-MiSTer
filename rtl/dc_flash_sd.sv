@@ -6,10 +6,11 @@
 //   - the mount: the image's 256 sectors (512 bytes each) read one by one into a sector buffer, then each byte into
 //     the flash's copy in DDR3 through aw_nvram.sv's download side (dl/wr, waiting while stall), the machine held. It
 //     replaces what boot1.rom put there.
-//   - the saving: each write into the flash's copy (aw_sys: sram_wr, sram_wa the 64-bit word) marks its sector. When
-//     the OSD opens, or 2^28 clocks (3.3 s) after the last write, each marked sector is read back through aw_nvram.sv's
-//     upload side (ul, the byte there when !stall) into the buffer and written to the image. A sector's mark is cleared
-//     as its reading starts: a write in between marks it again. sram_wr and sram_wa come in through a register (wr_q,
+//   - the saving: each write into the flash's copy (aw_sys: sram_wr, sram_wa the 64-bit word) marks its group of 8
+//     sectors (4 KB). When the OSD opens, or 2^28 clocks (3.3 s) after the last write, each marked group's sectors are
+//     read back through aw_nvram.sv's upload side (ul, the byte there when !stall) into the buffer and written to the
+//     image, one by one. A group's mark is cleared as its first sector's reading starts: a write in between marks it
+//     again. sram_wr and sram_wa come in through a register (wr_q,
 //     wa_q) and the mark is the block's last word, so it wins over that clear: in da20a06's build (seed 4) the 81 MHz
 //     clock's worst paths ran from the PVR's requests through the arbiter and aw_bus into sram_wr and the 256 marks.
 //     Which sector is marked comes two clocks after its mark (any_dirty, first_dirty: registered, below).
@@ -73,9 +74,10 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 	logic        mounted = 1'b0;        // an image is there to save to
 	logic [7:0]  sec;                   // the sector being moved
 	logic [9:0]  i;                     // its byte
-	logic [255:0] dirty = '0;
+	logic [31:0] dirty = '0;            // marks a group of 8 sectors (4 KB): the fit, 2026-12-24 (256 marks, one a
+	                                    // sector, took about 1,400 ALUTs with their decoders and the choice)
 	logic        any_dirty = 1'b0;      // (registered, below)
-	logic [7:0]  first_dirty = '0;
+	logic [4:0]  first_dirty = '0;      // the first marked group
 	logic [IDLE_W-1:0] idle = '0;
 	logic        osd_d = 1'b0, save_req = 1'b0;
 	logic [WAIT_W-1:0] mw = '0;         // the wait for the mount
@@ -84,10 +86,11 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 	logic        wr_q = 1'b0;           // sram_wr, sram_wa's sector, a clock later
 	logic [7:0]  wa_q = '0;
 
-	// any marked sector and the first, in two registered steps (16 groups of 16, then the first group): in 8bf4eea's
-	// build (seed 4) the 81 MHz clock's worst path ran from the marks through the OR of all 256 and the priority encoder
-	// into the choice of the sector, its clear and i (+0.082 ns). Two clocks late is harmless: a sector is chosen at most
-	// once every few thousand clocks (its 512 bytes in between), and marks are only set meanwhile, except by that choice.
+	// any marked group and the first, in two registered steps (two halves of 16, then the first half): in 8bf4eea's
+	// build (seed 4) the 81 MHz clock's worst path ran from the (then 256) marks through their OR and the priority
+	// encoder into the choice of the sector, its clear and i (+0.082 ns). Two clocks late is harmless: a group is chosen
+	// at most once every few thousand clocks (its 4 KB in between), and marks are only set meanwhile, except by that
+	// choice.
 	// The lowest set bit of 16 by its isolation (x & -x, a carry chain) and ORs of it, not a chain of 16 choices: a loop
 	// of ifs had come out 16 levels deep (Yosys, LUT6; 2026-12-24).
 	function automatic logic [3:0] low16(input logic [15:0] x);
@@ -95,17 +98,15 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 		o = x & (~x + 16'd1);
 		return {|(o & 16'hFF00), |(o & 16'hF0F0), |(o & 16'hCCCC), |(o & 16'hAAAA)};
 	endfunction
-	logic [15:0] g_any;
-	logic [3:0]  g_idx [0:15];
+	logic [1:0]  g_any;
+	logic [3:0]  g_idx [0:1];
 	always_ff @(posedge clk) begin
-		logic [3:0] gl;
-		for (int g = 0; g < 16; g++) begin
+		for (int g = 0; g < 2; g++) begin
 			g_any[g] <= |dirty[16 * g +: 16];
 			g_idx[g] <= low16(dirty[16 * g +: 16]);
 		end
 		any_dirty <= |g_any;
-		gl = low16(g_any);
-		first_dirty <= {gl, g_idx[gl]};
+		first_dirty <= g_any[0] ? {1'b0, g_idx[0]} : {1'b1, g_idx[1]};
 	end
 
 	assign hold = loading || mw_on;
@@ -145,7 +146,7 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 					else mounted <= 1'b0;
 				end
 				else if (save_req && mounted && any_dirty) begin
-					save_req <= 1'b0; sec <= first_dirty; dirty[first_dirty] <= 1'b0; i <= 10'd0;
+					save_req <= 1'b0; sec <= {first_dirty, 3'd0}; dirty[first_dirty] <= 1'b0; i <= 10'd0;
 					nv_ul <= 1'b1; st <= S_FL_A;
 				end
 				else if (!any_dirty) save_req <= 1'b0;
@@ -170,15 +171,18 @@ module dc_flash_sd #(parameter int WAIT_W = 25, parameter int IDLE_W = 28) (
 				if (i == 10'd511) begin nv_ul <= 1'b0; st <= S_WR; end
 				else begin i <= i + 10'd1; st <= S_FL_A; end
 			end
-			// ... then the sector to the image, and the next marked one
+			// ... then the sector to the image, the group's next sector, and the next marked group
 			S_WR: begin sd_wr <= 1'b1; if (sd_ack) begin sd_wr <= 1'b0; st <= S_WRACK; end end
 			S_WRACK: if (ack_d && !sd_ack) begin
-				if (any_dirty) begin sec <= first_dirty; dirty[first_dirty] <= 1'b0; i <= 10'd0; nv_ul <= 1'b1; st <= S_FL_A; end
+				if (sec[2:0] != 3'd7) begin sec <= sec + 8'd1; i <= 10'd0; nv_ul <= 1'b1; st <= S_FL_A; end
+				else if (any_dirty) begin
+					sec <= {first_dirty, 3'd0}; dirty[first_dirty] <= 1'b0; i <= 10'd0; nv_ul <= 1'b1; st <= S_FL_A;
+				end
 				else st <= S_IDLE;
 			end
 			default: st <= S_IDLE;
 		endcase
-		if (wr_q) dirty[wa_q] <= 1'b1;  // last: a write wins over its sector's clear
+		if (wr_q) dirty[wa_q[7:3]] <= 1'b1;  // last: a write wins over its group's clear
 	end
 endmodule
 `default_nettype wire

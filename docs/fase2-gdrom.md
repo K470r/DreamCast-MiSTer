@@ -147,7 +147,7 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
 
 La primera compilación de esta rama falló el reloj del sistema por unos 8 ns: el GD-ROM armaba la palabra del registro
 de datos (con una división entre 3) y ejecutaba cada comando SPI (con las conversiones MSF y sus comparaciones) en un
-solo reloj. Desde el arreglo: la lectura del registro de datos espera tres relojes (sus bytes son registros), y tras la
+solo reloj. Desde el arreglo: la lectura del registro de datos espera cinco relojes (sus bytes son registros, calculados por una sola lógica en relojes alternos desde el recorte para el ajuste; la tabla de pistas está en una RAM de bloque), y tras la
 última palabra del paquete el lector está ocupado (BSY, estado `G_EXE`) seis relojes mientras calcula los números del
 comando, como un lector real que tarda en tomarlo. Detalle y medidas en `docs/ESTADO.md`, "Tiempos de la fase 2".
 

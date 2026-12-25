@@ -118,6 +118,7 @@ Informes en la carpeta del proyecto, `quartus-2026-12-22/` (y `quartus-2026-12-2
 | claude/fase2 (RTL de 8511d2d), semilla 1 | | | | −0,600 ns (TNS −8,5) | **−7,742 ns (TNS −4091,9)** |
 | claude/fase2 (RTL de 8511d2d), semilla 2 | | | | −0,010 ns (TNS −0,01) | **−8,117 ns (TNS −4541,6)** |
 | claude/fase2, semillas 3 y 4 | | | | detenidas por Edwin | (sin informes de rutas) |
+| 52b9413, semilla 2 | **no cabe**: 42.242 ALM de 41.910 (101 %), 4.264 LAB de 4.191 | | 95 | — | — |
 
 El informe trae una sola esquina (lenta, 1100 mV, 100 °C). Hold, recuperación y lo demás cumplen. En NAOMI la misma CPU
 varió de −0,69 a +0,44 ns solo con la semilla (`docs/naomi_origen.md`).
@@ -281,6 +282,39 @@ Pruebas después del arreglo: `run_gdrom.sh` (sin disco y con disco), `sim/aica/
 
 **Para la próxima compilación:** una sola semilla primero (`tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 4`)
 y `rutas.tcl`, para confirmar el arreglo antes de gastar cuatro.
+
+## El ajuste de la fase 2 (2026-12-24)
+
+La semilla 2 de 52b9413 no cupo: el Fitter acabó con los errores 170012 (4.264 LAB pedidos, 4.191 en el chip) y 11802
+tras 37:55. Informes en la carpeta del proyecto, `quartus-2026-12-24c/` (`Dreamcast.map.rpt.gz` y `Dreamcast.fit.rpt.gz`).
+
+- **Síntesis:** 39.462 ALM estimados, 59.311 ALUT, 36.072 registros, 95 DSP de 112 (85 el 22 de diciembre).
+- **Fitter:** 42.242 ALM necesarios (101 %): 14.657 con LUT y registros, 22.622 solo LUT, 3.126 solo registros,
+  1.120 de memoria (112 LAB de memoria, MLAB heredadas: el SH-4, `aw_bus`, `cpu_bridge`, `holly_ch2`...); 718 no
+  aprovechables por límites de entradas del LAB. 63.128 ALUT de lógica contra 59.311 de síntesis: la duplicación de
+  lógica y registros que el proyecto pide para los tiempos (`ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION`,
+  `PHYSICAL_SYNTHESIS_COMBO_LOGIC`, `PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION`, heredados del core de NAOMI) más el
+  empaquetado difícil de un chip lleno. No se cambian: son los que dan los tiempos; `ALM_REGISTER_PACKING_EFFORT`
+  (hoy MEDIUM) queda como opción si un día faltara poco.
+- **Por módulo (síntesis, ALUT / registros):** `holly_pvr` 21.037 / 14.235, `sh4_cpu` 16.708 / 7.879, `aica_top` 8.106
+  / 4.451 (1.173 propias), **`dc_gdrom` 2.114 / 1.158 y 4 DSP** (en 8bf4eea era el lector "sin disco"),
+  **`dc_flash_sd` 1.373 / 473**, `aw2d_ddrarb` 1.104, `aw_bus` 871, OSD 868, `hps_io` 770, `sh4_l2` 739,
+  `holly_ch2` 536, `holly_sb` 359, `holly_maple` 329, `dc_rtc` 182, `dc_flash_time` 167, `aw_nvram` 135. El 22 de
+  diciembre (98ad1a4, sin flash en la SD ni lector con disco) el core cupo con 38.967 ALM (93 %): lo que creció es
+  sobre todo lo propio del Dreamcast.
+
+**Recorte (2026-12-24):**
+
+1. `dc_gdrom.sv`: la tabla de pistas (inicio y control de 31 pistas, unos 870 registros con su elección de 31) en
+   una RAM de bloque (`u_tk`, 32 × 32, leída un reloj antes por la búsqueda que ya esperaba un reloj); una sola copia
+   de `rbyte()` (la lógica de los bytes de respuesta) que calcula el byte bajo y el alto en relojes alternos (la
+   lectura del registro de datos espera cinco relojes en vez de tres). Yosys: 3.583 LUT y 1.185 registros, contra
+   4.229 y 2.055 en 52b9413 y 3.883 y 1.614 en 844fb66 (que sí cupo); 11 niveles.
+2. `dc_flash_sd.sv`: una marca por grupo de 8 sectores (4 KB, 32 marcas) en vez de una por sector (256): un grupo
+   marcado guarda sus 8 sectores seguidos. Yosys: unos 1.100 LUT y 224 registros menos; 7 niveles.
+
+Pruebas: `run_gdrom.sh` (sin y con disco), `run_flash_sd.sh`, lint: bien. Para comprobar el ajuste: una semilla
+(`tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 2`) y `rutas.tcl`.
 
 ## Primera prueba en placa (2026-12-24)
 
