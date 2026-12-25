@@ -495,6 +495,9 @@ versión que cumplía (`git show 8bf4eea:rtl/... > /tmp/...`). Como referencia, 
 
 ## Cómo probar el .rbf en un MiSTer
 
+Para la fase 2 (el lector de discos, el programa MiSTer nuevo y el disco de prueba): `docs/instalar.md`, con los pasos
+uno por uno y cómo volver atrás.
+
 1. MiSTer DE10-Nano **con módulo de SDRAM** (la RAM de sonido vive ahí). Salida de video directa (DV1) o analógica a un
    CRT de 15 kHz; no hay escalador HDMI.
 2. Copiar `Dreamcast.rbf` a `_Console` (o donde se carguen los cores) de la SD.
