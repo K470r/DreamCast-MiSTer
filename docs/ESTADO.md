@@ -362,6 +362,25 @@ El `Dreamcast.sta.rpt` que se hace con cada semilla trae solo los resúmenes por
 rutas con menos margen hace falta `tools\timing\rutas.tcl` sobre la semilla que se use. Para instalarla:
 `docs/instalar.md` (semilla 3).
 
+## La siguiente versión (preparada, sin compilar, 2026-12-25)
+
+Sobre la que cupo (`claude/fase2-sin-videocalc`, ff393f9):
+
+- `claude/fase2-siguiente`: el arreglo de la pantalla de licencia de SEGA (`claude/licencia`: `fstride` de 11 bits y
+  `rsof_n` en `holly_pvr.sv`; unas pocas ALUT) y el texturizador sin síntesis física del Fitter (las tres asignaciones
+  de `claude/fase2-tex-d` en `Dreamcast.qsf`).
+- `claude/fase2-siguiente-vmu`: lo anterior y el VMU (`claude/vmu`: el VMU en el puerto A, su memoria en la DDR3 y
+  `games/Dreamcast/boot2.vhd` en la SD, `VDNUM` 3). La unión no tuvo conflictos; pasan `sim/dc/lint.sh`,
+  `run_gdrom.sh`, `run_maple_vmu.sh`, `run_vmu_sd.sh` y `run_flash_sd.sh`.
+
+Lo que pide el VMU, estimado: `holly_maple` de 649 a 1.357 LUT en Yosys (+708; Yosys cuenta casi el doble que
+Quartus: el Maple de hoy son 334 ALUT en Quartus), y `dc_vmu_sd` como `dc_flash_sd` (360 ALUT, 173 registros y un
+M10K en Quartus), más el reparto del puerto de la DDR3 en `aw_sys`: unas 800-900 ALUT y 400 registros, unos 550-650
+ALM. Con 10 LAB libres en la semilla 4 no cabe sin el ahorro del texturizador; si las asignaciones de tex-d funcionan,
+le quitan las unas 1.050 ALUT que el Fitter le añadió en esta compilación (2.084 en la anterior), unos 600 ALM o más.
+Queda justo: si no alcanza, la opción del OSD "MiSTer time to flash" (unos 200 ALM) es la siguiente candidata que
+decidiría el dueño.
+
 ## Opciones para que quepa (2026-12-25)
 
 Meta: 97 % o menos de ALM (unos 40.650) con la fase 2, el VMU (`claude/vmu`) y el arreglo de la licencia
