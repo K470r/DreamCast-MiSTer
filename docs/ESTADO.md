@@ -336,6 +336,19 @@ en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la p
 riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
 sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
+## Primer juego en la placa (2026-12-25)
+
+- **Qué se probó:** el .rbf de la semilla 3 de 036fe39 (`claude/fase2-sin-videocalc`) con el programa MiSTer del
+  soporte de discos (SHA-256 d9c60e91...), en el MiSTer del dueño por SCART RGB a un CRT, con el disco de prueba
+  (Yukawa, GDI) en `games/Dreamcast/Yukawa`. Video y cuadros en `dreamcast-fpga/placa-2026-12-25/` (fuera de git).
+- **Qué funcionó:** la animación de arranque con su sonido, el menú de la BIOS y, con el disco cargado por "Load disc"
+  y después "Reset" en el OSD, el arranque directo al juego. Es el primer juego que corre en el core en la placa: el
+  camino entero (Main_MiSTer, la SD, el bloque de información, las lecturas de bloques, el GD-ROM del core) funciona.
+- **Qué falla:** con la BIOS ya en el menú, "Load disc" y luego "Juego" (Play): el menú se desvanece, unos 3 segundos
+  en negro y vuelve al menú (dos veces en el video, a los 36 y 45 s). No sale la licencia. La BIOS no dice "Please
+  insert game disc", así que ve un disco. En estudio en el simulador (`dcsim --gdi-at`, el disco metido con la
+  consola andando); mientras tanto, se carga con "Load disc" y luego "Reset" (`docs/instalar.md`).
+
 ## La fase 2 cabe (2026-12-25)
 
 `claude/fase2-sin-videocalc` (036fe39: el lector de discos con posiciones de 20 bits y una sola conversión MSF, y el
