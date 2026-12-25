@@ -119,6 +119,7 @@ Informes en la carpeta del proyecto, `quartus-2026-12-22/` (y `quartus-2026-12-2
 | claude/fase2 (RTL de 8511d2d), semilla 2 | | | | −0,010 ns (TNS −0,01) | **−8,117 ns (TNS −4541,6)** |
 | claude/fase2, semillas 3 y 4 | | | | detenidas por Edwin | (sin informes de rutas) |
 | 52b9413, semilla 2 | **no cabe**: 42.242 ALM de 41.910 (101 %), 4.264 LAB de 4.191 | | 95 | — | — |
+| 6b62a0e (recorte), semilla 2 | **no cabe**: 41.835 ALM de 41.910, 4.226 LAB de 4.191; M10K 531 de 553 | | 95 | — | — |
 
 El informe trae una sola esquina (lenta, 1100 mV, 100 °C). Hold, recuperación y lo demás cumplen. En NAOMI la misma CPU
 varió de −0,69 a +0,44 ns solo con la semilla (`docs/naomi_origen.md`).
@@ -313,8 +314,27 @@ tras 37:55. Informes en la carpeta del proyecto, `quartus-2026-12-24c/` (`Dreamc
 2. `dc_flash_sd.sv`: una marca por grupo de 8 sectores (4 KB, 32 marcas) en vez de una por sector (256): un grupo
    marcado guarda sus 8 sectores seguidos. Yosys: unos 1.100 LUT y 224 registros menos; 7 niveles.
 
-Pruebas: `run_gdrom.sh` (sin y con disco), `run_flash_sd.sh`, lint: bien. Para comprobar el ajuste: una semilla
-(`tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 2`) y `rutas.tcl`.
+Pruebas: `run_gdrom.sh` (sin y con disco), `run_flash_sd.sh`, lint: bien. El arranque completo del disco en el
+simulador con el recorte del GD-ROM (corrida r1, de14da5, desde el encendido): 910 campos sin excepciones, 341 sectores
+leídos, el programa del juego corre desde el campo 870 (PC 0x8C0100F0), como antes del recorte.
+
+**6b62a0e, semilla 2 (2026-12-24): tampoco cupo** (informes en `quartus-2026-12-24d/`). Fitter 41.835 ALM (de 42.242),
+4.226 LAB (de 4.264; sobran 35), 61.963 ALUT de lógica (de 63.128), M10K 531 de 553. Síntesis: 58.487 ALUT (de
+59.311), 35.798 registros, 39.045 ALM estimados (de 39.462). Por módulo (ALUT propias de síntesis): `dc_flash_sd`
+1.373 → 360, `dc_gdrom` 2.100 → 1.945, y módulos sin cambios variaron solos: `int_pipe` +116, `aw2d_core` +46,
+`aw2d_lb` +41, `sh4_fvec` −73 (la síntesis no da siempre lo mismo con el resto cambiado; ver el vaivén de
+`docs/sh4.md`). Del ajuste: 3.122 ALM llevan solo registros (sin lógica) y 708 ALM se pierden por los límites de
+entradas de los LAB; la duplicación de lógica del Fitter añade unas 3.500 ALUT a las de síntesis.
+
+**La meta:** 97 % o menos (unos 40.650 ALM), 1.200 menos que 6b62a0e. **Un paso de solo síntesis** para comparar antes
+de gastar un ajuste (unos 40 minutos): `tools\timing\sintesis.bat "C:\intelFPGA_lite\17.0\quartus\bin64"` (unos
+minutos); deja en `output_files\sintesis.txt` la estimación de ALM y el consumo de los módulos grandes. Referencias:
+52b9413 39.462 ALM estimados (ajuste 42.242), 6b62a0e 39.045 (ajuste 41.835).
+
+**Variante de empaquetado (rama `claude/fase2-area`):** `ALM_REGISTER_PACKING_EFFORT HIGH` en vez de MEDIUM, para meter
+en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la palanca más grande que no quita nada. El
+riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
+sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
 ## Primera prueba en placa (2026-12-24)
 
