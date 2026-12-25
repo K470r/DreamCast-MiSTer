@@ -774,6 +774,11 @@ module dc_gdrom #(
 				gst, rd_left, rd_fad, dma_on, dma_left, dma_w, dph, buf_full, fetch, sec_rd, m_we, m_busy);
 		if (gd_start) $display("gdrom: DMA a %08h, %0d bytes", gdstar, gdlen);
 		if (gd_done) $display("gdrom: DMA hecho");
+		if (r_req && !rq_q && r_we && r_addr == 8'h9C) $display("gdrom: ATA %02h (estado %02h, sentido %0h/%02h)", r_wdata[7:0], status, sns_key, sns_asc);
+		if (r_req && !rq_q && r_we && r_addr == 8'h18) $display("gdrom: control %02h", r_wdata[7:0]);
+		if (disc_in != disc_q) $display("gdrom: disco %0d (gira)", disc_in);
+		if (busy && spin == 27'(BUSY_CLKS - 1)) $display("gdrom: giro hecho, disco %0d, estado %0d", disc_in, (disc_in && disc_start) ? S_STANDBY : S_PAUSE);
+		if (gst == G_EXE && ex == 3'd1) $display("gdrom: SPI corre %02h %02h, listo %0d, sentido %0h/%02h", pkt[0], pkt[1], ready, sns_key, sns_asc);
 		if (r_req && !rq_q && r_we && r_addr == 8'h80 && gst == G_PKT && pk == 3'd5)
 			$display("gdrom: SPI %02h %02h %02h %02h %02h .. %02h %02h %02h", pkt[0], pkt[1], pkt[2], pkt[3], pkt[4], pkt[8], pkt[9], r_wdata[7:0]);
 	end
