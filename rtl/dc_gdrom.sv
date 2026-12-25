@@ -396,6 +396,7 @@ module dc_gdrom #(
 	// last FAD is about 549150, so a byte 2 above 0F or a minute above 232 is out of any disc and its top bits are lost)
 	logic        cv_sel, cv_q;          // the conversion's bytes this clock: 0 start (2..4), 1 end (8..10); a clock later
 	logic [19:0] cv_1, cv_2;
+	wire  [7:0]  cv_m = cv_sel ? pkt[8] : pkt[2], cv_s = cv_sel ? pkt[9] : pkt[3], cv_f = cv_sel ? pkt[10] : pkt[4];
 	logic [19:0] msf_a, msf_e;          // bytes 2..4 and 8..10 as MSF
 	logic [19:0] sp_a, sp_e0, sp_e;     // play / seek: the start and the end (byte 1's mode: 2 MSF, else FAD; end 0: the
 	logic        sp_ae, sp_aend;        // disc's end); start before the end, and before the end playing
@@ -403,8 +404,8 @@ module dc_gdrom #(
 	always_ff @(posedge clk)
 	begin
 		cv_sel <= !cv_sel; cv_q <= cv_sel;
-		cv_1 <= 20'(cv_sel ? pkt[8] : pkt[2]) * 20'd4500;
-		cv_2 <= 20'(cv_sel ? pkt[9] : pkt[3]) * 20'd75 + 20'(cv_sel ? pkt[10] : pkt[4]);
+		cv_1 <= 20'(cv_m) * 20'd4500;
+		cv_2 <= 20'(cv_s) * 20'd75 + 20'(cv_f);
 		if (cv_q) msf_e <= cv_1 + cv_2; else msf_a <= cv_1 + cv_2;
 		sp_a <= (pkt[1][2:0] == 3'd2) ? msf_a : {pkt[2][3:0], pkt[3], pkt[4]};
 		sp_e0 <= (pkt[1][2:0] == 3'd2) ? msf_e : {pkt[8][3:0], pkt[9], pkt[10]};
