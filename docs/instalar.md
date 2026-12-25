@@ -90,7 +90,10 @@ Se supone que el programa MiSTer y el zip están en la carpeta Descargas.
 
 1. Cargar el core Dreamcast desde el menú de MiSTer. Sale el logo y luego el menú de la consola, como antes.
 2. Abrir el OSD (F12 o el botón del mando), elegir "Load disc" y en `Yukawa` el archivo `disc.gdi`.
-3. El lector "gira" un segundo y la BIOS ve el disco. Para que arranque desde el principio, elegir "Reset" en el OSD.
+3. El lector "gira" un segundo. Elegir enseguida "Reset" en el OSD: el juego arranca desde el principio. Por ahora no
+   se arranca con "Juego" (Play) en el menú de la BIOS: con el disco metido así vuelve al menú tras unos segundos en
+   negro (en estudio, `docs/ESTADO.md`, "Primer juego en la placa"). Con "Load disc" y luego "Reset" entra directo,
+   probado en la placa el 2026-12-25.
 
 Lo que se espera, según el simulador: el logo con su animación, la lectura del disco, la pantalla de licencia de SEGA
 (en esta compilación sale gris: el arreglo está en la rama `claude/licencia`, que aún no entra), "Presented by SEGA" y
