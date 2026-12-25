@@ -336,6 +336,13 @@ en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la p
 riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
 sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
+## Pendiente al final: discos CDI (2026-12-25)
+
+El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
+con una sola sesión, rechaza las pistas MODE2_RAW y no lee `.cdi`): leer el formato CDI, varias sesiones, modo 2 forma
+1, el formato CD-XA (0x20) en el TOC y la sesión, y revisar la respuesta 0x71 y el arranque de un CD por la BIOS. Sirve
+igual para un CDI pasado a CHD.
+
 ## Primer juego en la placa (2026-12-25)
 
 - **Qué se probó:** el .rbf de la semilla 3 de 036fe39 (`claude/fase2-sin-videocalc`) con el programa MiSTer del
