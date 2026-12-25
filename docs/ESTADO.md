@@ -379,6 +379,7 @@ síntesis física apagada solo en `aw2d_tex` (asignación por instancia en `Drea
 | `claude/fase2-tex-a` | sin mover registros (`PHYSICAL_SYNTHESIS_REGISTER_RETIMING OFF`) | la parte que venga de mover registros | reloj del sistema: rutas del texturizador con +0,5 ns en 8bf4eea |
 | `claude/fase2-tex-b` | sin rehacer la lógica (`PHYSICAL_SYNTHESIS_COMBO_LOGIC OFF`) | la parte que venga de la lógica | el mismo |
 | `claude/fase2-tex-c` | las dos | hasta las 2.084 ALUT, unos 1.000 ALM | el mayor de los tres para el reloj del sistema; la CPU no cambia |
+| `claude/fase2-tex-d` | las dos y además `ADV_NETLIST_OPT_ALLOWED "NEVER ALLOW"`, la asignación que el manual de QSF de Intel (683084) documenta por instancia en Cyclone V: el Fitter no puede alterar sus celdas | lo de tex-c, aunque Quartus no tome por instancia las dos primeras | el de tex-c; además puede quitar a la síntesis el remapeo de la lógica de `aw2d_tex` (`ADV_NETLIST_OPT_SYNTH_WYSIWYG_REMAP`), y entonces la síntesis misma saldría algo mayor |
 
 En el informe hay que ver que Quartus aplicó la asignación (sección "Ignored Assignments" sin ella) y las ALUT de
 `aw2d_tex` en "Fitter Resource Utilization by Entity". Apagar la síntesis física en todo el diseño también le quitaría

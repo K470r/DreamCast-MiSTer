@@ -316,3 +316,4 @@ set_instance_assignment -name PARTITION_HIERARCHY root_partition -to | -section_
 # El texturizador (aw2d_tex) sin parte de la síntesis física del Fitter, para que quepa (docs/ESTADO.md, "Opciones para que quepa")
 set_instance_assignment -name PHYSICAL_SYNTHESIS_COMBO_LOGIC OFF -to "emu:emu|aw_sys:u_sys|holly_pvr:u_pvr|aw2d_core:u_core|aw2d_tex:u_tex"
 set_instance_assignment -name PHYSICAL_SYNTHESIS_REGISTER_RETIMING OFF -to "emu:emu|aw_sys:u_sys|holly_pvr:u_pvr|aw2d_core:u_core|aw2d_tex:u_tex"
+set_instance_assignment -name ADV_NETLIST_OPT_ALLOWED "NEVER ALLOW" -to "emu:emu|aw_sys:u_sys|holly_pvr:u_pvr|aw2d_core:u_core|aw2d_tex:u_tex"
