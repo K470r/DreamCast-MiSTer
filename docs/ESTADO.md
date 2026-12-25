@@ -336,6 +336,32 @@ en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la p
 riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
 sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
+## La fase 2 cabe (2026-12-25)
+
+`claude/fase2-sin-videocalc` (036fe39: el lector de discos con posiciones de 20 bits y una sola conversión MSF, y el
+marco sin `video_calc`, `MISTER_NO_VIDEO_CALC`; los ajustes del Fitter como en 8bf4eea) compilada por el dueño en
+`C:\dc-recorte` con las semillas 1 a 4 (`tools\timing\semillas.bat`). Informes en la carpeta del proyecto,
+`dreamcast-fpga/quartus-2026-12-25-recorte/` (`Dreamcast.fit.rpt.gz` y `Dreamcast.sta.rpt.gz` de la semilla 4,
+`semillas.txt` de las cuatro), fuera de git.
+
+| Semilla | Setup CPU (ns) | Setup sistema (ns) | |
+|---|---|---|---|
+| 1 | -0,093 | -0,343 | |
+| 2 | -0,047 | +0,020 | |
+| 3 | +0,051 | +0,159 | cumple todo (hold: sistema +0,241, CPU +0,259; recovery +5,432) |
+| 4 | 0,000 | -0,021 | un solo punto en el sistema |
+
+Semilla 4 (la del informe): 40.411 ALM de 41.910 (96 %), 4.181 LAB de 4.191 (sobran 10), 60.428 ALUT, 38.595
+registros, M10K 533 de 553, DSP 93 de 112. Frente al ajuste de `claude/fase2-area2` (41.824 ALM, 4.228 LAB): el
+texturizador (`aw2d_tex`) queda en 3.911 ALUT en el Fitter (antes 4.944: esta vez la síntesis física le añadió unas
+1.050 y no 2.084), `video_calc` 485 menos, el divisor de la FPU 883 (antes 1.126), el lector 1.863 (antes 1.941). Así
+que buena parte del ahorro es variación del Fitter y no está asegurada en la próxima compilación: con solo 10 LAB
+libres, lo que se añada (la licencia, el VMU) necesita un ahorro firme, como `claude/fase2-tex-d`.
+
+El `Dreamcast.sta.rpt` que se hace con cada semilla trae solo los resúmenes por reloj, no las rutas; para ver las
+rutas con menos margen hace falta `tools\timing\rutas.tcl` sobre la semilla que se use. Para instalarla:
+`docs/instalar.md` (semilla 3).
+
 ## Opciones para que quepa (2026-12-25)
 
 Meta: 97 % o menos de ALM (unos 40.650) con la fase 2, el VMU (`claude/vmu`) y el arreglo de la licencia

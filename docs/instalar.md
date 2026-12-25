@@ -2,14 +2,15 @@
 
 Guía para cuando una compilación de la fase 2 cabe y cumple los tiempos (todas las holguras en 0 o más en
 `semillas.txt`). Cada bloque de código tiene un solo comando, para copiarlo y pegarlo en una ventana de `cmd` de
-Windows, en orden. Se escribió para la variante `claude/fase2-area` (9c7544c) compilada en `C:\dc-nuevo`.
+Windows, en orden. Está escrita para la versión que cupo y cumplió los tiempos: `claude/fase2-sin-videocalc` (036fe39), compilada en
+`C:\dc-recorte`, semilla 3 (CPU +0,051 ns, sistema +0,159 ns; ver `docs/ESTADO.md`, "La fase 2 cabe").
 
 ## Lo que hace falta
 
-- El `.rbf` de la semilla elegida: `C:\dc-nuevo\output_files\semilla_N\Dreamcast.rbf` (N es la semilla).
+- El `.rbf` de la semilla 3: `C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf`.
 - El programa MiSTer con el soporte de discos: `dreamcast-fpga/main_mister/MiSTer` de la carpeta del proyecto, SHA-256
   d9c60e9161b9f43ab8c41a7f0b655ddf39b836e5f38bfa7fdae18f826d953417 (ver `hps/main_mister/README.md`). Se compiló el
-  2026-12-24 de las mismas fuentes que tiene 9c7544c: `hps/` y `Dreamcast.sv` (la entrada "Load disc") no cambiaron
+  2026-12-24 de las mismas fuentes que tienen 9c7544c y 036fe39: `hps/` y `Dreamcast.sv` (la entrada "Load disc") no cambiaron
   desde entonces (comprobado el 2026-12-25 contra el árbol de compilación).
 - La BIOS y la flash que ya están en la SD: `games/Dreamcast/boot0.rom`, `boot1.rom` y `boot1.vhd`.
 - El disco de prueba: el zip de Yukawa Treasure Hunt (`disc.gdi` y cuatro pistas). Ni la BIOS ni el disco van a git.
@@ -52,10 +53,10 @@ Se supone que el programa MiSTer y el zip están en la carpeta Descargas.
    certutil -hashfile E:\MiSTer SHA256
    ```
 
-7. Poner el `.rbf` nuevo (cambiar la `N` por el número de la semilla elegida):
+7. Poner el `.rbf` nuevo, el de la semilla 3:
 
    ```
-   copy C:\dc-nuevo\output_files\semilla_N\Dreamcast.rbf E:\_Console\Dreamcast.rbf
+   copy C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast.rbf
    ```
 
 8. Ver que la BIOS sigue en su lugar. Tienen que salir `boot0.rom`, `boot1.rom` y `boot1.vhd`:
@@ -95,6 +96,8 @@ Lo que se espera, según el simulador: el logo con su animación, la lectura del
 (en esta compilación sale gris: el arreglo está en la rama `claude/licencia`, que aún no entra), "Presented by SEGA" y
 la pantalla de título del juego, unos 20 segundos después del reset. La música de la pista de audio (`track02.raw`) va
 por el audio de CD. Todavía no hay VMU en esta compilación (rama `claude/vmu`), así que no se guarda la partida.
+Esta versión no lleva la medida de video para el menú de MiSTer (`MISTER_NO_VIDEO_CALC`): la información de video
+de Main_MiSTer sale vacía; el video en la pantalla no cambia.
 
 ## Volver atrás
 
