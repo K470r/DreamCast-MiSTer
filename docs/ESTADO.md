@@ -336,6 +336,31 @@ en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la p
 riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
 sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
+## Opciones para que quepa (2026-12-25)
+
+Meta: 97 % o menos de ALM (unos 40.650) con la fase 2, el VMU (`claude/vmu`) y el arreglo de la licencia
+(`claude/licencia`) dentro. 6b62a0e necesita 41.835. Lo que se ve en sus informes: 3.122 ALM con solo registros, 708
+perdidos por las entradas de los LAB, unas 3.500 ALUT de lógica que el Fitter crea para los tiempos (2.116 celdas
+creadas y 4.450 registros movidos por la síntesis física, 534 registros duplicados); 22 bloques M10K libres; el marco
+de MiSTer ya va sin HDMI ni escalador (`MISTER_DEBUG_NOHDMI` y las demás opciones de recorte en `Dreamcast.qsf`); la
+depuración (`dbg_log`, `AW_DBGLOG`) no se compila.
+
+Sin quitar funciones:
+
+| Opción | Rama | Ahorro esperado | Riesgo |
+|---|---|---|---|
+| Empaquetar más registros (`ALM_REGISTER_PACKING_EFFORT HIGH`) | `claude/fase2-area` | parte de los 3.122 ALM con solo registros | tiempos |
+| Lo anterior y sin duplicación del Fitter (`PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION OFF`, `ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION AUTO`) | `claude/fase2-area2` | además parte de las 3.500 ALUT creadas | tiempos, más que la anterior: esas opciones son las que dieron +0,082 ns |
+| GD-ROM: posiciones de 20 bits (un FAD de GD-ROM cabe: máximo 549.150) y una sola conversión MSF | por hacer | unas 150-250 ALUT y 2 DSP (estimado) | ninguno visible |
+| Memorias en LAB (MLAB) a bloques M10K | por hacer | unos 10 ALM por memoria; casi todas se leen sin registro (el SH-4, `aw_bus`) y no pueden pasar | poco ahorro |
+
+Quitando algo (lo decide Edwin; ahorros estimados, sin medir en Quartus):
+
+| Opción | Ahorro | Qué se pierde |
+|---|---|---|
+| `video_calc` del marco (`sys/hps_io.sv`): mide el modo de video para el menú de MiSTer | 485 ALUT y 582 registros (síntesis de 6b62a0e), unos 350 ALM | la información de video (resolución, frecuencia) que Main_MiSTer muestra y usa; sin HDMI su uso es poco |
+| El audio de CD (CDDA): reproducción en el GD-ROM y mezcla en el AICA | unas 500-800 ALUT, 4 M10K, 2-4 DSP | la música en pistas de audio de los discos (muchos juegos la usan) |
+
 ## Primera prueba en placa (2026-12-24)
 
 - **Qué se probó:** el .rbf de la semilla 2 de de30cb1 (CPU −0,184 ns, sistema −0,005 ns: no cumplía por poco), en el
