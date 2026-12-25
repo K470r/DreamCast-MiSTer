@@ -150,7 +150,7 @@ module dc_gdrom #(
 	logic [27:0] tkw_d;
 	logic [31:0] tk_q;
 	logic [31:1] tk_ok;
-	logic [23:0] leadout;               // the disc's end (session 0's answer, bytes 3..5)
+	logic [19:0] leadout;               // the disc's end (session 0's answer, bytes 3..5)
 	logic [7:0]  ent0, ent1, ent2;
 	// (the info port's byte a clock later, with its entry's offset: the timing, 2026-12-24; the HPS writes slowly)
 	logic        iq_we, iq_tab;
@@ -182,21 +182,21 @@ module dc_gdrom #(
 							tkw <= 1'b1; tkw_a <= 5'(n); tkw_d <= {ent0[7:4], ent1, ent2, iq_data}; tk_ok[5'(n)] <= 1'b1;
 						end
 				endcase
-			if (iq_addr == 10'h333) leadout[23:16] <= iq_data;
+			if (iq_addr == 10'h333) leadout[19:16] <= iq_data[3:0];
 			if (iq_addr == 10'h334) leadout[15:8] <= iq_data;
 			if (iq_addr == 10'h335) leadout[7:0] <= iq_data;
 			if (iq_addr == 10'h000) tk_ok <= '0;      // a new block
 		end
 	end
 	// where a position is: its track, the track's start and control, one entry a clock (the answers use the last scan)
-	logic [23:0] pos_fad;               // the position the answers give: the audio's, or the last sector read
+	logic [19:0] pos_fad;               // the position the answers give: the audio's, or the last sector read
 	logic [4:0]  sc_i;
 	logic [4:0]  c_trk, pos_trk;
-	logic [23:0] c_start, pos_start;
+	logic [19:0] c_start, pos_start;
 	logic [3:0]  c_ctrl, pos_ctrl;
 	logic [4:0]  s_i;                   // the entry read (a clock behind sc_i: the timing)
 	logic        s_ok;
-	wire  [23:0] s_fad = tk_q[23:0];    // the RAM's word for s_i
+	wire  [19:0] s_fad = tk_q[19:0];    // the RAM's word for s_i
 	wire  [3:0]  s_ctrl = tk_q[27:24];
 	bram_be #(.W(32), .D(32), .LANE(32)) u_tk (.clk, .we(tkw), .wa(tkw_a), .be(4'hF), .wd({4'd0, tkw_d}), .ra(sc_i),
 		.rq(tk_q));
@@ -204,30 +204,30 @@ module dc_gdrom #(
 	begin
 		// tracks in order: the last one starting at or before the position
 		logic [4:0]  t;
-		logic [23:0] st;
+		logic [19:0] st;
 		logic [3:0]  ct;
 		s_i <= sc_i; s_ok <= tk_ok[sc_i];
 		t = (s_i == 5'd1) ? 5'd0 : c_trk;
-		st = (s_i == 5'd1) ? 24'd150 : c_start;
+		st = (s_i == 5'd1) ? 20'd150 : c_start;
 		ct = (s_i == 5'd1) ? 4'd4 : c_ctrl;
 		if (s_ok && s_fad <= pos_fad) begin t = s_i; st = s_fad; ct = s_ctrl; end
 		c_trk <= t; c_start <= st; c_ctrl <= ct;
 		if (s_i == 5'd31) begin pos_trk <= (t == 5'd0) ? 5'd1 : t; pos_start <= st; pos_ctrl <= ct; end
 		sc_i <= (sc_i == 5'd31) ? 5'd1 : sc_i + 5'd1;
-		if (rst) begin sc_i <= 5'd1; s_i <= 5'd0; pos_trk <= 5'd1; pos_start <= 24'd150; pos_ctrl <= 4'd4; end
+		if (rst) begin sc_i <= 5'd1; s_i <= 5'd0; pos_trk <= 5'd1; pos_start <= 20'd150; pos_ctrl <= 4'd4; end
 	end
-	logic [23:0] pos_elapsed;                // (a register: the timing)
+	logic [19:0] pos_elapsed;                // (a register: the timing)
 	always_ff @(posedge clk) pos_elapsed <= pos_fad - pos_start;
 
 	// play: its range and state; the buffer's two halves (588 samples each, at 0 and 1024)
 	localparam logic [1:0] CD_NOINFO = 2'd0, CD_PLAYING = 2'd1, CD_PAUSED = 2'd2, CD_ENDED = 2'd3;
 	logic [1:0]  cd_st;
-	logic [23:0] cd_start, cd_end, cd_cur, cd_next;   // the range, the sector playing, the next to read
+	logic [19:0] cd_start, cd_end, cd_cur, cd_next;   // the range, the sector playing, the next to read
 	logic [3:0]  cd_rep;
 	logic        cd_more;                 // sectors left to read
 	logic        nx_last;                 // the next sector is the range's last
 	logic [1:0]  afull;                   // the halves holding a sector
-	logic [23:0] hfad [0:1];              // their sectors
+	logic [19:0] hfad [0:1];              // their sectors
 	logic        aplay;                   // the half playing
 	logic        afetch, afh;             // reading a sector into half afh
 	logic        adrop;                   // the sector coming in is no longer wanted (a new play, seek or read)
@@ -238,7 +238,8 @@ module dc_gdrom #(
 	always_ff @(posedge clk) pos_fad <= (cd_st == CD_PLAYING || cd_st == CD_PAUSED || cd_st == CD_ENDED) ? cd_cur : cur_fad;
 
 	// a read (SPI 30): the next sector and how many are left; the buffer holds one sector
-	logic [23:0] rd_fad, rd_left, cur_fad;
+	logic [19:0] rd_fad, cur_fad;
+	logic [23:0] rd_left;
 	logic        buf_full, fetch;
 	logic [7:0]  dma_w;                 // the DMA's next word in the buffer
 	logic        dma_on;
@@ -252,9 +253,9 @@ module dc_gdrom #(
 
 	// the response bytes (i: from the start of the command's data); st: the drive's state
 	function automatic logic [7:0] rbyte(input logic [7:0] c, input logic [10:0] i, input logic [3:0] key,
-	                                     input logic [7:0] asc, input logic [7:0] st, input logic [23:0] fad,
+	                                     input logic [7:0] asc, input logic [7:0] st, input logic [19:0] fad,
 	                                     input logic [3:0] rep, input logic [3:0] ctrl, input logic [4:0] trk,
-	                                     input logic [23:0] el, input logic [1:0] cst);
+	                                     input logic [19:0] el, input logic [1:0] cst);
 		logic [7:0] b;
 		b = 8'h00;
 		case (c)
@@ -278,7 +279,7 @@ module dc_gdrom #(
 					4'd2: b = {ctrl, 4'd1};
 					4'd3: b = {3'd0, trk};
 					4'd4: b = 8'h01;
-					4'd5: b = fad[23:16];
+					4'd5: b = {4'd0, fad[19:16]};
 					4'd6: b = fad[15:8];
 					4'd7: b = fad[7:0];
 					default: b = 8'h00;
@@ -311,10 +312,10 @@ module dc_gdrom #(
 					7'd4: b = (c == 8'h40) ? {ctrl, 4'd1} : 8'h00;
 					7'd5: b = (c == 8'h40) ? {3'd0, trk} : 8'h00;
 					7'd6: b = (c == 8'h40) ? 8'h01 : 8'h00;
-					7'd7: b = (c == 8'h40) ? el[23:16] : 8'h00;
+					7'd7: b = (c == 8'h40) ? {4'd0, el[19:16]} : 8'h00;
 					7'd8: b = (c == 8'h40) ? el[15:8] : 8'h00;
 					7'd9: b = (c == 8'h40) ? el[7:0] : 8'h00;
-					7'd11: b = (c == 8'h40) ? fad[23:16] : 8'h00;
+					7'd11: b = (c == 8'h40) ? {4'd0, fad[19:16]} : 8'h00;
 					7'd12: b = (c == 8'h40) ? fad[15:8] : 8'h00;
 					7'd13: b = (c == 8'h40) ? fad[7:0] : 8'h00;
 					default: b = 8'h00;
@@ -391,19 +392,23 @@ module dc_gdrom #(
 
 	// an SPI command's numbers, worked out in the clocks after its last word (G_EXE), so that no MSF conversion or
 	// compare is in the clock that takes the word (the timing, 2026-12-24): FAD = M * 4500 + S * 75 + F
-	logic [23:0] msf_a1, msf_a2, msf_e1, msf_e2, msf_a, msf_e;  // bytes 2..4 and 8..10 as MSF
-	logic [23:0] sp_a, sp_e0, sp_e;     // play / seek: the start and the end (byte 1's mode: 2 MSF, else FAD; end 0: the
+	// (one conversion for bytes 2..4 and 8..10 on alternate clocks, the fit, 2026-12-25; positions in 20 bits: a GD-ROM's
+	// last FAD is about 549150, so a byte 2 above 0F or a minute above 232 is out of any disc and its top bits are lost)
+	logic        cv_sel, cv_q;          // the conversion's bytes this clock: 0 start (2..4), 1 end (8..10); a clock later
+	logic [19:0] cv_1, cv_2;
+	logic [19:0] msf_a, msf_e;          // bytes 2..4 and 8..10 as MSF
+	logic [19:0] sp_a, sp_e0, sp_e;     // play / seek: the start and the end (byte 1's mode: 2 MSF, else FAD; end 0: the
 	logic        sp_ae, sp_aend;        // disc's end); start before the end, and before the end playing
 	logic [2:0]  ex;                    // clocks left to the command (G_EXE)
 	always_ff @(posedge clk)
 	begin
-		msf_a1 <= 24'(pkt[2]) * 24'd4500; msf_a2 <= 24'(pkt[3]) * 24'd75 + 24'(pkt[4]);
-		msf_e1 <= 24'(pkt[8]) * 24'd4500; msf_e2 <= 24'(pkt[9]) * 24'd75 + 24'(pkt[10]);
-		msf_a <= msf_a1 + msf_a2;
-		msf_e <= msf_e1 + msf_e2;
-		sp_a <= (pkt[1][2:0] == 3'd2) ? msf_a : {pkt[2], pkt[3], pkt[4]};
-		sp_e0 <= (pkt[1][2:0] == 3'd2) ? msf_e : {pkt[8], pkt[9], pkt[10]};
-		sp_e <= (sp_e0 == 24'd0) ? leadout : sp_e0;
+		cv_sel <= !cv_sel; cv_q <= cv_sel;
+		cv_1 <= 20'(cv_sel ? pkt[8] : pkt[2]) * 20'd4500;
+		cv_2 <= 20'(cv_sel ? pkt[9] : pkt[3]) * 20'd75 + 20'(cv_sel ? pkt[10] : pkt[4]);
+		if (cv_q) msf_e <= cv_1 + cv_2; else msf_a <= cv_1 + cv_2;
+		sp_a <= (pkt[1][2:0] == 3'd2) ? msf_a : {pkt[2][3:0], pkt[3], pkt[4]};
+		sp_e0 <= (pkt[1][2:0] == 3'd2) ? msf_e : {pkt[8][3:0], pkt[9], pkt[10]};
+		sp_e <= (sp_e0 == 20'd0) ? leadout : sp_e0;
 		sp_ae <= sp_a < sp_e;
 		sp_aend <= sp_a < cd_end;
 	end
@@ -430,23 +435,23 @@ module dc_gdrom #(
 			cd_st <= CD_NOINFO; afull <= 2'b00; adrop <= afetch;
 		end
 
-		nx_last <= cd_next + 24'd1 >= cd_end;   // (a register: the timing; cd_next does not change while a sector comes)
+		nx_last <= cd_next + 20'd1 >= cd_end;   // (a register: the timing; cd_next does not change while a sector comes)
 		// a sector from the HPS: asked while the buffer is free and a read has sectors left; in when its ack falls
 		if (!fetch && !afetch && !buf_full && rd_left != 24'd0 && ready && (gst == G_RD || gst == G_DMA))
 		begin
-			fetch <= 1'b1; sec_lba <= {6'd0, rd_fad, 2'b00}; sec_cnt <= 6'd3; sec_rd <= 1'b1;
+			fetch <= 1'b1; sec_lba <= {10'd0, rd_fad, 2'b00}; sec_cnt <= 6'd3; sec_rd <= 1'b1;
 		end
 		// CD audio: a sector's 2352 bytes into a free half while it plays
 		else if (!fetch && !afetch && cd_st == CD_PLAYING && cd_more && ready && !(afull[0] && afull[1]))
 		begin
 			afetch <= 1'b1; afh <= afull[aplay] ? !aplay : aplay;
-			sec_lba <= {1'b1, 4'd0, cd_next, 3'd0}; sec_cnt <= 6'd4; sec_rd <= 1'b1;
+			sec_lba <= {1'b1, 8'd0, cd_next, 3'd0}; sec_cnt <= 6'd4; sec_rd <= 1'b1;
 		end
 		if (sec_ack) sec_rd <= 1'b0;
 		if (fetch && !sec_rd && !sec_ack)
 		begin
 			fetch <= 1'b0; buf_full <= 1'b1; cur_fad <= rd_fad;
-			rd_fad <= rd_fad + 24'd1; rd_left <= rd_left - 24'd1;
+			rd_fad <= rd_fad + 20'd1; rd_left <= rd_left - 24'd1;
 		end
 		if (afetch && !sec_rd && !sec_ack)
 		begin
@@ -459,7 +464,7 @@ module dc_gdrom #(
 					if (cd_rep != 4'd0) begin cd_next <= cd_start; if (cd_rep != 4'd15) cd_rep <= cd_rep - 4'd1; end
 					else cd_more <= 1'b0;
 				end
-				else cd_next <= cd_next + 24'd1;
+				else cd_next <= cd_next + 20'd1;
 			end
 		end
 		// a sample each tick of the AICA's sample clock; silence while the next sector isn't in; the end when none is left
@@ -573,7 +578,7 @@ module dc_gdrom #(
 							if (pk == 3'd5)
 							begin
 								// the SPI command is whole: it runs a few clocks later (below), when its numbers are worked out
-								gst <= G_EXE; ex <= 3'd6;
+								gst <= G_EXE; ex <= 3'd7;
 								status <= {1'b1, status[6:4], 1'b0, status[2:0]};   // BSY, not DRQ
 							end
 						end
@@ -629,7 +634,7 @@ module dc_gdrom #(
 					default: ;
 				endcase
 		end
-		// the SPI command, six clocks after its last word (its numbers are in the registers by then: msf_a, sp_a, ...)
+		// the SPI command, seven clocks after its last word (its numbers are in the registers by then: msf_a, sp_a, ...)
 		if (gst == G_EXE)
 		begin
 			ex <= ex - 3'd1;
@@ -674,7 +679,7 @@ module dc_gdrom #(
 							if (ready)
 							begin
 								// FAD (or MSF when bit 0 of byte 1), count in bytes 8..10
-								rd_fad <= pkt[1][0] ? msf_a : {pkt[2], pkt[3], pkt[4]};
+								rd_fad <= pkt[1][0] ? msf_a : {pkt[2][3:0], pkt[3], pkt[4]};
 								rd_left <= {pkt[8], pkt[9], pkt[10]};
 								buf_full <= 1'b0; dma_w <= 8'd0;
 								cd_st <= CD_NOINFO; afull <= 2'b00; adrop <= afetch;   // (audio stops)
@@ -715,7 +720,7 @@ module dc_gdrom #(
 									3'd3:
 									begin
 										dstate <= S_STANDBY; cd_st <= CD_NOINFO;
-										cd_start <= 24'd150; cd_cur <= 24'd150; cd_next <= 24'd150;
+										cd_start <= 20'd150; cd_cur <= 20'd150; cd_next <= 20'd150;
 										afull <= 2'b00; aplay <= 1'b0; apos <= 10'd0; adrop <= afetch;
 									end
 									3'd4: dstate <= S_PAUSE;
@@ -751,7 +756,7 @@ module dc_gdrom #(
 			irq <= 1'b0; r_ack <= 1'b0; rq_q <= 1'b0; gd_done <= 1'b0;
 			rd_left <= '0; rd_fad <= '0; cur_fad <= '0; buf_full <= 1'b0; fetch <= 1'b0; sec_rd <= 1'b0;
 			sec_lba <= '0; sec_cnt <= 6'd3; dma_on <= 1'b0; dma_w <= 8'd0; dph <= 2'd0; m_we <= 1'b0;
-			cd_st <= CD_NOINFO; cd_start <= 24'd150; cd_cur <= 24'd150; cd_next <= 24'd150; cd_end <= 24'd150;
+			cd_st <= CD_NOINFO; cd_start <= 20'd150; cd_cur <= 20'd150; cd_next <= 20'd150; cd_end <= 20'd150;
 			cd_rep <= 4'd0; cd_more <= 1'b0; afull <= 2'b00; aplay <= 1'b0; afetch <= 1'b0; afh <= 1'b0; apos <= 10'd0;
 			adrop <= 1'b0; cd_l <= 16'sd0; cd_r <= 16'sd0;
 		end
