@@ -373,6 +373,63 @@ con una sola sesión, rechaza las pistas MODE2_RAW y no lee `.cdi`): leer el for
 1, el formato CD-XA (0x20) en el TOC y la sesión, y revisar la respuesta 0x71 y el arranque de un CD por la BIOS. Sirve
 igual para un CDI pasado a CHD.
 
+## Velocidad de los juegos (2026-12-29)
+
+**Lo visto en la placa** (`docs/compatibilidad.md`): Power Stone, Marvel vs. Capcom 2, Crazy Taxi y Virtua Tennis
+arrancan y se ven bien, pero van más lentos que en la consola, a ojo: del 50 al 90 % en el juego, los menús casi a
+velocidad normal. Sin medir, con la CPU a 73,6 MHz (sin overclock, confirmado por el dueño). Falta la prueba a 90 MHz.
+
+**Con el reloj subido** (Virtua Tennis, a ojo del dueño, 2026-12-29): a 90 MHz va algo más rápido, pero poco; entre
+90 y 101 casi no cambia; a 115,7 MHz el juego se rompe con gráficos erróneos (el diseño no está comprobado a ese reloj).
+Lo que sugiere, sin medir: la CPU no es lo único que frena ese juego. Tres cosas lo explican juntas o por separado:
+(1) el renderizador, que va con el reloj del sistema (81 MHz) y no sube con el de la CPU; (2) la memoria: un fallo de
+caché espera lo mismo en nanosegundos en la DDR3, así que con más MHz la CPU gana menos que el 22 o el 37 %; (3) el
+salto por campos enteros: un cuadro que no cabe en un campo tarda dos, y una CPU algo más rápida solo se ve en los
+cuadros que pasan a caber en uno, de modo que una ganancia real puede no notarse hasta cruzar ese límite. Para
+separar las tres hay que medir (abajo).
+
+**Lo que dicen las mediciones de los cores de origen** (`docs/system.md`, con la versión de depuración en la placa):
+en NAOMI y Atomiswave los juegos lentos lo son porque la CPU no termina un cuadro en un campo. El SH-4 de la consola va
+a 200 MHz; aquí va a 73,6 MHz y gasta de 1,4 a 2,3 relojes por instrucción según el juego (KOF XI 1,74, Samurai
+Shodown VI 1,88, Isuka 1,80 tras leer hacia abajo en la caché L2, Metal Slug 6 1,90), o sea unos 30 a 50 millones de
+instrucciones por segundo. Un cuadro que no cabe en un campo se muestra en el siguiente, y el juego va a la mitad en
+esos tramos. En las escenas 3D (Rumble Fish, Dolphin Blue) también limita el renderizador: 1,4 campos por imagen. Que
+los menús vayan bien y el juego no encaja con eso: el menú pide poco a la CPU y al renderizador. Para la Dreamcast,
+con juegos casi todos en 3D, falta medir qué pesa más en cada uno: la CPU, la memoria (la caché L2 y la DDR3) o el
+dibujo.
+
+**Cómo medir los cuadros por segundo en la placa:**
+
+1. Sin compilar: la versión de depuración de los cores de origen (`AW_DBGLOG`, `rtl/dbg_log.sv`, `tools/board/`)
+   escribe en cada campo los contadores de la CPU (relojes, instrucciones, aciertos y fallos de la caché L2) y del
+   renderizador en un anillo de la DDR3 que se lee por SSH (`tools/board/awslow.py`). Es lo más completo, pero hay que
+   compilarla y en la Dreamcast no cabe tal cual (la FPGA va al 96 %): habría que sacar algo mientras se mide, por
+   ejemplo el audio de CD, en una compilación aparte solo para medir.
+2. Un contador pequeño: campos, STARTRENDER y cambios de búfer de pantalla, tomados cada segundo y leídos por el
+   programa MiSTer por el canal de subida que ya usa la NVRAM (`ioctl_upload`, otro índice), que los escribe en
+   `logs/dreamcast_fps.log` junto al registro de lecturas del disco. Estimado: unos 100 ALM (tres contadores de 16 bits,
+   sus copias y la elección de bytes). Dice cuántas imágenes por segundo salen, no por qué.
+
+**Mejoras posibles, por ganancia, espacio y riesgo** (sin probar; el orden de prioridades lo decide el dueño):
+
+| Mejora | Ganancia | Espacio | Riesgo |
+|---|---|---|---|
+| Subir el reloj de la CPU en el OSD ("CPU clock": 90, 101 o 115,7 MHz) | hasta +22, +37 o +57 % de CPU donde ella limita; en NAOMI, KOF XI pasó de 56-72 % de campos con imagen a 90 MHz a 72-79 % a 101 | ninguno: ya está en el core | el diseño solo se comprobó a 73,6 MHz: puede colgarse o mostrar fallos (el propio OSD lo advierte); se prueba sin compilar |
+| Medir primero (contador o versión de depuración) | ninguna por sí sola: dice qué arreglar | 100 ALM el contador; la de depuración, una compilación aparte | bajo |
+| Menos relojes por instrucción (la caché L2, las lecturas por adelantado, la predicción de saltos) | del 5 al 10 % por cada mejora, a juzgar por las de NAOMI | M10K (quedan 20) y ALM | medio |
+| Un reloj base más alto para la CPU (cortar el camino del avance de EX al pedido de instrucciones en `int_pipe`) | +10 % (81 MHz falló por 0,8 a 1 ns en NAOMI) | moderado | alto: cambio grande en la CPU, un reloj más por salto tomado |
+| El lado 3D del renderizador, si la medida dice que limita (Crazy Taxi es el candidato) | desconocida | alto | alto |
+
+Para cualquiera de las tres últimas hace falta espacio: el VMU espera también. Las opciones de quitar funciones están
+en "Opciones para que quepa".
+
+## Release v0.1 (2026-12-29)
+
+Primer release, versión de prueba, pedido por el dueño: `Dreamcast.rbf` (semilla 3 de 036fe39) y el programa `MiSTer`
+con el soporte de discos, con sus sumas, sin BIOS, flash ni juegos. Detalle en `docs/release-v0.1.md`. Desde la sesión
+de Claude GitHub no deja crear releases, así que lo publica el dueño en la página de Releases, con la etiqueta `v0.1`
+sobre `main` y las notas preparadas.
+
 ## Primer juego en la placa (2026-12-25)
 
 - **Qué se probó:** el .rbf de la semilla 3 de 036fe39 (`claude/fase2-sin-videocalc`) con el programa MiSTer del
