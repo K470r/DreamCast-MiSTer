@@ -338,9 +338,10 @@ sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
 ## Release v0.1 (2026-12-29)
 
-Primer release, versión de prueba, publicado a pedido del dueño: `Dreamcast.rbf` (semilla 3 de 036fe39) y el programa
-`MiSTer` con el soporte de discos, con sus sumas, sin BIOS, flash ni juegos. Detalle en `docs/release-v0.1.md`;
-etiqueta `v0.1` en `main`.
+Primer release, versión de prueba, pedido por el dueño: `Dreamcast.rbf` (semilla 3 de 036fe39) y el programa `MiSTer`
+con el soporte de discos, con sus sumas, sin BIOS, flash ni juegos. Detalle en `docs/release-v0.1.md`. Desde la sesión
+de Claude GitHub no deja crear releases, así que lo publica el dueño en la página de Releases, con la etiqueta `v0.1`
+sobre `main` y las notas preparadas.
 
 ## Primer juego en la placa (2026-12-25)
 

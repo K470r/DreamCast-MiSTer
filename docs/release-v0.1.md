@@ -3,11 +3,14 @@
 Primer release del core: la versión con la que el primer juego arrancó en un MiSTer, el 2026-12-25. Es una versión de
 prueba (prerelease).
 
+Lo publica el dueño en GitHub (Releases), con la etiqueta `v0.1` sobre `main` y marcado como versión de prueba:
+desde la sesión de Claude GitHub no deja crear releases.
+
 ## Archivos
 
 | Archivo | SHA-256 | De dónde sale |
 |---|---|---|
-| `Dreamcast.rbf` | 8906a2d4ad83d222db4e8b2af5023f1a1f813f4fdbbef8babb356bc7affe0f85 | Commit 036fe39 (rama `claude/fase2-sin-videocalc`; `main` en la etiqueta `v0.1` tiene el mismo código: solo cambian la documentación, el README y `.gitignore`), Quartus Prime Lite 17.0.2, semilla 3 del Fitter (`tools\timing\semillas.bat`): setup CPU +0,051 ns, sistema +0,159 ns, hold y recovery cumplen (`docs/ESTADO.md`, "La fase 2 cabe"). La suma es la del archivo `output_files\semilla_3\Dreamcast.rbf` de esa compilación. |
+| `Dreamcast.rbf` | 8906a2d4ad83d222db4e8b2af5023f1a1f813f4fdbbef8babb356bc7affe0f85 | Commit 036fe39 (rama `claude/fase2-sin-videocalc`; `main` en 0878401 tiene el mismo código: solo cambian la documentación, el README y `.gitignore`), Quartus Prime Lite 17.0.2, semilla 3 del Fitter (`tools\timing\semillas.bat`): setup CPU +0,051 ns, sistema +0,159 ns, hold y recovery cumplen (`docs/ESTADO.md`, "La fase 2 cabe"). La suma es la del archivo `output_files\semilla_3\Dreamcast.rbf` de esa compilación. |
 | `MiSTer` | d9c60e9161b9f43ab8c41a7f0b655ddf39b836e5f38bfa7fdae18f826d953417 | Main_MiSTer 8b6dfa4 (github.com/MiSTer-devel/Main_MiSTer) con el soporte de Dreamcast de `hps/main_mister/` (el parche y `support/dreamcast/`), compilado con el compilador oficial de ARM 10.2-2020.11 (`hps/main_mister/README.md`). Lee los discos GDI y CHD. |
 | `SHA256SUMS.txt` | | las dos sumas de arriba |
 
