@@ -340,7 +340,7 @@ sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
 **Lo visto en la placa** (`docs/compatibilidad.md`): Power Stone, Marvel vs. Capcom 2, Crazy Taxi y Virtua Tennis
 arrancan y se ven bien, pero van más lentos que en la consola, a ojo: del 50 al 90 % en el juego, los menús casi a
-velocidad normal. Sin medir, y sin anotar el reloj de la CPU (por defecto 73,6 MHz).
+velocidad normal. Sin medir, con la CPU a 73,6 MHz (sin overclock, confirmado por el dueño). Falta la prueba a 90 MHz.
 
 **Lo que dicen las mediciones de los cores de origen** (`docs/system.md`, con la versión de depuración en la placa):
 en NAOMI y Atomiswave los juegos lentos lo son porque la CPU no termina un cuadro en un campo. El SH-4 de la consola va

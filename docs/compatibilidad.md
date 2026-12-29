@@ -2,8 +2,8 @@
 
 Pruebas en la placa del dueño (MiSTer DE10-Nano, CRT por SCART RGB). Versión: la del release v0.1 (036fe39, semilla 3),
 cargando con "Load disc" y luego "Reset". La velocidad es una percepción de memoria del dueño, no una medida
-("la percepción de velocidad es de mis recuerdos, no se puede confiar en los valores"). El reloj de la CPU en el OSD
-no se anotó; el valor por defecto es 73,6 MHz.
+("la percepción de velocidad es de mis recuerdos, no se puede confiar en los valores"). Reloj de la CPU: 73,6 MHz,
+sin overclock (confirmado por el dueño el 2026-12-29).
 
 | Juego | Fecha | Arranca | Imagen | Velocidad percibida | Notas |
 |---|---|---|---|---|---|
