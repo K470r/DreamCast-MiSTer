@@ -67,4 +67,13 @@ fsca.bin
 # Dreamcast: la BIOS y la flash de cada quien (dc_boot.bin, dc_flash.bin) y cualquier volcado: nunca al repo
 bios/
 *.bin
+# imágenes de discos y la flash o el VMU de la SD: tampoco
+*.gdi
+*.chd
+*.cdi
+*.iso
+*.cue
+*.raw
+boot*.vhd
+games/
 sim/dc/obj*/
