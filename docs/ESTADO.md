@@ -336,6 +336,36 @@ en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la p
 riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
 sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
+## El fallo de "Juego" con el disco metido en el menú (2026-12-29, rama `claude/fase2-juego`)
+
+**Qué pasaba en la placa:** con la BIOS en el menú, "Load disc" y luego "Juego": fundido, unos 3 s en negro y de vuelta
+al menú (`placa-2026-12-25/`). Con "Load disc" y luego "Reset" el juego arrancaba.
+
+**Reproducido en el simulador** (`claude/fase2-siguiente` con `+define+DC_GDDBG`, corridas h1 a h4 en
+`/tmp/dcrun`, fuera de git): `dcsim --gdi-at 950` mete el disco con el menú abierto; el lector gira, avisa "medio
+cambiado" (6/28) y la BIOS lee el índice, los 7 primeros sectores de IP.BIN, el directorio y el icono del disco
+(`0GDTEX.PVR`). El cursor del menú queda en "File" (el guion del mando necesita LEFT antes de A: `1076 0 LEFT`, `1090 0
+A`). Tras "Juego": fundido, CCR = 0x929, la BIOS rehace 11, 70, 71, 14 y vuelve a leer los 7 sectores de IP.BIN; luego
+2,7 s en negro (campos 1150 a 1310) y el menú otra vez, igual que en la placa.
+
+**La causa:** con la traza de instrucciones y un volcado de la memoria: tras esa lectura la BIOS (su rutina en
+0x8C0004F4) compara el código de la licencia del disco (IP.BIN + 0x300, 0x3400 bytes, por P1 con caché) con su propia
+copia en la ROM (0xA0008000) y falla en el byte 0x33C0 (0x8C00B6C0). En ese punto la memoria, el disco y la ROM son
+iguales: la CPU leyó un dato viejo de la caché de operandos. La BIOS había corrido su propio código en esa zona antes
+de la lectura (PC 0x8C00B6BC en el campo 1170) y la DMA del GD-ROM escribe la memoria sin tocar la caché, como en el
+chip. En el chip esa línea ya no está: con CCR.ORA, que la BIOS enciende, la caché de operandos es de 8 KB (la otra
+mitad es la RAM de 0x7C000000) y su índice es {A13, 0, A11:5}. Nuestra caché ignoraba ORA y seguía con 16 KB, así que la
+línea vieja sobrevivía. Tras un Reset la zona no tenía líneas viejas, por eso ese camino andaba.
+
+**El arreglo** (`rtl/sh4/sh4_cache.sv`, `oc_index`): con ORA (y OIX en 0) la caché usa la mitad del chip; las entradas
+128-255 y 384-511 no se usan. Los juegos ponen CCR = 0x0105 (sin ORA), así que para ellos no cambia nada. En el
+simulador (corrida j1, desde cero): tras "Juego" la BIOS lee los 7 sectores, sigue con los otros 9 de IP.BIN, el
+directorio y el programa del juego (`1NOSDC.BIN`, 0x143 sectores), como después de un Reset. Pruebas: `lint.sh` bien;
+`run_tests.sh`: aica_tone, cache_wt, cpu_alu y hello pasan, cpu_fpu falla como antes (el gcc de Ubuntu,
+"Resultados del simulador") y cpu_fpu_double es la falla conocida. Costo: una compuerta en el bit 12 del índice (la
+lectura de las memorias de la caché con la dirección viva del cauce: va en el reloj de la CPU, que en 036fe39 semilla 3
+tenía +0,051 ns).
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
@@ -353,8 +383,8 @@ igual para un CDI pasado a CHD.
   camino entero (Main_MiSTer, la SD, el bloque de información, las lecturas de bloques, el GD-ROM del core) funciona.
 - **Qué falla:** con la BIOS ya en el menú, "Load disc" y luego "Juego" (Play): el menú se desvanece, unos 3 segundos
   en negro y vuelve al menú (dos veces en el video, a los 36 y 45 s). No sale la licencia. La BIOS no dice "Please
-  insert game disc", así que ve un disco. En estudio en el simulador (`dcsim --gdi-at`, el disco metido con la
-  consola andando); mientras tanto, se carga con "Load disc" y luego "Reset" (`docs/instalar.md`).
+  insert game disc", así que ve un disco. Causa y arreglo: "El fallo de "Juego" con el disco metido en el menú"
+  (2026-12-29); hasta tener una versión con el arreglo, se carga con "Load disc" y luego "Reset" (`docs/instalar.md`).
 
 ## La fase 2 cabe (2026-12-25)
 

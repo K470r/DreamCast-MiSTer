@@ -20,8 +20,10 @@
     can ever hit), an associative one to that one, reads and the data array to line {0, e}.
     The games never touch these arrays at run time (system.md).
     Everything the ten games set: CCR = 0x0105 in all of them (both caches on, copy-back for
-    P1 by CB and for P0/U0/P3 by !WT); no OC-RAM, no index-mode change (ORA, OIX and IIX
-    are kept and read back but do nothing - a simulation note says so if one is set).
+    P1 by CB and for P0/U0/P3 by !WT). The Dreamcast's and NAOMI's BIOS set ORA: then the cache
+    has the chip's 8 KB half, entries {A13, 0, A11:5} (oc_index); the RAM half is outside, in
+    aw_bus.sv. No index-mode change (OIX and IIX are kept and read back but do nothing - a
+    simulation note says so if one is set).
 
     TWO PORTS, EACH WITH HS3's L-BUS PROTOCOL (cache.sv): data on PIPE_L_BUS, instruction
     fetches on PIPE_I_BUS, one access a cycle on each and both in the same cycle; accepted at
@@ -318,7 +320,16 @@ wire            bram_wb_mode      = bram_wb_mode_p1 ? ccr_cb : ~ccr_wt;
 wire            bram_cacheable_d  = ccr_oce && bram_region_c && !bram_lock;
 wire            bram_lock_c       = ccr_oce && bram_region_c &&  bram_lock;   //TAS.B: purge first
 wire            bram_cacheable_i  = ccr_ice && ibram_region_c;
-wire    [OCB-1:0] bram_oc_idx     = bram_addr[OCB+4:5];
+//With CCR.ORA set the chip keeps half the operand cache as RAM (entries 128-255 and 384-511) and caches with the
+//other half: 8 KB, the line's entry {A13, 0, A11:5} (SH7750 manual, 4.3.6). The BIOS sets ORA (CCR 0x929, 0x92B) and
+//leaves lines of its own code in the cache when it reads a disc's IP.BIN over them; at 16 KB such a line outlived the
+//read and the BIOS's check of the license code then failed ("Play" with a disc put in at the menu, 2026-12-29).
+//The RAM half itself is outside (aw_bus.sv: 0x7C000000 uncached).
+wire            oc_half         = ccr_ora && !ccr_oix;
+function automatic [OCB-1:0] oc_index(input [31:0] a, input h);
+    oc_index = {a[13], a[12] & ~h, a[11:5]};
+endfunction
+wire    [OCB-1:0] bram_oc_idx     = oc_index(bram_addr, oc_half);
 wire    [5:0]   bram_ent          = bram_addr[13:8];        //UTLB entry
 
 wire            exc_hit       = i_LMMIO_EXC_HIT && !redo_res;      //(latched off the live address: not a second resolve's)
@@ -387,7 +398,7 @@ wire    [18:0]  utlb_ppn_pg = utlb_d_q[28:10] & (utlb_sz == 2'd0 ? 19'h7FFFF : u
 //////  The arrays
 ////
 
-wire    [OCB-1:0] cur_oc_idx = cur_addr[OCB+4:5];
+wire    [OCB-1:0] cur_oc_idx = oc_index(cur_addr, oc_half);
 //The instruction cache's arrays (0xF0 / 0xF1): entry e is lines {0..3, e} (header). An address-array write walks the
 //four (mm_alias), an associative one reads and writes the line its tag implies, the rest use line {0, e}.
 wire            mm_ic_aw   = !cur_addr[24] && cur_write;
@@ -409,7 +420,7 @@ wire            run        = state == S_IDLE;
 wire            ibg        = state == S_IFILL_WAIT;        //an instruction fill, behind the pipe
 wire            runx       = run || ibg;
 wire            st_redo    = state == S_REDO;
-wire    [OCB-1:0] oc_ridx  = runx ? live_addr[OCB+4:5] : cur_oc_idx;
+wire    [OCB-1:0] oc_ridx  = runx ? oc_index(live_addr, oc_half) : cur_oc_idx;
 wire    [9:0]   ic_ridx    = runx ? ilive_addr[14:5] : st_redo ? cur_iaddr[14:5] : cur_ic_idx;
 wire    [2:0]   rword      = runx ? live_addr[4:2]   : fsm_word;
 wire    [2:0]   ic_rword   = runx ? ilive_addr[4:2]  : st_redo ? cur_iaddr[4:2] : fsm_word;
@@ -1377,8 +1388,8 @@ always @(posedge i_CLK) if(i_RST_n && cen) begin
     if(res_wr_lm && bram_is_utlba && bram_addr[7])
         $display("sh4_cache: associative UTLB address-array write %08h <- %08h ignored (not modelled)",
                  bram_addr, bram_wdata_q);
-    if(res_wr_lm && bram_is_ccr && (bram_wdata_q[5] || bram_wdata_q[7] || bram_wdata_q[15]))
-        $display("sh4_cache: CCR <- %08h sets ORA, OIX or IIX, which are not modelled", bram_wdata_q);
+    if(res_wr_lm && bram_is_ccr && (bram_wdata_q[7] || bram_wdata_q[15]))
+        $display("sh4_cache: CCR <- %08h sets OIX or IIX, which are not modelled", bram_wdata_q);
 end
 // synthesis translate_on
 
