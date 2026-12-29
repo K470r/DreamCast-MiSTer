@@ -336,6 +336,12 @@ en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la p
 riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
 sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
+## Release v0.1 (2026-12-29)
+
+Primer release, versión de prueba, publicado a pedido del dueño: `Dreamcast.rbf` (semilla 3 de 036fe39) y el programa
+`MiSTer` con el soporte de discos, con sus sumas, sin BIOS, flash ni juegos. Detalle en `docs/release-v0.1.md`;
+etiqueta `v0.1` en `main`.
+
 ## Primer juego en la placa (2026-12-25)
 
 - **Qué se probó:** el .rbf de la semilla 3 de 036fe39 (`claude/fase2-sin-videocalc`) con el programa MiSTer del
