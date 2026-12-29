@@ -342,6 +342,15 @@ sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 arrancan y se ven bien, pero van más lentos que en la consola, a ojo: del 50 al 90 % en el juego, los menús casi a
 velocidad normal. Sin medir, con la CPU a 73,6 MHz (sin overclock, confirmado por el dueño). Falta la prueba a 90 MHz.
 
+**Con el reloj subido** (Virtua Tennis, a ojo del dueño, 2026-12-29): a 90 MHz va algo más rápido, pero poco; entre
+90 y 101 casi no cambia; a 115,7 MHz el juego se rompe con gráficos erróneos (el diseño no está comprobado a ese reloj).
+Lo que sugiere, sin medir: la CPU no es lo único que frena ese juego. Tres cosas lo explican juntas o por separado:
+(1) el renderizador, que va con el reloj del sistema (81 MHz) y no sube con el de la CPU; (2) la memoria: un fallo de
+caché espera lo mismo en nanosegundos en la DDR3, así que con más MHz la CPU gana menos que el 22 o el 37 %; (3) el
+salto por campos enteros: un cuadro que no cabe en un campo tarda dos, y una CPU algo más rápida solo se ve en los
+cuadros que pasan a caber en uno, de modo que una ganancia real puede no notarse hasta cruzar ese límite. Para
+separar las tres hay que medir (abajo).
+
 **Lo que dicen las mediciones de los cores de origen** (`docs/system.md`, con la versión de depuración en la placa):
 en NAOMI y Atomiswave los juegos lentos lo son porque la CPU no termina un cuadro en un campo. El SH-4 de la consola va
 a 200 MHz; aquí va a 73,6 MHz y gasta de 1,4 a 2,3 relojes por instrucción según el juego (KOF XI 1,74, Samurai

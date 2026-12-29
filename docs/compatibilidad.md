@@ -13,4 +13,13 @@ sin overclock (confirmado por el dueño el 2026-12-29).
 | Crazy Taxi | 2026-12-29 | sí | | juego cerca del 50 %; menú casi normal | |
 | Virtua Tennis | 2026-12-29 | sí | | juego cerca del 60 %; menú casi normal | |
 
+Con el reloj de la CPU subido en el OSD ("CPU clock"), 2026-12-29, Virtua Tennis jugando:
+
+| Reloj | Lo que vio el dueño |
+|---|---|
+| 73,6 MHz | cerca del 60 % |
+| 90 MHz | se nota algo más rápido, pero no mucho |
+| 101 MHz | casi igual que a 90 |
+| 115,7 MHz | el juego se rompe: los gráficos hacen cosas raras |
+
 Lo que se sabe de por qué van lentos y cómo medirlo: `docs/ESTADO.md`, "Velocidad de los juegos".
