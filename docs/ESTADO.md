@@ -360,7 +360,9 @@ línea vieja sobrevivía. Tras un Reset la zona no tenía líneas viejas, por es
 **El arreglo** (`rtl/sh4/sh4_cache.sv`, `oc_index`): con ORA (y OIX en 0) la caché usa la mitad del chip; las entradas
 128-255 y 384-511 no se usan. Los juegos ponen CCR = 0x0105 (sin ORA), así que para ellos no cambia nada. En el
 simulador (corrida j1, desde cero): tras "Juego" la BIOS lee los 7 sectores, sigue con los otros 9 de IP.BIN, el
-directorio y el programa del juego (`1NOSDC.BIN`, 0x143 sectores), como después de un Reset. Pruebas: `lint.sh` bien;
+directorio y el programa del juego (`1NOSDC.BIN`, 0x143 sectores), como después de un Reset. Sale la licencia de SEGA (campo 1390,
+`capturas/juego_caliente_licencia_campo1390.png`, fuera de git) y el juego corre desde el 1410 (PC en su código);
+al campo 1500, 417 sectores leídos y ninguna excepción. Pruebas: `lint.sh` bien;
 `run_tests.sh`: aica_tone, cache_wt, cpu_alu y hello pasan, cpu_fpu falla como antes (el gcc de Ubuntu,
 "Resultados del simulador") y cpu_fpu_double es la falla conocida. Costo: una compuerta en el bit 12 del índice (la
 lectura de las memorias de la caché con la dirección viva del cauce: va en el reloj de la CPU, que en 036fe39 semilla 3
