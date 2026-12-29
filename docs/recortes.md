@@ -23,16 +23,16 @@ quieto porque su RAM va en la SDRAM.
 
 | Módulo | ALM | De dónde viene | ¿Lo usa una Dreamcast? |
 |---|---|---|---|
-| `sh4_cpu` (la CPU entera) | 13.025 | HS3 de ika-musume, llevado a SH-4 | sí |
+| `sh4_cpu` (la CPU entera) | 13.025 | HS3 de ika-musume, llevado a SH-4 en el core de Atomiswave | sí |
 | `int_pipe` (el cauce) | 9.861 | HS3 | sí; lleva copias de caminos para llegar a 73,6 MHz ("rails") |
-| `sh4_fpu` (FPU) | 2.463 | propio | sí |
-| `sh4_fvec` (FIPR, FTRV) | 1.321 | propio | sí: la transformación de vértices de los juegos 3D |
-| `sh4_fpu:u_fdiv` (división y raíz) | 580 | propio | sí (FDIV, FSQRT); aparte para no frenar la FPU |
+| `sh4_fpu` (FPU) | 2.463 | port SH-4 del Atomiswave | sí |
+| `sh4_fvec` (FIPR, FTRV) | 1.321 | port SH-4 del Atomiswave | sí: la transformación de vértices de los juegos 3D |
+| `sh4_fpu:u_fdiv` (división y raíz) | 580 | port SH-4 del Atomiswave | sí (FDIV, FSQRT); aparte para no frenar la FPU |
 | `mac_dsp` (MUL, MAC) | 513 | HS3 | sí |
-| `sh4_fpr` (registros de la FPU) | 502 | propio | sí |
-| `bp_mlab` (predicción de saltos) | 341 | propio | el chip no la tiene: acelera la CPU |
-| `sh4_cache` (cachés, colas de escritura, UTLB) | 2.176 | HS3, rehecho | sí; la caché de instrucciones es de 32 KB (el chip 8 KB), en M10K |
-| `sh4_periph` (TMU, INTC, DMAC 2, BSC, SCIF) | 702 | propio | sí; ya solo lo que usan los juegos |
+| `sh4_fpr` (registros de la FPU) | 502 | port SH-4 del Atomiswave | sí |
+| `bp_mlab` (predicción de saltos) | 341 | port SH-4 del Atomiswave | el chip no la tiene: acelera la CPU |
+| `sh4_cache` (cachés, colas de escritura, UTLB) | 2.176 | port SH-4 del Atomiswave, sobre la de HS3 | sí; la caché de instrucciones es de 32 KB (el chip 8 KB), en M10K |
+| `sh4_periph` (TMU, INTC, DMAC 2, BSC, SCIF) | 702 | port SH-4 del Atomiswave | sí; ya solo lo que usan los juegos |
 | `sh4_l2` (caché de segundo nivel) | 490 + 140 M10K | NAOMI | el chip no la tiene: acelera la CPU |
 | `holly_pvr` (PowerVR2) | 14.513 | Atomiswave | sí |
 | `aw2d_lb` (constructor de listas del TA) | 6.094 | Atomiswave | sí; con dos divisores de 252 ALM cada uno, lado a lado |
@@ -43,14 +43,14 @@ quieto porque su RAM va en la SDRAM.
 | `aica_top` (sonido) | 5.252 | Atomiswave | sí |
 | `aica_voices` (64 voces) | 3.121 | Atomiswave | sí |
 | `aica_arm` (ARM7 del sonido) | 1.212 | Atomiswave | sí: el programa de sonido de cada juego corre ahí |
-| `dc_gdrom` (lector) | 1.158 | propio | sí; incluye el audio de CD |
+| `dc_gdrom` (lector) | 1.158 | de este proyecto | sí; incluye el audio de CD |
 | `aw2d_ddrarb` (árbitro de DDR3) | 799 | gaelco3d (del dueño) | sí |
 | `aw_bus` | 666 | Atomiswave | sí |
 | `holly_ch2` (DMA del canal 2 y YUV) | 398 | Atomiswave y NAOMI | sí |
 | `aica_sdram` (RAM de sonido en SDRAM) | 314 | Atomiswave | sí |
 | `cpu_bridge` | 299 | Atomiswave | sí |
 | `holly_sb`, `holly_maple`, `holly_g2dma`, `fsca_unit` | 252, 189, 175, 162 | Atomiswave | sí |
-| `dc_flash_sd`, `dc_flash_time`, `aw_nvram` | 171, 106, 131 | propios / Atomiswave | la flash en la SD; `dc_flash_time` es la opción del OSD "MiSTer time to flash" |
+| `dc_flash_sd`, `dc_flash_time`, `aw_nvram` | 171, 106, 131 | de este proyecto / Atomiswave | la flash en la SD; `dc_flash_time` es la opción del OSD "MiSTer time to flash" |
 | marco de MiSTer (`osd`, `audio_out`, `hps_io`, `vga_out`, `sysmem`) | 471, 338, 219, 117, 101 | MiSTer | sí |
 
 Conclusión: lo que queda es casi todo hardware propio de la Dreamcast (SH-4, el TA y el renderizador del PowerVR2,
