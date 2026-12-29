@@ -217,6 +217,11 @@ end
 /////////////////////////////////////////////////////////
 
 wire [15:0] vc_dout;
+`ifdef MISTER_NO_VIDEO_CALC
+// (Dreamcast core: the video measurement for Main_MiSTer left out to make room, docs/ESTADO.md "Opciones para que
+// quepa"; Main_MiSTer then sees no video mode: its video information stays empty)
+assign vc_dout = 16'd0;
+`else
 video_calc video_calc
 (
 	.clk_100(HPS_BUS[43]),
@@ -234,6 +239,7 @@ video_calc video_calc
 	.par_num(byte_cnt[4:0]),
 	.dout(vc_dout)
 );
+`endif
 
 /////////////////////////////////////////////////////////
 

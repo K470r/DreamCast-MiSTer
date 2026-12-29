@@ -48,6 +48,18 @@ module aw_sys
 	input  logic [1:0]  cable,          // the video cable as port A tells the BIOS: 0 VGA, 2 RGB, 3 composite
 	input  logic        rtc_ld,         // MiSTer's time for the AICA's RTC, once (dc_rtc.sv)
 	input  logic [31:0] rtc_ld_val,
+	// the disc (dc_gdrom.sv): mounted, its information block from the HPS, its sectors (hps_io's 512-byte blocks)
+	input  logic        disc_in,
+	input  logic        disc_info_we,
+	input  logic [9:0]  disc_info_addr,
+	input  logic [7:0]  disc_info_data,
+	output logic [31:0] disc_lba,
+	output logic [5:0]  disc_cnt,       // blocks - 1
+	output logic        disc_rd,
+	input  logic        disc_ack,
+	input  logic [11:0] disc_baddr,
+	input  logic [7:0]  disc_bdata,
+	input  logic        disc_bwr,
 `endif
 	input  logic [3:0]  coin,
 
@@ -213,6 +225,9 @@ module aw_sys
 	logic        sw_q;
 	logic [25:0] sw_w;
 	logic        audio_tick;             // the AICA's new sample (an audio build logs it, AW_AUDLOG)
+`ifdef DREAMCAST
+	logic signed [15:0] cd_l, cd_r;      // CD audio, the drive's to the AICA
+`endif
 	sh4_l2 #(.AL(SD_AL)) u_l2 (.clk(clk_cpu), .rst(rst_sys_c), .cpu_rst_n(rst_cpu_n), .dis(l2_dis), .C(CC), .B(CB),
 		.b_pair(cb_pair), .b_data2(cb_data2), .tok_valid, .tok_all, .tok_idx, .tok_take, .dbg_ev(l2_ev));
 	cpu_bridge #(.PCLK_NUM(PCLK_NUM), .PCLK_DEN(PCLK_DEN), .PCLK_RT(PCLK_RT), .MAIN_BASE(MAIN_BASE)) u_bridge (
@@ -398,12 +413,13 @@ module aw_sys
 	wire  [28:0] sb_off = r_addr - 29'h005F_6800;
 	logic [159:0] sb_dbg;
 	logic        gd_irq;                // the GD-ROM's (DREAMCAST)
+	logic        gd_step;               // its DMA's progress (DREAMCAST; 0 with a cartridge)
 	holly_sb u_sb (
 		.clk, .rst(rst_core), .req(r_req[0]), .we(r_we), .widx(sb_off[12:2]), .wdata(r_wdata), .ack(ack[0]), .rdata(rd[0]),
 		.nrm_ev, .ext_lvl({2'b00, aica_irq, gd_irq}), .err_ev(28'd0), .irl,
 		.c2dstat, .c2dlen, .c2d_start, .c2d_done, .c2dstat_end,
 		.mdstar, .md_start, .md_done,
-		.gdstar, .gdlen, .gddir, .gd_start, .gd_done,
+		.gdstar, .gdlen, .gddir, .gd_start, .gd_done, .gd_step,
 		.adstag, .adstar, .adlen, .addir, .ad_start, .ad_done,
 		.lmmode0, .lmmode1, .mmsel, .sfres(cpu_rst), .dbg(sb_dbg)
 	);
@@ -429,6 +445,7 @@ module aw_sys
 		.m_snd(cart_snd), .m_soff(cart_soff),
 		.m_busy(m_busy[9]), .m_rvalid(m_rvalid[9]), .m_rdata(r_cart), .dbg_prot(cart_prot)
 	);
+	assign gd_step = 1'b0;
 	// the main board's X76F100 on port A (write: bit 2 SCL, 3 SDA, 4 RST, 5 CS; read: bit 3 SDA, bit 0 = 1: an X76F100).
 	// The port comes across the clocks a bit at a time: a new value is taken once it has held for a clock
 	logic [15:0] pa, pa_q, pa_t;
@@ -469,13 +486,17 @@ module aw_sys
 		.m_be(m_be[15]), .m_busy(m_busy[15]));
 `endif
 `elsif DREAMCAST
-	// the GD-ROM drive on G1 (for now with no disc: dc_gdrom.sv); its DMA master (9) idle
-	dc_gdrom u_gdrom (
+	// the GD-ROM drive on G1 (dc_gdrom.sv); its G1 DMA writes main RAM through master 9
+	dc_gdrom #(.MAIN_BASE(MAIN_BASE)) u_gdrom (
 		.clk, .rst(rst_core), .r_req(r_req[1]), .r_we, .r_addr(r_addr[7:0]), .r_wdata(r_wdata[15:0]), .r_ack(ack[1]),
-		.r_rdata(rd[1]), .irq(gd_irq), .gd_start, .gd_done
+		.r_rdata(rd[1]), .irq(gd_irq),
+		.disc_in, .info_we(disc_info_we), .info_addr(disc_info_addr), .info_data(disc_info_data),
+		.sec_lba(disc_lba), .sec_cnt(disc_cnt), .sec_rd(disc_rd), .sec_ack(disc_ack), .sec_baddr(disc_baddr),
+		.sec_bdata(disc_bdata), .sec_bwr(disc_bwr), .cd_tick(audio_tick), .cd_l, .cd_r,
+		.gd_start, .gdstar, .gdlen, .gd_done, .gd_step,
+		.m_we(m_we[9]), .m_addr(m_addr[9]), .m_burst(m_burst[9]), .m_wdata(m_wdata[9]), .m_be(m_be[9]), .m_busy(m_busy[9])
 	);
-	assign m_rd[9] = 1'b0; assign m_we[9] = 1'b0; assign m_addr[9] = '0; assign m_burst[9] = 8'd1;
-	assign m_wdata[9] = '0; assign m_be[9] = '0;
+	assign m_rd[9] = 1'b0;
 	assign cart_key = 8'd0; assign cart_size = 32'd0;
 `else
 	aw_cart #(.CART_BASE(CART_BASE), .MAIN_BASE(MAIN_BASE)) u_cart (
@@ -485,6 +506,7 @@ module aw_sys
 		.m_rd(m_rd[9]), .m_we(m_we[9]), .m_addr(m_addr[9]), .m_burst(m_burst[9]), .m_wdata(m_wdata[9]), .m_be(m_be[9]),
 		.m_busy(m_busy[9]), .m_rvalid(m_rvalid[9]), .m_rdata(r_cart)
 	);
+	assign gd_step = 1'b0;
 `endif
 
 	// the PowerVR2
@@ -592,7 +614,7 @@ module aw_sys
 		.r_req(r_req[4]), .r_we, .r_addr(r_addr[14:0]), .r_wdata, .r_be, .r_ack(ack[4]), .r_rdata(rd[4]),
 		.t_req(r_req[5]), .t_we(r_we), .t_addr(r_addr[3:0]), .t_wdata(r_wdata), .t_ack(ack[5]), .t_rdata(rd[5]),
 `ifdef DREAMCAST
-		.rtc_ld, .rtc_ld_val,
+		.rtc_ld, .rtc_ld_val, .cd_l, .cd_r,
 `endif
 		.sh4_irq(aica_irq), .audio_l, .audio_r, .audio_tick, .out_att(audio_att), .snd_wr(sw_q), .snd_wr_word(sw_w[SND_W-1:0]), .dbg_snd(snd_ev),
 		.m_rd(m_rd[2]), .m_we(m_we[2]), .m_addr(m_addr[2]), .m_burst(m_burst[2]), .m_wdata(m_wdata[2]), .m_be(m_be[2]),

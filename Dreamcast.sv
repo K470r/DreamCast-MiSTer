@@ -93,6 +93,8 @@ wire        fs_int = (ar == 2'd1) && (scale_sel != 3'd0) && (HDMI_WIDTH != 12'd0
 // Atomiswave core's: the HDMI deinterlace, Aspect ratio and Scale lines, video_freak, and the scandoubler (31 kHz VGA).
 localparam CONF_STR = {
 	"Dreamcast;;",
+	"S0,GDICHD,Load disc;",                  // (Main_MiSTer's Dreamcast support reads it: docs/fase2-gdrom.md)
+	"-;",
 	"O[2],Video,480i,240p;",
 	"D1O[3],480i fields,Normal,Swapped;",
 	"D1O[6],480i flicker filter,On,Off;",
@@ -190,13 +192,14 @@ hps_io #(.CONF_STR(CONF_STR), .CONF_STR_BRAM(1), .VDNUM(2)) hps_io   // (the men
 	.joystick_2(joystick_2),
 	.joystick_3(joystick_3),
 	.RTC(rtc_hps),
-	// image 1: games/Dreamcast/boot1.vhd, the flash kept on the SD card (dc_flash_sd.sv); image 0 is for the discs later
+	// image 1: games/Dreamcast/boot1.vhd, the flash kept on the SD card (dc_flash_sd.sv); image 0: the disc, read by
+	// Main_MiSTer's Dreamcast support (hps/dc_disc.cpp) 2048 bytes at a time: block FAD * 4 of 512 bytes
 	.img_mounted(img_mounted),
 	.img_readonly(img_readonly),
 	.img_size(img_size),
-	.sd_lba('{32'd0, fsd_lba}),
-	.sd_blk_cnt('{6'd0, 6'd0}),
-	.sd_rd({fsd_rd, 1'b0}),
+	.sd_lba('{disc_lba, fsd_lba}),
+	.sd_blk_cnt('{disc_cnt, 6'd0}),
+	.sd_rd({fsd_rd, disc_rd}),
 	.sd_wr({fsd_wr, 1'b0}),
 	.sd_ack(sd_ack),
 	.sd_buff_addr(sd_buff_addr),
@@ -234,6 +237,18 @@ dc_rtc u_rtc (.clk(clk_sys), .rtc(rtc_hps), .ld(rtc_ld), .secs(rtc_secs));
 // (the flash, 128 KB) is optional to the loader, though the BIOS wants one (each owner's own dump, never in this
 // repository). The flash's writes are not saved to the SD card yet.
 wire        bios_dl  = ioctl_download && (ioctl_index[7:0] == 8'h00);
+// the disc's information block (hps/dc_disc.h), sent by Main_MiSTer's Dreamcast support when it mounts a disc; a disc
+// is in from its byte 0x343 = 1 (so a Main_MiSTer without that support leaves the drive empty) until it is taken out
+wire        disc_info_we = ioctl_download && (ioctl_index[7:0] == 8'h80) && ioctl_wr;
+reg         disc_in = 1'b0;
+always @(posedge clk_sys)
+begin
+	if (disc_info_we && ioctl_addr[9:0] == 10'h343) disc_in <= ioctl_dout[0];
+	if (img_mounted[0] && img_size == 64'd0) disc_in <= 1'b0;
+end
+wire [31:0] disc_lba;
+wire  [5:0] disc_cnt;
+wire        disc_rd;
 wire        flash_dl = ioctl_download && (ioctl_index[7:0] == 8'h40);
 wire        ld_dl    = bios_dl | flash_dl;
 reg         loaded = 1'b0;
@@ -363,6 +378,9 @@ aw_sys #(.PCLK_NUM(275), .PCLK_DEN(405), .PCLK_RT(1), .CLK_HZ(81_000_000)) u_sys
 	.clk_cpu(clk_cpu), .clk(clk_sys), .rst_mem(~pll_locked), .rst(hold), .hdr_ok(hdr_ok), .pclk_num(cpu_pclk),
 	.pad(pad), .pad_present(4'b1111), .coin(4'd0), .pad_trig(pad_trig), .pad_axis(pad_axis), .cable(cable),
 	.rtc_ld(rtc_ld), .rtc_ld_val(rtc_secs),
+	.disc_in(disc_in), .disc_info_we(disc_info_we), .disc_info_addr(ioctl_addr[9:0]), .disc_info_data(ioctl_dout),
+	.disc_lba(disc_lba), .disc_cnt(disc_cnt), .disc_rd(disc_rd), .disc_ack(sd_ack[0]), .disc_baddr(sd_buff_addr[11:0]),
+	.disc_bdata(sd_buff_dout), .disc_bwr(sd_buff_wr && sd_ack[0]),
 	.p240(status[2]), .swap(status[3]), .filt(~status[6]), .flip(status[16]), .elastic(1'b1), .ta_late(1'b0), .ddr_wovr(3'b000), .spg_fast(1'b0), .l2_dis(1'b0),
 	.ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb,
 	.audio_l, .audio_r, .audio_att(status[15:14]),

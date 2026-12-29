@@ -1,0 +1,55 @@
+# Fase 3: VMU (diseño, 2026-12-24)
+
+Plan aprobado por el dueño el 2026-12-23 (`docs/dreamcast.md`, "Decisiones de arquitectura: discos y VMU"). Aquí el
+detalle para hacerlo, sacado del comportamiento de Flycast (`core/hw/maple/maple_devs.cpp`, `maple_sega_vmu`, y
+`maple_devs.h`; GPL-2, solo como referencia de comportamiento, sin copiar código). Nada de esto está hecho todavía.
+
+## Dónde va
+
+- **Maple (`holly_maple.sv`, solo con `DREAMCAST`):** el VMU es la subunidad 1 del mando de cada bus (la ranura de
+  expansión 1). Una trama con destinatario `bus<<6 | 0x01` va al VMU; las de `bus<<6 | 0x20` siguen yendo al mando.
+- **El mando avisa del VMU:** en la cabecera de su respuesta, el byte del remitente lleva el destinatario de la trama
+  con las subunidades conectadas en los bits 4:0 (Flycast `RawDma`: `if (reci & 0x20) reci |= maple_GetAttachedDevices`),
+  así que con un VMU en la ranura 1 el mando responde `0x21` en vez de `0x20`. Sin eso la BIOS no busca el VMU.
+- **Memoria:** 128 KB por VMU en DDR3, en la zona libre del mapa de Dreamcast (`aw_pkg.sv`, `CART_BASE`, byte
+  0x24400000, "sin uso"): VMU del bus b en `CART_BASE + b * 128 KB`. Los bytes van en el orden del archivo (byte 0 en
+  los bits 7:0 de la palabra de 64 bits), que es el orden en que salen por Maple.
+- **La SD:** como la flash (`dc_flash_sd.sv`): `games/Dreamcast/boot2.vhd` (128 KB, el VMU del bus A) lo monta
+  Main_MiSTer solo al abrir el core (`user_io.cpp` monta `boot1.vhd` a `boot3.vhd` en las imágenes 1 a 3), así que hace
+  falta `VDNUM=3`. Se carga en la DDR3 al montarse y se escriben de vuelta los sectores tocados, tras una pausa o al
+  abrir el OSD. Sin el archivo el VMU funciona hasta apagar.
+- **VMU sin formato:** Flycast llena un VMU vacío con una imagen formateada que trae comprimida. Aquí: el soporte de
+  Main_MiSTer o una herramienta crea `boot2.vhd` formateado (bloque raíz 255, FAT 254, directorio 253-241, según el
+  formato documentado), o se deja a la BIOS si lo formatea (por comprobar en el simulador).
+
+## Lo que responde el VMU (por comando)
+
+Códigos de respuesta: 5 estado, 6 estado completo, 7 respuesta simple, 8 datos, 0xFE función desconocida, 0xFD comando
+desconocido, 0xFC repetir, 0xFB error de archivo.
+
+- **1 (pedir dispositivo) / 2 (estado completo):** funciones 0x0E000000 (almacenamiento 0x02, pantalla 0x04, reloj
+  0x08); datos de función 0x403F7E7E (reloj), 0x00100500 (pantalla), 0x00410F00 (almacenamiento); región 0xFF,
+  dirección 0; nombre (30 bytes), marca (60 bytes), consumo 0x007C y 0x0082. El estado completo añade el texto de
+  versión de la BIOS del VMU.
+- **3, 4 (reset, apagar):** respuesta simple.
+- **0x0A (información del medio):** almacenamiento: los 24 bytes del bloque raíz desde 0x40 (bloque 255), o unos valores
+  fijos si ahí no dice 0x00FF (VMU sin formato). Pantalla: 47, 31, 0x10, 2 (48x32, un color).
+- **0x0B (leer bloque):** almacenamiento: la función, la palabra de posición tal cual y los 512 bytes del bloque (130
+  palabras). La palabra de posición trae la partición en el byte 0, la fase en el 1 y el bloque en los bytes 2 (alto) y
+  3 (bajo). Reloj: 8 bytes con la fecha (año en dos bytes, mes, día, hora, minuto, segundo, 0); aquí vendría de la hora
+  de MiSTer como el reloj del AICA.
+- **0x0C (escribir bloque):** almacenamiento: los datos de la trama van a `bloque * 512 + fase * 128` (cuatro fases de
+  128 bytes por bloque); fuera de los 128 KB, error de archivo. Pantalla: la imagen de 48x32 (192 bytes); mostrarla es
+  para después. Respuesta simple.
+- **0x0D (último error, fin de escritura) y 0x0E (fijar condición, el pitido):** respuesta simple.
+
+## Pruebas previstas
+
+- Un banco de pruebas de `holly_maple.sv` con listas de comandos en memoria (pedir dispositivo al mando con y sin VMU,
+  información del medio, leer y escribir un bloque en sus cuatro fases, comprobar los bytes en la DDR3 de mentira).
+- En el simulador completo: el gestor de archivos de la BIOS mostrando el VMU, y un juego guardando y cargando.
+
+## Recursos
+
+El core está al 93 % de ALMs y al 91 % de bloques de RAM: el VMU no lleva memoria propia (todo en DDR3, por el mismo
+maestro del Maple) y su estado (28 palabras) va en una tabla como la del mando.

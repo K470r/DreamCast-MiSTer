@@ -33,7 +33,7 @@ git" al final).
 | 1 | Mapa de memoria de Dreamcast, flash con su máquina de comandos, GD-ROM que responde "sin disco", mando por Maple, tipo de cable, carga de boot0.rom/boot1.rom | Hecha (a991dcb y siguientes). La BIOS llega al menú en el simulador y en la placa (2026-12-24); falta la animación de arranque |
 | 1b | Reloj del AICA con la hora de MiSTer; flash guardada en la SD; opción del OSD para la fecha | Hecha (aeb56b5, 95927f8, 120921a, 22f2f1c, 8bf4eea) y probada en el simulador y en la placa (semilla 4 de 8bf4eea, 2026-12-24): el OSD no se bloquea y la fecha queda al reiniciar |
 | 1c | Cerrar tiempos en Quartus | Cumple con 8bf4eea, semilla 4 (+0,348 ns CPU, +0,082 ns sistema, 2026-12-24); el margen del sistema es poco |
-| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | Por empezar (plan en `docs/dreamcast.md`) |
+| 2 | GD-ROM: controlador ATA/SPI en G1, DMA, imágenes CHD y GDI leídas en el HPS | En curso en la rama `claude/fase2` (2026-12-24): lector con TOC, 0x71, lectura PIO y DMA, audio de CD, GDI y CHD, soporte para Main_MiSTer; el disco de prueba arranca hasta su título en el simulador. La compilación del 2026-12-24 falló los tiempos del sistema (−7,7 ns): caminos largos del GD-ROM, acortados (ver "Tiempos de la fase 2"); falta confirmarlo con una semilla y probar en la placa. Detalle en `docs/fase2-gdrom.md` |
 | 3 | VMU y periféricos: VMU por Maple con su memoria en la SD, puertos 2 a 4 | Por empezar (plan en `docs/dreamcast.md`) |
 | 4 | Rendimiento, HDMI y 31 kHz | Por empezar |
 
@@ -82,7 +82,11 @@ git" al final).
 Fallos conocidos del simulador y del core (del trabajo del simulador, PR #1): el SH-4 no tiene FPU de doble precisión
 (frena el 3D de KallistiOS); el color se desvía hasta 7 niveles frente a Flycast; una franja oscura bajo el logo (zona
 del texto de licencia) sin investigar. El sonido de los arranques medidos antes del 2026-12-24 estaba mal en el
-simulador (ver "Animación y música de arranque").
+simulador (ver "Animación y música de arranque"). Hasta 34754f2 (rama `claude/fase2`) las lecturas de la RAM de la caché de
+operandos del SH-4 (CCR.ORA, 0x7C000000) no se respondían en el Dreamcast y el SH-4 se detenía: la BIOS no las usa,
+pero el arranque de un disco sí (`docs/fase2-gdrom.md`); main lo tendrá al unir la fase 2. La prueba `cpu_fpu`
+compilada con el gcc de Ubuntu (`sh4-linux-gnu`, `-m4`, doble precisión) se reinicia en bucle; con `sh-elf-gcc
+-m4-single` no.
 
 ## Quartus: resultados
 
@@ -111,6 +115,11 @@ Informes en la carpeta del proyecto, `quartus-2026-12-22/` (y `quartus-2026-12-2
 | 8bf4eea, semilla 2 | | | | **+0,192 ns** | −0,174 ns |
 | 8bf4eea, semilla 3 | | | | **+0,087 ns** | −0,235 ns |
 | 8bf4eea, semilla 4 | | | | **+0,348 ns** | **+0,082 ns** (cumple todo) |
+| claude/fase2 (RTL de 8511d2d), semilla 1 | | | | −0,600 ns (TNS −8,5) | **−7,742 ns (TNS −4091,9)** |
+| claude/fase2 (RTL de 8511d2d), semilla 2 | | | | −0,010 ns (TNS −0,01) | **−8,117 ns (TNS −4541,6)** |
+| claude/fase2, semillas 3 y 4 | | | | detenidas por Edwin | (sin informes de rutas) |
+| 52b9413, semilla 2 | **no cabe**: 42.242 ALM de 41.910 (101 %), 4.264 LAB de 4.191 | | 95 | — | — |
+| 6b62a0e (recorte), semilla 2 | **no cabe**: 41.835 ALM de 41.910, 4.226 LAB de 4.191; M10K 531 de 553 | | 95 | — | — |
 
 El informe trae una sola esquina (lenta, 1100 mV, 100 °C). Hold, recuperación y lo demás cumplen. En NAOMI la misma CPU
 varió de −0,69 a +0,44 ns solo con la semilla (`docs/naomi_origen.md`).
@@ -210,7 +219,11 @@ ancho de pulso; los informes de rutas negativas dicen "Nothing to report"). Lo m
   +0,307) y CH2 (`yph` a `fw_addr`, +0,342).
 - CPU, +0,348 ns: `fpscr_r[20]` a `ifid.pc[5]`; después las escrituras del tag de la caché de operandos (+0,378).
 
-Arreglo de la ruta de `dirty[]` en la rama `claude/fase2` (ver `docs/fase2-gdrom.md`); entra en la compilación siguiente.
+Arreglo de la ruta de `dirty[]` (rama `claude/fase2`, entra en la compilación siguiente): `any_dirty` y `first_dirty`
+salen de registros en dos pasos (16 grupos de 16 marcas, luego el primer grupo), dos relojes después de la marca. No
+cambia lo que se guarda: un sector se elige a lo sumo cada pocos miles de relojes y entre tanto las marcas solo se
+ponen. `sim/dc/run_flash_sd.sh` con la flash del dueño: todo bien (montaje, guardado tras la pausa y al abrir el OSD,
+escrituras durante un guardado, solo lectura).
 
 Arreglo (commit siguiente a 60de64f), exacto: un gemelo de los dos bits bajos de la suma del AGU (`ea_lo`, con `keep`),
 hecho con las mismas entradas que `agu.sv` (la base o el PC de búsqueda según `i_USE_BASE`; el sumando cuando `en`, si
@@ -218,6 +231,220 @@ no el +2 del PC de búsqueda en el bit 1; `en` = `i_EN_MODE[0]` porque `i_R_T` e
 de acarreo, como el gemelo de índice de caché que ya tenía el autor. `address_error` lo usa en vez de
 `effective_addr[1:0]`. La simulación compara `ea_lo` con la suma del AGU cada reloj. Probado: las 122 pruebas de HS3 y
 el arranque de la BIOS: los 50 cuadros idénticos y sin errores de la comprobación nueva. Falta compilarlo y medirlo.
+
+## Tiempos de la fase 2 (2026-12-24)
+
+Edwin compiló `claude/fase2` (el RTL de 8511d2d: GD-ROM con disco, CDDA, avance del DMA) con `semillas.bat` el
+2026-12-24. El reloj del sistema (81 MHz) falló por mucho en las semillas 1 y 2 (−7,742 y −8,117 ns, cientos de puntos
+finales); la CPU casi cumple; hold bien. Detuvo la compilación en la semilla 3, así que no hay informes `sys_` de esa
+pasada (`rutas.tcl` necesita el resultado del fitter). Una falla así no la arregla ninguna semilla: es lógica
+combinacional nueva demasiado larga.
+
+**Cómo se buscó, sin Quartus:** la profundidad lógica de cada registro con Yosys y ABC en LUT de 6 entradas
+(`tools/timing/profundidad/profundidad.sh`, abajo en "Cómo compilar y medir"), comparando cada módulo cambiado desde
+8bf4eea (que cumplía) con su versión de 8bf4eea. Los niveles de Yosys cuentan también los sumadores como LUT, así que
+exageran frente a Quartus (sus cadenas de acarreo son rápidas), pero sirven para comparar: la búsqueda del sector sucio
+de la flash en la SD de 8bf4eea, que daba +0,082 ns en Quartus, mide 16 niveles; el camino de la fase 2, 28.
+
+| Módulo | 8bf4eea | fase2 (8511d2d) | Arreglo (2026-12-24) |
+|---|---|---|---|
+| `dc_gdrom.sv` | 12 (`r_rdata`) | **28** (`r_rdata`), 27 `cd_more`, 20 `cd_end`, 16 `cd_cur`, 15 `rd_fad` | 12 (`msf_a2`, un sumador), el resto ≤ 11 |
+| `dc_flash_sd.sv` | 16 (`first_dirty`, +0,082 ns en Quartus) | 16 | 7 |
+| `aica_top.sv` (mezcla del CD) | — | producto, paneo y suma en un reloj; 4 sumandos en la mezcla | un producto o una suma por reloj; 3 sumandos |
+| `holly_maple.sv` (rama claude/vmu) | 9 | 13–15 (dirección a la memoria sin registro) | 14 a un registro (dos sumadores) |
+| `dc_vmu_sd.sv` (rama claude/vmu) | — | 16 (`first_dirty`) | 7 |
+
+Las causas en el GD-ROM, ambas nuevas en la fase 2:
+
+1. **La palabra del registro de datos** (`dword` → `r_rdata`): el desplazamiento (`dpos` + byte 2 del comando), luego
+   `rbyte()` con una división y un resto entre 3 de 11 bits (los datos de seguridad, SPI 71), el estado, la posición y
+   el tiempo en la pista (`pos_fad − pos_start`), todo en el reloj de la lectura. Ahora: los bytes de SPI 71 salen de
+   una tabla (`SEC71`, los mismos 129 bytes), y la parte del desplazamiento, el desplazamiento y los dos bytes son
+   registros (`radd`, `roff`/`roff1`, `rd_lo_c`/`rd_hi_c`); la lectura del registro de datos espera tres relojes en vez de
+   dos (`dw`). `pos_fad` y `pos_elapsed` son registros.
+2. **El comando SPI se ejecutaba en el reloj de su última palabra**, con las conversiones MSF (M × 4500 + S × 75 + F) de
+   inicio y fin, `e == 0 ? leadout`, y las comparaciones `a < e`, `a < cd_end` en el mismo reloj. Ahora la última palabra
+   pone el lector en BSY y un estado nuevo, `G_EXE`; los números se calculan en registros por pasos (`msf_a1/a2`,
+   `msf_a`, `sp_a`, `sp_e0`, `sp_e`, `sp_ae`, `sp_aend`) y el comando corre seis relojes después. Un lector real
+   también está ocupado tras recibir el paquete; la BIOS espera a que baje BSY (la prueba sin disco se cambió para
+   esperarlo, como la BIOS: `tb_gdrom.sv`, `packet`). También se registran las longitudes de respuesta (`alloc`, `l40`,
+   `lc0`, `b15`), la entrada de la tabla de pistas desde el HPS (un reloj tarde, con su desplazamiento ya calculado),
+   la búsqueda de la pista de la posición (la entrada se lee un reloj antes de compararla) y si el sector siguiente del
+   audio es el último (`nx_last`).
+
+En el AICA, la entrada externa (CDDA) hacía en un reloj el producto del paneo y la suma al acumulador; ahora son seis
+pasos (nivel, paneo, suma; izquierda y derecha) y la mezcla mono suma `exs`, la suma de ambos lados ya registrada. En
+la flash en la SD y en el guardado del VMU, el codificador de prioridad de 16 (un bucle de `if`) se cambió por el bit
+más bajo aislado (`x & -x`) y ORs (`low16`). En el Maple con VMU, la dirección a la memoria sale de un registro: el
+acceso empieza un reloj después de entrar a su estado (`st_d`).
+
+Pruebas después del arreglo: `run_gdrom.sh` (sin disco y con disco), `sim/aica/run_exts.sh`, `run_flash_sd.sh`,
+`run_maple_vmu.sh`, `run_vmu_sd.sh`, todas bien; lint bien. El arranque completo del disco en el simulador: abajo.
+
+**Para la próxima compilación:** una sola semilla primero (`tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 4`)
+y `rutas.tcl`, para confirmar el arreglo antes de gastar cuatro.
+
+## El ajuste de la fase 2 (2026-12-24)
+
+La semilla 2 de 52b9413 no cupo: el Fitter acabó con los errores 170012 (4.264 LAB pedidos, 4.191 en el chip) y 11802
+tras 37:55. Informes en la carpeta del proyecto, `quartus-2026-12-24c/` (`Dreamcast.map.rpt.gz` y `Dreamcast.fit.rpt.gz`).
+
+- **Síntesis:** 39.462 ALM estimados, 59.311 ALUT, 36.072 registros, 95 DSP de 112 (85 el 22 de diciembre).
+- **Fitter:** 42.242 ALM necesarios (101 %): 14.657 con LUT y registros, 22.622 solo LUT, 3.126 solo registros,
+  1.120 de memoria (112 LAB de memoria, MLAB heredadas: el SH-4, `aw_bus`, `cpu_bridge`, `holly_ch2`...); 718 no
+  aprovechables por límites de entradas del LAB. 63.128 ALUT de lógica contra 59.311 de síntesis: la duplicación de
+  lógica y registros que el proyecto pide para los tiempos (`ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION`,
+  `PHYSICAL_SYNTHESIS_COMBO_LOGIC`, `PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION`, heredados del core de NAOMI) más el
+  empaquetado difícil de un chip lleno. No se cambian: son los que dan los tiempos; `ALM_REGISTER_PACKING_EFFORT`
+  (hoy MEDIUM) queda como opción si un día faltara poco.
+- **Por módulo (síntesis, ALUT / registros):** `holly_pvr` 21.037 / 14.235, `sh4_cpu` 16.708 / 7.879, `aica_top` 8.106
+  / 4.451 (1.173 propias), **`dc_gdrom` 2.114 / 1.158 y 4 DSP** (en 8bf4eea era el lector "sin disco"),
+  **`dc_flash_sd` 1.373 / 473**, `aw2d_ddrarb` 1.104, `aw_bus` 871, OSD 868, `hps_io` 770, `sh4_l2` 739,
+  `holly_ch2` 536, `holly_sb` 359, `holly_maple` 329, `dc_rtc` 182, `dc_flash_time` 167, `aw_nvram` 135. El 22 de
+  diciembre (98ad1a4, sin flash en la SD ni lector con disco) el core cupo con 38.967 ALM (93 %): lo que creció es
+  sobre todo lo propio del Dreamcast.
+
+**Recorte (2026-12-24):**
+
+1. `dc_gdrom.sv`: la tabla de pistas (inicio y control de 31 pistas, unos 870 registros con su elección de 31) en
+   una RAM de bloque (`u_tk`, 32 × 32, leída un reloj antes por la búsqueda que ya esperaba un reloj); una sola copia
+   de `rbyte()` (la lógica de los bytes de respuesta) que calcula el byte bajo y el alto en relojes alternos (la
+   lectura del registro de datos espera cinco relojes en vez de tres). Yosys: 3.583 LUT y 1.185 registros, contra
+   4.229 y 2.055 en 52b9413 y 3.883 y 1.614 en 844fb66 (que sí cupo); 11 niveles.
+2. `dc_flash_sd.sv`: una marca por grupo de 8 sectores (4 KB, 32 marcas) en vez de una por sector (256): un grupo
+   marcado guarda sus 8 sectores seguidos. Yosys: unos 1.100 LUT y 224 registros menos; 7 niveles.
+
+Pruebas: `run_gdrom.sh` (sin y con disco), `run_flash_sd.sh`, lint: bien. El arranque completo del disco en el
+simulador con el recorte del GD-ROM (corrida r1, de14da5, desde el encendido): 910 campos sin excepciones, 341 sectores
+leídos, el programa del juego corre desde el campo 870 (PC 0x8C0100F0), como antes del recorte.
+
+**6b62a0e, semilla 2 (2026-12-24): tampoco cupo** (informes en `quartus-2026-12-24d/`). Fitter 41.835 ALM (de 42.242),
+4.226 LAB (de 4.264; sobran 35), 61.963 ALUT de lógica (de 63.128), M10K 531 de 553. Síntesis: 58.487 ALUT (de
+59.311), 35.798 registros, 39.045 ALM estimados (de 39.462). Por módulo (ALUT propias de síntesis): `dc_flash_sd`
+1.373 → 360, `dc_gdrom` 2.100 → 1.945, y módulos sin cambios variaron solos: `int_pipe` +116, `aw2d_core` +46,
+`aw2d_lb` +41, `sh4_fvec` −73 (la síntesis no da siempre lo mismo con el resto cambiado; ver el vaivén de
+`docs/sh4.md`). Del ajuste: 3.122 ALM llevan solo registros (sin lógica) y 708 ALM se pierden por los límites de
+entradas de los LAB; la duplicación de lógica del Fitter añade unas 3.500 ALUT a las de síntesis.
+
+**La meta:** 97 % o menos (unos 40.650 ALM), 1.200 menos que 6b62a0e. **Un paso de solo síntesis** para comparar antes
+de gastar un ajuste (unos 40 minutos): `tools\timing\sintesis.bat "C:\intelFPGA_lite\17.0\quartus\bin64"` (unos
+minutos); deja en `output_files\sintesis.txt` la estimación de ALM y el consumo de los módulos grandes. Referencias:
+52b9413 39.462 ALM estimados (ajuste 42.242), 6b62a0e 39.045 (ajuste 41.835).
+
+**Variante de empaquetado (rama `claude/fase2-area`):** `ALM_REGISTER_PACKING_EFFORT HIGH` en vez de MEDIUM, para meter
+en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la palanca más grande que no quita nada. El
+riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
+sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
+
+## Primer juego en la placa (2026-12-25)
+
+- **Qué se probó:** el .rbf de la semilla 3 de 036fe39 (`claude/fase2-sin-videocalc`) con el programa MiSTer del
+  soporte de discos (SHA-256 d9c60e91...), en el MiSTer del dueño por SCART RGB a un CRT, con el disco de prueba
+  (Yukawa, GDI) en `games/Dreamcast/Yukawa`. Video y cuadros en `dreamcast-fpga/placa-2026-12-25/` (fuera de git).
+- **Qué funcionó:** la animación de arranque con su sonido, el menú de la BIOS y, con el disco cargado por "Load disc"
+  y después "Reset" en el OSD, el arranque directo al juego. Es el primer juego que corre en el core en la placa: el
+  camino entero (Main_MiSTer, la SD, el bloque de información, las lecturas de bloques, el GD-ROM del core) funciona.
+- **Qué falla:** con la BIOS ya en el menú, "Load disc" y luego "Juego" (Play): el menú se desvanece, unos 3 segundos
+  en negro y vuelve al menú (dos veces en el video, a los 36 y 45 s). No sale la licencia. La BIOS no dice "Please
+  insert game disc", así que ve un disco. En estudio en el simulador (`dcsim --gdi-at`, el disco metido con la
+  consola andando); mientras tanto, se carga con "Load disc" y luego "Reset" (`docs/instalar.md`).
+
+## La fase 2 cabe (2026-12-25)
+
+`claude/fase2-sin-videocalc` (036fe39: el lector de discos con posiciones de 20 bits y una sola conversión MSF, y el
+marco sin `video_calc`, `MISTER_NO_VIDEO_CALC`; los ajustes del Fitter como en 8bf4eea) compilada por el dueño en
+`C:\dc-recorte` con las semillas 1 a 4 (`tools\timing\semillas.bat`). Informes en la carpeta del proyecto,
+`dreamcast-fpga/quartus-2026-12-25-recorte/` (`Dreamcast.fit.rpt.gz` y `Dreamcast.sta.rpt.gz` de la semilla 4,
+`semillas.txt` de las cuatro), fuera de git.
+
+| Semilla | Setup CPU (ns) | Setup sistema (ns) | |
+|---|---|---|---|
+| 1 | -0,093 | -0,343 | |
+| 2 | -0,047 | +0,020 | |
+| 3 | +0,051 | +0,159 | cumple todo (hold: sistema +0,241, CPU +0,259; recovery +5,432) |
+| 4 | 0,000 | -0,021 | un solo punto en el sistema |
+
+Semilla 4 (la del informe): 40.411 ALM de 41.910 (96 %), 4.181 LAB de 4.191 (sobran 10), 60.428 ALUT, 38.595
+registros, M10K 533 de 553, DSP 93 de 112. Frente al ajuste de `claude/fase2-area2` (41.824 ALM, 4.228 LAB): el
+texturizador (`aw2d_tex`) queda en 3.911 ALUT en el Fitter (antes 4.944: esta vez la síntesis física le añadió unas
+1.050 y no 2.084), `video_calc` 485 menos, el divisor de la FPU 883 (antes 1.126), el lector 1.863 (antes 1.941). Así
+que buena parte del ahorro es variación del Fitter y no está asegurada en la próxima compilación: con solo 10 LAB
+libres, lo que se añada (la licencia, el VMU) necesita un ahorro firme, como `claude/fase2-tex-d`.
+
+El `Dreamcast.sta.rpt` que se hace con cada semilla trae solo los resúmenes por reloj, no las rutas; para ver las
+rutas con menos margen hace falta `tools\timing\rutas.tcl` sobre la semilla que se use. Para instalarla:
+`docs/instalar.md` (semilla 3).
+
+## Opciones para que quepa (2026-12-25)
+
+Meta: 97 % o menos de ALM (unos 40.650) con la fase 2, el VMU (`claude/vmu`) y el arreglo de la licencia
+(`claude/licencia`) dentro. 6b62a0e necesita 41.835. Lo que se ve en sus informes: 3.122 ALM con solo registros, 708
+perdidos por las entradas de los LAB, unas 3.500 ALUT de lógica que el Fitter crea para los tiempos (2.116 celdas
+creadas y 4.450 registros movidos por la síntesis física, 534 registros duplicados); 22 bloques M10K libres; el marco
+de MiSTer ya va sin HDMI ni escalador (`MISTER_DEBUG_NOHDMI` y las demás opciones de recorte en `Dreamcast.qsf`); la
+depuración (`dbg_log`, `AW_DBGLOG`) no se compila.
+
+Sin quitar funciones:
+
+| Opción | Rama | Ahorro esperado | Riesgo |
+|---|---|---|---|
+| Empaquetar más registros (`ALM_REGISTER_PACKING_EFFORT HIGH`) | `claude/fase2-area` | medido: unos 10 LAB (4.216 de 4.191, 2026-12-25; no cabe) | tiempos |
+| Lo anterior y sin duplicación del Fitter (`PHYSICAL_SYNTHESIS_REGISTER_DUPLICATION OFF`, `ROUTER_LCELL_INSERTION_AND_LOGIC_DUPLICATION AUTO`) | `claude/fase2-area2` | medido: nada (41.824 ALM, 4.228 LAB, semilla 2, 2026-12-25; las mismas 61.963 ALUT y 35.282 registros que 6b62a0e: el Fitter no duplicaba registros; los 534 duplicados son del empaquetado) | ninguno: no cambia el ajuste |
+| GD-ROM: posiciones de 20 bits (un FAD de GD-ROM cabe: máximo 549.150) y una sola conversión MSF | `claude/fase2-recorte2` (ca4d3a8, b275ab1); con la variante 2 del Fitter: `claude/fase2-area2-recorte` | Yosys: 3.583 a 3.223 LUT y 1.185 a 1.069 registros en `dc_gdrom`, 2 multiplicadores menos; en Quartus quizá 150-250 ALM | el comando SPI corre un reloj más tarde (siete tras su última palabra); un byte 2 por encima de 0F o un minuto por encima de 232 (fuera de cualquier disco) pierde sus bits altos |
+| Memorias en LAB (MLAB) a bloques M10K | no se hace | unos 10 ALM por memoria; casi todas se leen sin registro (el SH-4, `aw_bus`) y no pueden pasar | poco ahorro |
+
+### De dónde salen las ALUT que añade el Fitter (2026-12-25)
+
+Informe del ajuste de `claude/fase2-area2` (semilla 2; `dreamcast-fpga/quartus-2026-12-25-area2/Dreamcast.fit.rpt.gz`):
+la síntesis deja 58.487 ALUT y el Fitter usa 61.963 (+3.476; por entradas: +1.919 de 6, +927 de 5, +758 de 3 o menos),
+con 516 registros menos. Todo es síntesis física "por rendimiento" (5.093 celdas modificadas, 4.450 registros
+movidos, 2.116 creadas, 1.984 borradas). Por módulo (ALUT propias, síntesis y Fitter):
+
+| Módulo | Síntesis | Fitter | Más |
+|---|---|---|---|
+| `aw2d_tex` (el texturizador del renderizador) | 2.860 | 4.944 | 2.084 |
+| `int_pipe` (la CPU) | 6.955 | 7.392 | 437 |
+| `holly_pvr` | 2.121 | 2.345 | 224 |
+| `aw2d_core` | 5.753 | 5.902 | 149 |
+| `sh4_fpu` | 1.621 | 1.699 | 78 |
+| el resto | | | unas 500 |
+
+El texturizador tiene 2.078 celdas modificadas, 1.897 registros movidos y 616 celdas creadas por la síntesis física.
+Variantes sobre `claude/fase2-recorte2`, con el resto de los ajustes como en 8bf4eea (la que cumplió los tiempos), y la
+síntesis física apagada solo en `aw2d_tex` (asignación por instancia en `Dreamcast.qsf`):
+
+| Rama | En `aw2d_tex` | Ahorro posible | Riesgo |
+|---|---|---|---|
+| `claude/fase2-tex-a` | sin mover registros (`PHYSICAL_SYNTHESIS_REGISTER_RETIMING OFF`) | la parte que venga de mover registros | reloj del sistema: rutas del texturizador con +0,5 ns en 8bf4eea |
+| `claude/fase2-tex-b` | sin rehacer la lógica (`PHYSICAL_SYNTHESIS_COMBO_LOGIC OFF`) | la parte que venga de la lógica | el mismo |
+| `claude/fase2-tex-c` | las dos | hasta las 2.084 ALUT, unos 1.000 ALM | el mayor de los tres para el reloj del sistema; la CPU no cambia |
+| `claude/fase2-tex-d` | las dos y además `ADV_NETLIST_OPT_ALLOWED "NEVER ALLOW"`, la asignación que el manual de QSF de Intel (683084) documenta por instancia en Cyclone V: el Fitter no puede alterar sus celdas | lo de tex-c, aunque Quartus no tome por instancia las dos primeras | el de tex-c; además puede quitar a la síntesis el remapeo de la lógica de `aw2d_tex` (`ADV_NETLIST_OPT_SYNTH_WYSIWYG_REMAP`), y entonces la síntesis misma saldría algo mayor |
+
+En el informe hay que ver que Quartus aplicó la asignación (sección "Ignored Assignments" sin ella) y las ALUT de
+`aw2d_tex` en "Fitter Resource Utilization by Entity". Apagar la síntesis física en todo el diseño también le quitaría
+las 437 ALUT a la CPU, que es el reloj con menos margen (+0,348 ns en 8bf4eea), por eso no se propone.
+
+El crecimiento de `int_pipe` y de su divisor (`sh4_fpu:u_fdiv`) entre la síntesis de 52b9413 y la de 6b62a0e (6.839 a 6.955
+ALUT propias, y 869 a 1.122: unas 290 en total) no viene del código: es el mismo en las dos, el divisor ya va recortado
+(`DIVU`: solo división y raíz), y sus máquinas de estados quedaron con la misma codificación. Es variación de la síntesis
+de Quartus al cambiar el resto del diseño; no hay arreglo desde el RTL.
+
+Pruebas del recorte del GD-ROM: `sim/dc/run_gdrom.sh` (con pruebas nuevas del modo MSF: seek a 01:02:03, play vacío y
+de un sector, que pasan también con el lector anterior), `sim/dc/lint.sh`, 11 niveles lógicos como máximo
+(`tools/timing/profundidad`), y el arranque del disco de prueba en el simulador: 910 campos desde el encendido con el
+CHD de Yukawa (2026-12-25, `dcsim --gdi`), 0 excepciones, 341 sectores leídos, el programa del juego desde el campo 870
+(PC 8C0100F0) y los 92 cuadros guardados (uno cada 10 campos) idénticos a la corrida con de14da5; los mismos relojes y
+el mismo PC final (8C06ADA8).
+
+Quitando algo (lo decide Edwin; ahorros estimados, sin medir en Quartus):
+
+| Opción | Ahorro | Qué se pierde |
+|---|---|---|
+| `video_calc` del marco (`sys/hps_io.sv`): mide el modo de video para el menú de MiSTer. Preparada, sin unir: `claude/fase2-sin-videocalc` (macro `MISTER_NO_VIDEO_CALC` en `Dreamcast.qsf`, sobre el recorte del GD-ROM) | 485 ALUT y 582 registros (síntesis de 6b62a0e), unos 350 ALM | la información de video (resolución, frecuencia) que Main_MiSTer muestra y usa; sin HDMI su uso es poco. Sin probar en placa |
+| La opción del OSD "MiSTer time to flash" (`dc_flash_time`, apagada por defecto) | 166 ALUT y 217 registros, unos 200 ALM | el atajo de poner la hora de MiSTer en la flash; la fecha sigue entrando por la BIOS y se guarda en `boot1.vhd` |
+| La caché de segundo nivel de la CPU (`sh4_l2`, heredada; la consola no la tiene) | 750 ALUT y 294 registros, unos 500 ALM | velocidad: la CPU espera más a la DDR3 (sin medir cuánto) |
+| El divisor aparte de la FPU (`sh4_fpu:u_fdiv`): la división y la raíz en la unidad principal | 869-1.122 ALUT y 432 registros, unos 700 ALM | velocidad en juegos 3D (la división dura 17 relojes y detendría la unidad); cambio grande en `int_pipe`, con riesgo |
+| El audio de CD (CDDA): reproducción en el GD-ROM y mezcla en el AICA | unas 500-800 ALUT, 4 M10K, 2-4 DSP | la música en pistas de audio de los discos (muchos juegos la usan) |
 
 ## Primera prueba en placa (2026-12-24)
 
@@ -338,7 +565,23 @@ En la carpeta del proyecto (por ejemplo `C:\DreamCast-MiSTer`), después de `git
 
 Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
 
+Antes de pedir una compilación (desde 2026-12-24): la profundidad lógica de los módulos cambiados, con Yosys, en
+Linux, unos segundos por módulo:
+
+```
+python3 -m pip install yowasp-yosys     # una vez
+tools/timing/profundidad/profundidad.sh dc_gdrom 10 rtl/dc_gdrom.sv rtl/bram_be.sv
+tools/timing/profundidad/profundidad.sh holly_maple 10 rtl/aw_pkg.sv rtl/holly_maple.sv
+```
+
+Da los registros más profundos (niveles de LUT de 6) y el camino más largo. Comparar con el mismo módulo de una
+versión que cumplía (`git show 8bf4eea:rtl/... > /tmp/...`). Como referencia, 16 niveles dieron +0,082 ns en Quartus
+(8bf4eea, semilla 4) y 28 dieron unos −7,7 ns; un módulo nuevo debería quedar en 12 o menos.
+
 ## Cómo probar el .rbf en un MiSTer
+
+Para la fase 2 (el lector de discos, el programa MiSTer nuevo y el disco de prueba): `docs/instalar.md`, con los pasos
+uno por uno y cómo volver atrás.
 
 1. MiSTer DE10-Nano **con módulo de SDRAM** (la RAM de sonido vive ahí). Salida de video directa (DV1) o analógica a un
    CRT de 15 kHz; no hay escalador HDMI.
@@ -358,7 +601,9 @@ Quartus no está en el PATH de Windows: siempre con la ruta completa de `bin64`.
 - `sim/dc/run_flash_time.sh <flash>`: la opción del OSD que pone la hora en la flash (`dc_flash_time.sv`).
 - `sim/dc/run_flash_sd.sh <flash>`: la flash en la SD (`dc_flash_sd.sv`): montaje, guardado tras la pausa, al abrir el
   OSD, escrituras durante un guardado, imagen de solo lectura.
-- `sim/dc/run_gdrom.sh`: el GD-ROM sin disco.
+- `sim/dc/run_gdrom.sh`: el GD-ROM sin disco y con disco (TOC, 0x71, PIO, DMA, audio de CD; rama `claude/fase2`).
+- `sim/aica/run_exts.sh`: el audio de CD en la mezcla del AICA (rama `claude/fase2`).
+- `hps/dc_disc_test.cpp`: compara dos imágenes de disco (GDI y CHD) sector por sector (rama `claude/fase2`).
 - `sim/sh4/run_hs3tb.sh`: las 122 pruebas de la CPU (con Verilator 5.020 hace falta cambiar `<=` por `=` en la línea 223
   de `sim/sh4/hs3/cpu_core_tb.sv`, solo en una copia).
 - `sim/dc/dcsim`: la máquina completa (ver `sim/dc/README.md`). Opciones usadas aquí: `--bios`, `--flash`, `--cable rgb`,

@@ -1,0 +1,47 @@
+diff --git a/menu.cpp b/menu.cpp
+index c7efa57..8303fb2 100644
+--- a/menu.cpp
++++ b/menu.cpp
+@@ -3168,6 +3168,10 @@ void HandleUI(void)
+ 			{
+ 				playdia_set_image(ioctl_index, selPath);
+ 			}
++			else if (is_dreamcast() && ioctl_index == 0)
++			{
++				dreamcast_mount_cd(0, selPath);
++			}
+ 			else
+ 			{
+ 				user_io_set_index(user_io_ext_idx(selPath, fs_pFileExt) << 6 | (menusub + 1));
+diff --git a/support.h b/support.h
+index a39e47f..663890f 100644
+--- a/support.h
++++ b/support.h
+@@ -90,6 +90,9 @@
+ // PSX support
+ #include "support/psx/psx.h"
+ 
++// Dreamcast (DreamCast-MiSTer)
++#include "support/dreamcast/dreamcast.h"
++
+ // CD-i support
+ #include "support/cdi/cdi.h"
+ 
+diff --git a/user_io.cpp b/user_io.cpp
+index 6b1b4be..bc677b9 100644
+--- a/user_io.cpp
++++ b/user_io.cpp
+@@ -3394,6 +3394,13 @@ void user_io_poll()
+ 						done = 1;
+ 						buffer_lba[disk] = lba;
+ 					}
++					else if (disk == 0 && is_dreamcast())
++					{
++						diskled_on();
++						dreamcast_read_cd(buffer[disk], lba, buf_n);
++						done = 1;
++						buffer_lba[disk] = lba;
++					}
+ 					else if (sd_image[disk].size)
+ 					{
+ 						diskled_on();

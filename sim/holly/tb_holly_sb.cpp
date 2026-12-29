@@ -15,7 +15,7 @@ static void tick()
 {
 	t->clk = 0; t->eval();
 	t->clk = 1; t->eval();
-	t->nrm_ev = 0; t->err_ev = 0; t->c2d_done = 0; t->md_done = 0; t->gd_done = 0; t->ad_done = 0;
+	t->nrm_ev = 0; t->err_ev = 0; t->c2d_done = 0; t->md_done = 0; t->gd_done = 0; t->gd_step = 0; t->ad_done = 0;
 }
 static void expect(bool ok, const char *what, u32 got, u32 want)
 {
@@ -101,14 +101,22 @@ int main(int argc, char **argv)
 	tick(); t->req = 0; t->we = 0;
 	expect(!gs0, "SB_GDST with SB_GDEN 0 starts nothing", gs0, 0);
 	wr(0x005F7414, 1);                                                  // GDEN
+	wr(0x005F7404, 0x0C010000); wr(0x005F7408, 0x1000);                 // GDSTAR, GDLEN
 	t->req = 1; t->we = 1; t->widx = idx(0x005F7418); t->wdata = 1;
 	t->clk = 0; t->eval();
 	const bool gs1 = t->gd_start;
 	tick(); t->req = 0; t->we = 0;
 	expect(gs1, "SB_GDST with SB_GDEN 1 starts G1", gs1, 1);
 	chk(0x005F7418, 1, "SB_GDST reads 1 while running");
+	chk(0x005F74F4, 0x0C010000, "SB_GDSTARD the start at the start");
+	chk(0x005F74F8, 0, "SB_GDLEND 0 at the start");
+	for (int k = 0; k < 5; k++) { t->gd_step = 1; tick(); }            // 40 bytes moved
+	chk(0x005F74F4, 0x0C010028, "SB_GDSTARD follows the transfer");
+	chk(0x005F74F8, 0x20, "SB_GDLEND follows it, in 32-byte steps");
 	t->gd_done = 1; tick();
 	chk(0x005F7418, 0, "SB_GDST 0 after done");
+	chk(0x005F74F4, 0x0C011000, "SB_GDSTARD the start plus the length at the end");
+	chk(0x005F74F8, 0x1000, "SB_GDLEND the length at the end");
 
 	printf("%s: %d of %d checks\n", fails ? "FAIL" : "PASS", checks - fails, checks);
 	delete t;
