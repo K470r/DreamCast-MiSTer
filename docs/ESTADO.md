@@ -385,6 +385,48 @@ arreglo de "Juego") y la documentación de `main`. Con `+define+DC_GDDBG` (obj_v
 
 Pasos para compilarla (una semilla) y qué probar en la placa: `docs/probar-v0.2.md`.
 
+## La v0.2 compilada: la semilla 3 cabe pero no cumple los tiempos (2026-12-30)
+
+El dueño compiló la semilla 3 de `claude/v0.2` (e85f862) en `C:\dc-v02`. Informes en
+`quartus-2026-12-30-v02-semilla3/` (fuera de git: `Dreamcast.fit.rpt.gz`, `Dreamcast.fit.summary`,
+`Dreamcast.sta.summary`, `semillas.txt`). **No se instala**: no cumple los tiempos.
+
+| | 036fe39 (semilla 4, la v0.1) | v0.2 (semilla 3) |
+|---|---|---|
+| ALM | 40.411 (96 %) | 41.080 (98 %) |
+| LAB usados | 4.181 de 4.191 | 4.190 de 4.191 |
+| M10K | 533 | 534 de 553 |
+| DSP | | 93 de 112 |
+| ALUT de lógica / registros | 60.428 / 38.520 | 60.313 / 38.886 |
+| Enrutado medio / pico | 56,0 % / 77,7 % | 57,2 % / 77,7 % |
+| Holgura del sistema (81 MHz) | +0,159 (semilla 3) | **−1,683**, TNS −40,288 |
+| Holgura de la CPU (73,6 MHz) | +0,051 (semilla 3) | **−0,271**, TNS −0,271 (un solo destino) |
+
+Hold, recovery, removal y ancho de pulso en positivo.
+
+**Dónde cambiaron los ALM** (`Fitter Resource Utilization by Entity`, la v0.1 es la semilla 4; entre semillas varía
+algo):
+
+- El texturizador (`u_pvr|u_core|u_tex`, el ahorro tex-d): 2.442 → 2.022, **−420**. Lo estimado eran hasta ~1.000;
+  el resto de `holly_pvr` bajó otros ~150 (`u_core` −160 en total, `u_lb` −87): todo `holly_pvr` 14.513 → 14.276.
+- El VMU: `holly_maple` 189 → 443 (**+255**) y `dc_vmu_sd` nuevo **218**: unos 470.
+- La CPU: `sh4_cpu` 13.025 → 13.279 (+254), casi todo en el divisor de la FPU `u_fdiv` 580 → 825 (+245) sin cambiar
+  su código; la caché 2.176 → 2.201 (+24, el arreglo de "Juego" es una puerta por bit del índice). Lo del divisor se
+  atribuye al empaquetado con el chip lleno, sin comprobar.
+- El resto, ±40 por módulo.
+
+**Lo que dice la profundidad lógica** (`tools/timing/profundidad/`, Yosys, sin Quartus; 16 niveles ≈ +0,08 ns en el
+reloj del sistema según la calibración de 2026-12-24): `holly_maple` nuevo 13 niveles (el de la v0.1, 11), su camino más
+largo `st` → `raddr` → `m_addr_q`; `dc_vmu_sd` 7. Ninguno es un camino largo por sí solo (en la fase 2 de 2026-12-24
+el fallo de −7,7 ns venía de 28 niveles en `dc_gdrom`). En la caché, el bit 12 del índice pasa de
+`runx ? live : cur` a lo mismo con `& ~h`, que cabe en la misma LUT de 4 entradas.
+
+**Lectura, sin confirmar:** con un LAB libre, el Fitter coloca peor y los caminos que ya iban justos (+0,159 y +0,051)
+se alargan; además, el puerto de Maple hacia el árbitro de la DDR3 pasa ahora por el reparto con `dc_vmu_sd`
+(`m_busy[10] || vsd_own`, `m_rvalid[10] && !vsd_own` y los mux de `m_rd`/`m_we`/`m_addr` en `aw_sys.sv`). Se confirma
+con las rutas (`tools\timing\rutas.tcl`: `sys_detalle_por_destino.txt`, `sys_peores_rutas.txt`,
+`cpu_detalle_por_destino.txt`), pedidas al dueño el 2026-12-30. El arreglo se elige con ellas y sin quitar funciones.
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
