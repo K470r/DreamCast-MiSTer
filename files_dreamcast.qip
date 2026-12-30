@@ -15,7 +15,6 @@ set_global_assignment -name SYSTEMVERILOG_FILE rtl/cpu_bridge.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/fsca_unit.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_gdrom.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_rtc.sv
-set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_flash_time.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_flash_sd.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/dc_vmu_sd.sv
 set_global_assignment -name SYSTEMVERILOG_FILE rtl/aw2d_ddrarb.sv

@@ -120,7 +120,6 @@ localparam CONF_STR = {
 	"-;",
 	"O[15:14],Audio level,0 dB,-6 dB,-12 dB,-18 dB;",
 	"O[18:17],Video cable,RGB,Composite,VGA;",
-	"O[19],MiSTer time to flash,Off,On;",
 	"-;",
 `ifndef MISTER_DEBUG_NOHDMI
 	"O[122:121],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
@@ -262,14 +261,10 @@ reg  [25:0] ld_addr;
 reg  [63:0] ld_data;
 reg   [7:0] ld_be;
 wire        ld_busy;
-// MiSTer's time into the flash's system settings as it loads (dc_flash_time.sv), so that the BIOS does not ask for the
-// date: its six bytes go in through this loader once the flash and the time have come, the machine held until then
-wire        ft_pw, ft_ready;
-wire [16:0] ft_addr;
-wire  [7:0] ft_data;
-wire        ft_ack = ft_pw && hold && !ld_we && !(ioctl_wr && ld_dl);   // (only while the machine is held: aw_sys serves the loader's port in reset alone)
-// the flash on the SD card (dc_flash_sd.sv): boot1.vhd's load replaces boot1.rom's and goes through aw_nvram.sv;
-// dc_flash_time.sv sees either load
+// (the OSD's "MiSTer time to flash", dc_flash_time.sv, taken out on 2026-12-30 for room, the owner's choice: the date
+// is set once in the BIOS and kept with the flash on the SD card. Its bit, status[19], stays unused; the module, its
+// test and tools/flash/dc_flash_time.py stay in the repository, out of the build: docs/recortes.md)
+// the flash on the SD card (dc_flash_sd.sv): boot1.vhd's load replaces boot1.rom's and goes through aw_nvram.sv
 wire        fsd_hold, fsd_ld_on, fsd_ld_wr, fsd_nv_dl, fsd_nv_wr, fsd_nv_ul;
 wire [16:0] fsd_ld_addr, fsd_nv_addr;
 wire  [7:0] fsd_ld_din, fsd_nv_wdata;
@@ -294,13 +289,6 @@ dc_vmu_sd u_vsd (.clk(clk_sys), .osd(OSD_STATUS), .img_mounted(img_mounted[2]), 
 	.m_req(vsd_req), .own(vsd_own), .m_rd(vsd_mrd), .m_we(vsd_mwe), .m_word(vsd_word), .m_wdata(vsd_wdata),
 	.m_busy(vsd_busy), .m_rvalid(vsd_rvalid), .m_rdata(vsd_rdata), .mark(vsd_mark), .mark_sec(vsd_mark_sec),
 	.present(vsd_present));
-wire        ft_dl   = fsd_ld_on ? 1'b1 : flash_dl;
-wire        ft_wr   = fsd_ld_on ? fsd_ld_wr : ioctl_wr;
-wire [16:0] ft_a    = fsd_ld_on ? fsd_ld_addr : ioctl_addr[16:0];
-wire  [7:0] ft_din  = fsd_ld_on ? fsd_ld_din : ioctl_dout;
-dc_flash_time u_ftime (.clk(clk_sys), .en(status[19]), .flash_dl(ft_dl), .wr(ft_wr), .addr(ft_a), .din(ft_din),
-	.rtc_ld(rtc_ld), .rtc_secs(rtc_secs), .pw(ft_pw), .pw_addr(ft_addr), .pw_data(ft_data), .pw_ack(ft_ack),
-	.ready(ft_ready));
 always @(posedge clk_sys)
 begin
 	bios_dl_d <= bios_dl;
@@ -314,13 +302,6 @@ begin
 		ld_data <= {8{ioctl_dout}};
 		ld_be   <= 8'd1 << ioctl_addr[2:0];
 	end
-	else if (ft_ack)
-	begin
-		ld_we   <= 1'b1;
-		ld_addr <= aw_pkg::SRAM_BASE + {9'd0, ft_addr[16:3]};
-		ld_data <= {8{ft_data}};
-		ld_be   <= 8'd1 << ft_addr[2:0];
-	end
 end
 wire        ld_wait = ld_we;              // hps_io waits while a byte is still on its way into DDR3
 
@@ -333,7 +314,7 @@ wire        reset_sw = RESET | status[0] | buttons[1];
 // clock is being set; a new clock is set only then, so it never changes under a running CPU
 (* altera_attribute = "-name SYNCHRONIZER_IDENTIFICATION FORCED_IF_ASYNCHRONOUS" *) reg [1:0] ccb_s;
 reg  [11:0] hold_n;
-wire        hold_why = reset_sw | ld_dl | ~loaded | ~pll_locked | ~ft_ready | fsd_hold;
+wire        hold_why = reset_sw | ld_dl | ~loaded | ~pll_locked | fsd_hold;
 always @(posedge clk_sys)
 begin
 	ccb_s <= {ccb_s[0], cpu_clk_busy};

@@ -47,7 +47,7 @@ git" al final).
 - **2026-12-22, el dueño:** el reloj del AICA toma la hora de MiSTer.
 - **2026-12-23, el dueño:** fecha **fiel por defecto**: el core no escribe la flash por su cuenta; lo que la BIOS escribe
   se guarda en la SD (`boot1.vhd`), así la BIOS pide la fecha una vez y luego arranca directo, como una consola con la
-  pila buena. Escribir la hora de MiSTer en la flash queda como opción del OSD **"MiSTer time to flash"** (antes "Date from MiSTer in flash"), apagada
+  pila buena. Escribir la hora de MiSTer en la flash queda como opción del OSD **"MiSTer time to flash"** (antes "Date from MiSTer in flash") (quitada en la v0.3, 2026-12-30), apagada
   por defecto.
 - **2026-12-23, el dueño:** discos CHD (v5) y GDI leídos en el HPS (Main_MiSTer, con libchdr), que arma la tabla de pistas
   y entrega sectores; en la FPGA solo el controlador GD-ROM que ve la SH-4 (registros ATA en G1, comandos SPI,
@@ -427,6 +427,46 @@ se alargan; además, el puerto de Maple hacia el árbitro de la DDR3 pasa ahora 
 con las rutas (`tools\timing\rutas.tcl`: `sys_detalle_por_destino.txt`, `sys_peores_rutas.txt`,
 `cpu_detalle_por_destino.txt`), pedidas al dueño el 2026-12-30. El arreglo se elige con ellas y sin quitar funciones.
 
+**Las rutas** (`quartus-2026-12-30-v02-semilla3/`, los ocho informes de `rutas.tcl`): todo lo que falla en el reloj del
+sistema es del renderizador, nada del VMU. Las 15 peores van de la cola de dos píxeles del núcleo (`fbuv0`, `fb_rp`,
+`fbuv1`) a `aw2d_tex|sv1` (−1,683 a −1,353) y de `ctl[40]` (la altura de la textura) a `sv0` (−0,863 a −0,622): 8 niveles
+de lógica, el ajuste de la coordenada v (`iv1 = iv0 + 1`, el tope de `wrap` y su máscara) y luego la multiplicación por
+el paso de fila de las texturas con paso (`sv = tv * c_tstride`, un bloque DSP de 3,9 ns), todo en un reloj. Antes de
+tex-d tenía +0,5 ns: la síntesis física del Fitter partía esa cuenta; con tex-d no puede. Detrás, por debajo de −0,32,
+rutas del núcleo (`wx[3]` → la carga de `ctl`, con 289 destinos; `a2` → las vías de la caché de texturas; `ctl[37]` →
+la memoria de etiquetas; `bs` → `ezm`), de colocación con el chip lleno. En la CPU, un solo destino: `split_q` → `r_t`
+(el bit T, 9 niveles, más de la mitad del retardo en el enrutado), −0,271; esa ruta va justa en todas las semillas de
+la v0.1 (la semilla 1 de 036fe39 daba −0,093) y no cambió en la v0.2: no se toca.
+
+## La v0.3: la multiplicación del texturizador en su propio reloj y sin "MiSTer time to flash" (2026-12-30, rama `claude/v0.3`)
+
+Desde `claude/v0.2` (840a255):
+
+- **`rtl/aw2d_tex.sv`, etapa F0b:** el ajuste de las coordenadas queda en F0 (registros `tu0a`..`tv1a`), y la
+  multiplicación `sv0`/`sv1` pasa al reloj siguiente, desde esos registros; las demás salidas de F0 (`fu`, `fv`, las
+  coordenadas, `f0_sb`, `f0_tex`, `f0_v`) esperan un reloj a su lado. Las dos etapas avanzan con `i_ready`, como F0
+  antes, así que cada píxel llega a F1 un `i_ready` más tarde y nada más cambia; `busy` cuenta también la etapa nueva
+  (`fa_v`), así que el núcleo sigue esperando al texturizador antes de cambiar los ajustes de textura. Son unos 100
+  registros más (42 de la banda lateral, 40 de coordenadas, 16 de fracciones y 2 de validez) y ninguna lógica nueva.
+- **Sin la opción del OSD "MiSTer time to flash"** (`dc_flash_time.sv`, 106 ALM en el ajuste de 036fe39), a pedido del
+  dueño el 2026-12-30 ("podemos eliminar lo de setear el tiempo como lo habíamos pensado"). En `Dreamcast.sv` salen su
+  línea del OSD, la instancia, sus cables y su escritura por el cargador (`ft_ack`), y `~ft_ready` de las razones para
+  retener la máquina; sale de `files_dreamcast.qip`. El OSD usa índices fijos (`O[19]`), así que las demás opciones no
+  se corren; `status[19]` queda libre. Se quedan `dc_rtc.sv` (la hora de MiSTer al reloj del AICA), la pantalla de
+  fecha de la BIOS y `dc_flash_sd.sv` (la flash en `boot1.vhd`). El módulo, `sim/dc/run_flash_time.sh` y
+  `tools/flash/dc_flash_time.py` siguen en el repositorio, fuera de la compilación; `dcsim --flash-time` sigue para
+  el simulador.
+
+Pruebas:
+
+- El banco del renderizador (`sim/aw2d/run.sh`, `TB=23`), las diez corridas de escenas al azar de `regress.sh`
+  (texturas al azar, con paso de fila en la mitad de las de orden de barrido, cachés que se pisan, cuarenta texturas VQ,
+  memoria lenta y ocupada): 0 píxeles distintos del modelo en 12,9 millones, antes y después. Relojes en total
+  129,59 millones antes y 129,66 después (+0,05 %; cada corrida varía entre −4 y +6 % por cómo caen las peticiones a la
+  memoria).
+- `sim/dc/lint.sh` bien (con el top `emu`, sin `dc_flash_time`); `run_rtc.sh` y `run_flash_sd.sh` (con la flash del
+  dueño: montaje, guardado tras la pausa, al abrir el OSD, escrituras durante un guardado, solo lectura) pasan.
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
@@ -768,7 +808,7 @@ uno por uno y cómo volver atrás.
    la flash (`dc_flash.bin`, 128 KB).
 4. Modo fiel (por defecto): además una copia de la flash como `games/Dreamcast/boot1.vhd`. El core la carga en lugar de
    boot1.rom y guarda ahí lo que la BIOS escriba (la fecha, el idioma, los ajustes). Sin ese archivo nada se guarda.
-5. OSD: "Video cable" (RGB por defecto), "MiSTer time to flash" (Off; se toma al cargar el core), "CPU clock" en su página (73,6 MHz por
+5. OSD: "Video cable" (RGB por defecto), "CPU clock" en su página (73,6 MHz por
    defecto), "Reset".
 6. Sin disco, lo esperado es el logo, la pantalla de fecha y hora la primera vez, y el menú principal.
 
@@ -776,7 +816,8 @@ uno por uno y cómo volver atrás.
 
 - `sim/dc/lint.sh`: revisión de todo el core con Verilator.
 - `sim/dc/run_rtc.sh`: la conversión de la hora de MiSTer (`dc_rtc.sv`).
-- `sim/dc/run_flash_time.sh <flash>`: la opción del OSD que pone la hora en la flash (`dc_flash_time.sv`).
+- `sim/dc/run_flash_time.sh <flash>`: la antigua opción del OSD que ponía la hora en la flash (`dc_flash_time.sv`, fuera
+  de la compilación desde la v0.3).
 - `sim/dc/run_flash_sd.sh <flash>`: la flash en la SD (`dc_flash_sd.sv`): montaje, guardado tras la pausa, al abrir el
   OSD, escrituras durante un guardado, imagen de solo lectura.
 - `sim/dc/run_gdrom.sh`: el GD-ROM sin disco y con disco (TOC, 0x71, PIO, DMA, audio de CD; rama `claude/fase2`).
@@ -785,7 +826,7 @@ uno por uno y cómo volver atrás.
 - `sim/sh4/run_hs3tb.sh`: las 122 pruebas de la CPU (con Verilator 5.020 hace falta cambiar `<=` por `=` en la línea 223
   de `sim/sh4/hs3/cpu_core_tb.sv`, solo en una copia).
 - `sim/dc/dcsim`: la máquina completa (ver `sim/dc/README.md`). Opciones usadas aquí: `--bios`, `--flash`, `--cable rgb`,
-  `--rtc s` (la hora de MiSTer, segundos desde 1950), `--flash-time` (la opción del OSD), `--maple guion` (el mando),
+  `--rtc s` (la hora de MiSTer, segundos desde 1950), `--flash-time` (lo que hacía la opción del OSD quitada en la v0.3), `--maple guion` (el mando),
   `--reset-at n` (el reset del OSD), `--save-at n` / `--restore` (estados), `--dump n flash`.
 - `tools/flash/dc_flash_time.py`: lista los bloques de configuración de una flash y pone una hora en el último.
 
@@ -793,7 +834,7 @@ uno por uno y cómo volver atrás.
 
 - Compilar y medir el gemelo del error de dirección (semillas 1-4 y `rutas.tcl`); si queda poco, probar más semillas (5 a 8); si no, la ruta `mawb.valid` → `agu_base_q`.
 - Probar en la placa el reloj corregido: poner la fecha de hoy y ver la misma en el menú; apagar y encender y ver que va
-  directo al menú; ver que el idioma sigue en español; cambiar "MiSTer time to flash" con el OSD sin que se bloquee.
+  directo al menú; ver que el idioma sigue en español.
 - Probar en la placa la animación y la música de arranque (rama claude/arranque, aún no compilada en Quartus).
 - Secundario, por pedido del dueño ("primero a lograr que todo nos funcione"): el icono del control en el menú se ve
   raro en la placa (lavado y translúcido en el video, que es de cámara contra el CRT); en el simulador el VMU del menú

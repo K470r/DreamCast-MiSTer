@@ -92,7 +92,7 @@ dueño, 2026-12-23) el core trabaja así:
   fecha, la guarda, y los arranques siguientes la encuentran como una consola. Sin boot1.vhd la flash sale de boot1.rom
   y nada se guarda. Prueba: `sim/dc/run_flash_sd.sh <flash>` (montaje, guardado tras la pausa, al abrir el OSD,
   escrituras durante un guardado, imagen de solo lectura).
-- **Atajo, opción del OSD "MiSTer time to flash" (Off por defecto; antes "Date from MiSTer in flash"; se toma al cargar la flash):** `dc_flash_time.sv` mira la flash mientras
+- **Quitado el 2026-12-30 para ganar espacio (106 ALM), a pedido del dueño; queda en el repositorio fuera de la compilación** (`rtl/dc_flash_time.sv`, su prueba y `tools/flash/dc_flash_time.py`; su bit del OSD, `status[19]`, queda libre). Era el atajo, opción del OSD "MiSTer time to flash" (Off por defecto; antes "Date from MiSTer in flash"; se toma al cargar la flash): `dc_flash_time.sv` mira la flash mientras
   llega (boot1.rom o boot1.vhd), anota el último bloque de configuración con CRC bueno y reescribe su hora y su CRC con
   la de MiSTer; la máquina espera mientras tanto (como mucho 1,6 s si la hora no llega). Ese cambio no se guarda en la
   SD. Prueba: `sim/dc/run_flash_time.sh <flash>` contra `tools/flash/dc_flash_time.py`; en el simulador,

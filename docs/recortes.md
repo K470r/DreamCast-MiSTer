@@ -76,7 +76,7 @@ Ordenado de menos a más pérdida para el juego:
 
 | Candidato | Ahorro | Lo que se pierde |
 |---|---|---|
-| La opción del OSD "MiSTer time to flash" (`dc_flash_time`, apagada por defecto) | 106 ALM | el atajo de poner la hora de MiSTer en la flash; la fecha sigue entrando por la BIOS y se guarda en `boot1.vhd` |
+| **Hecho el 2026-12-30 (rama `claude/v0.3`, lo pidió el dueño):** la opción del OSD "MiSTer time to flash" (`dc_flash_time`, apagada por defecto) | 106 ALM | el atajo de poner la hora de MiSTer en la flash; la fecha sigue entrando por la BIOS y se guarda en `boot1.vhd` |
 | Un solo divisor en el constructor de listas (`aw2d_lb_div`, hoy dos lado a lado) | unos 250 ALM (estimado: uno de los dos) | la preparación de cada triángulo con planos tarda unos 13 relojes más; con escenas de muchos triángulos, menos velocidad |
 | El audio de CD (CDDA) | 500 a 800 ALUT, 4 M10K, 2 a 4 DSP (estimado) | la música de las pistas de audio, que usan muchos juegos |
 | La predicción de saltos | unos 340 ALM de MLAB más su lógica (estimado) | velocidad de la CPU en todos los juegos |
@@ -92,3 +92,9 @@ No quitar nada de la consola por ahora. Primero ver cuánto ocupa `claude/v0.2` 
 el VMU, con la variante tex-d del texturizador) en la primera semilla. Si no cabe, lo que menos se nota es la opción
 "MiSTer time to flash" (106 ALM); lo siguiente ya cuesta velocidad o música. Para ganar espacio de verdad sin perder
 nada, la palanca es el Fitter (tex-d), no el RTL heredado.
+
+**Lo que pasó (2026-12-30):** la v0.2 cupo (41.080 ALM, 98 %, un LAB libre), pero tex-d ahorró 420 ALM, no los ~1.000
+estimados, y le costó al texturizador −1,683 ns en el reloj del sistema: sin la síntesis física, el Fitter ya no partía
+la cuenta de la fila (`sv0`/`sv1`: el ajuste de la coordenada y la multiplicación por el paso en un solo reloj). La
+v0.3 (`claude/v0.3`) le da a esa multiplicación un reloj propio (`aw2d_tex.sv`, etapa F0b) y quita "MiSTer time to
+flash", que el dueño eligió quitar (`docs/ESTADO.md`, "La v0.3").
