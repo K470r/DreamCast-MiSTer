@@ -337,8 +337,10 @@ module aw2d_tex #(
     assign f_dup[3] = f_a[3][TB-1:5] == f_a[0][TB-1:5] || f_a[3][TB-1:5] == f_a[1][TB-1:5] || f_a[3][TB-1:5] == f_a[2][TB-1:5];
     wire    [3:0] f_m     = {4{f_v}} & ~f_have & ~f_dup & ~f_done;      // lines still to ask for
     wire    [3:0] f_first = f_m & (~f_m + 4'd1);
-    assign        f_line  = f_first[0] ? f_a[0][TB-1:5] : f_first[1] ? f_a[1][TB-1:5] :
-                            f_first[2] ? f_a[2][TB-1:5] : f_a[3][TB-1:5];
+    // (by f_m itself, not f_first: the first marked texel is the same, without f_first's sum on the path to the tags'
+    // write data, 2026-12-30: -0.175 ns from last_line through f_have, f_m and f_line to g_ftag's data)
+    assign        f_line  = f_m[0] ? f_a[0][TB-1:5] : f_m[1] ? f_a[1][TB-1:5] :
+                            f_m[2] ? f_a[2][TB-1:5] : f_a[3][TB-1:5];
     assign        f_miss  = f_m != 4'd0;
     assign        i_ready = !q_full && !clr && (!f_miss || (f_grant && (f_m & ~f_first) == 4'd0));
 

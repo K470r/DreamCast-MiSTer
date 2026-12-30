@@ -498,6 +498,47 @@ empaquetado con el chip lleno). El VMU queda igual (`holly_maple` 461, `dc_vmu_s
 Lo que falta: −0,180 en el sistema y −0,062 en la CPU, de lo que dicen las rutas (`rutas.tcl`) y las semillas 1, 2 y 4,
 pedidas al dueño el 2026-12-30.
 
+**Las rutas de esa semilla** (`quartus-2026-12-30-v03-semilla3/`, los ocho informes): solo ocho destinos fallan.
+
+- Sistema, −0,180: de `holly_ch2|fwp` (el puntero de escritura de la FIFO del canal 2) por la resta `fn = fwp − frp`
+  (su cadena de acarreo), `fn != 0` (`ta_valid`, que en `aw_sys` es `c2_valid`), la elección entre el canal 2 y la
+  escritura de la CPU en `holly_pvr` (`sel_c2`, 35 destinos), `ti_data` y la cuenta de largos de los parámetros hasta
+  `ei_64`; 61 % del retardo es cableado.
+- Sistema, −0,175 y −0,007: de `aw2d_tex|last_line` y `f_a` (el píxel de la cola y la última línea pedida) por la
+  prueba de si la línea está (`f_have`), las líneas por pedir (`f_m`), la elección de la primera (`f_line`) y el dato
+  que se escribe en las etiquetas (`tw_data`) hasta la memoria `g_ftag`; 70 % cableado.
+- La multiplicación de la v0.3 (`sv0`/`sv1`) ya cumple: +0,192 en el peor caso listado.
+- CPU, −0,062: de `int_pipe|fwd_lane_b` (el reenvío de operandos, 60 destinos) por el valor reenviado, el error de
+  dirección (`address_error`), la detención de la carga de IF/ID (`ifid_ld_r`, `ifid_ld_dat`, 168 destinos) hasta
+  `ifid.inst`; 10 niveles, 63 % cableado. Es otra ruta que la de `r_t` de la v0.2 y la misma familia que el gemelo del
+  error de dirección de 2026-12-24.
+
+## Rama `claude/v0.3-tiempos`: dos arreglos exactos para las rutas de la v0.3 (2026-12-30)
+
+Desde `claude/v0.3` (d5bbfb0), para usar solo si ninguna de las semillas 1, 2 y 4 de la v0.3 cumple. Las dos son
+cambios de lógica equivalentes, no quitan nada ni cambian un reloj de lo que hace la máquina:
+
+- `rtl/holly_ch2.sv`: `f_any = fwp != frp` en lugar de `fn != 0` (en `ta_valid`, `ypop`, `pop_yuv` y la espera del
+  final). Con punteros de 6 bits, `fwp − frp` es 0 si y solo si son iguales, así que es lo mismo sin la resta: la
+  comparación de 6 bits cabe en una LUT en lugar de la cadena de acarreo (unos 1,1 ns de celdas en la ruta) y una LUT.
+  Ahorro estimado en la ruta de −0,180: unos 0,6 ns.
+- `rtl/aw2d_tex.sv`: `f_line` elige por `f_m` en lugar de `f_first`. `f_first` es el bit más bajo de `f_m`, así que la
+  primera línea elegida es la misma (y con `f_m` en 0 las dos dan `f_a[3]`, que nadie usa entonces); quita la suma de
+  `f_first` del camino a las etiquetas. Ahorro incierto: Quartus puede haberla quitado ya (la ruta pasa de `f_m[0]` a
+  la elección directo); la ruta es sobre todo cableado.
+- La CPU (−0,062) no se toca: la ruta es lógica del autor de la CPU (el reenvío, el error de dirección y la detención
+  de IF/ID). Acortarla exige rehacer cómo se detiene la carga de IF/ID cuando la instrucción en EX puede dar error de
+  dirección, con riesgo en todas las instrucciones; lo que la arreglaría sin riesgo es otra semilla. En la v0.1 la
+  semilla 3 cumplió en la CPU con +0,051.
+
+Pruebas:
+
+- El banco del renderizador, las diez corridas de `regress.sh`: 0 píxeles distintos y los mismos relojes, corrida por
+  corrida, que la v0.3.
+- `sim/holly/run_ch2.sh` (el canal 2 detrás del árbitro de la DDR3): 317 de 317 comprobaciones, el mismo reloj de cada
+  transferencia que sin el cambio. (Con `NAOMI=1`, la variante con el conversor YUV de NAOMI, falla igual con y sin el
+  cambio: 302 de 382, los mismos números; es de esa variante, que la Dreamcast no compila.)
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
