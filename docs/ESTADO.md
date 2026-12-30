@@ -368,6 +368,23 @@ al campo 1500, 417 sectores leídos y ninguna excepción. Pruebas: `lint.sh` bie
 lectura de las memorias de la caché con la dirección viva del cauce: va en el reloj de la CPU, que en 036fe39 semilla 3
 tenía +0,051 ns).
 
+## La versión 0.2 en el simulador (2026-12-30, rama `claude/v0.2`)
+
+`claude/fase2-siguiente-vmu` (la licencia, el ahorro del texturizador tex-d y el VMU) más `claude/fase2-juego` (el
+arreglo de "Juego") y la documentación de `main`. Con `+define+DC_GDDBG` (obj_v2):
+
+- `lint.sh` bien; `run_gdrom.sh`, `run_maple_vmu.sh`, `run_vmu_sd.sh`, `run_rtc.sh`, `run_flash_sd.sh` y
+  `run_flash_time.sh` (con la flash del dueño) pasan.
+- Arranque normal con el disco y el VMU vacío (`--vmu-file`, corrida v2): lee IP.BIN (7 y 9 sectores), el directorio
+  y `1NOSDC.BIN` como antes, la licencia en color en el campo 750, el programa del juego desde el 870 y "Presented by
+  SEGA" en el 1000; 347 sectores, ninguna excepción (`capturas/v02_frio_licencia_campo750.png`,
+  `capturas/v02_frio_presented_campo1000.png`, fuera de git).
+- Con el disco metido en el menú y "Juego" (corrida v1, el guion `1076 0 LEFT`, `1090 0 A`): tras el fundido, los
+  mismos sectores, la licencia en el campo 1400 y el juego corriendo desde el 1440; hasta el campo 1500 ninguna
+  excepción.
+
+Pasos para compilarla (una semilla) y qué probar en la placa: `docs/probar-v0.2.md`.
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
