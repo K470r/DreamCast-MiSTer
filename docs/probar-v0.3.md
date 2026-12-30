@@ -94,3 +94,29 @@ copy /y C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast
 ```
 
 `boot2.vhd` puede quedarse: la v0.1 no lo usa.
+
+## Si ninguna semilla de la v0.3 cumple: la rama `claude/v0.3-tiempos`
+
+Lo mismo que la v0.3 con dos arreglos exactos de las rutas de su semilla 3 (`docs/ESTADO.md`, "Rama
+`claude/v0.3-tiempos`"); en el simulador da la misma máquina reloj por reloj. Se compila igual, en otra carpeta:
+
+1. Bajar la rama:
+
+   ```
+   git clone -b claude/v0.3-tiempos https://github.com/K470r/DreamCast-MiSTer C:\dc-v03t
+   ```
+
+2. Entrar en ella:
+
+   ```
+   cd /d C:\dc-v03t
+   ```
+
+3. Compilar la semilla 3:
+
+   ```
+   tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 3
+   ```
+
+Y subir `C:\dc-v03t\output_files\semillas.txt` y `C:\dc-v03t\output_files\Dreamcast.fit.summary`. Para instalar, lo
+de arriba con `C:\dc-v03t` en lugar de `C:\dc-v03`.
