@@ -23,3 +23,19 @@ Con el reloj de la CPU subido en el OSD ("CPU clock"), 2026-12-29, Virtua Tennis
 | 115,7 MHz | el juego se rompe: los gráficos hacen cosas raras |
 
 Lo que se sabe de por qué van lentos y cómo medirlo: `docs/ESTADO.md`, "Velocidad de los juegos".
+
+## La v0.3, semilla 2, en la placa (2026-12-30)
+
+Una compilación de prueba: `claude/v0.3` (1f2463c), semilla 2, que **no cumple los tiempos** (la CPU 0,067 ns por debajo
+de lo exigido a 73,6 MHz; `docs/ESTADO.md`). Lo que vio el dueño: "La semilla dos funciona muy bien la VMU y el disc,
+carga el juego desde el menú de la bios luego de haberlo seleccionado, funciona a 73.6 lento como a 90 un poco mas
+rápido y algo mas fluido".
+
+| Qué | Resultado |
+|---|---|
+| El VMU (boot2.vhd) | funciona |
+| "Juego" desde el menú de la BIOS, sin Reset | entra al juego (el arreglo de la v0.2) |
+| Velocidad a 73,6 MHz | lenta |
+| Velocidad a 90 MHz | algo más rápida y algo más fluida |
+
+Sin anotar todavía: con qué juego, y si una partida guardada sigue en el VMU tras apagar.

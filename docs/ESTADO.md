@@ -559,6 +559,11 @@ Pruebas:
   al píxel, las mismas 655.671.076 instrucciones y el mismo PC final en 1000 campos, los mismos 347 sectores, ninguna
   excepción, el VMU igual al byte. Es la misma máquina reloj por reloj.
 
+**HITO, 2026-12-30: la semilla 2 de la v0.3 en la placa**, solo como prueba (no cumple los tiempos: la CPU −0,067):
+según el dueño, el VMU funciona y "Juego" desde el menú de la BIOS entra al juego sin Reset; a 73,6 MHz lento, a 90 MHz
+algo más rápido y fluido. Detalle en `docs/compatibilidad.md`. Falta saber con qué juego y si el guardado sobrevive a
+un apagado.
+
 **Las rutas del sistema de la semilla 4** (`quartus-2026-12-30-v03-semillas/semilla4_rutas/`): otra ruta que las de la
 semilla 3, que los dos arreglos de arriba no cubren. −0,483: de `aw2d_tex|rq_wp[0]` (la cola de peticiones de líneas
 del texturizador, `tx_req`) por la elección del árbitro de la DDR3 (`aw2d_ddrarb` `rsel`, `sel`, 83 destinos) a
