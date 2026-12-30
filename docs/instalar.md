@@ -54,9 +54,13 @@ Se supone que el programa MiSTer y el zip están en la carpeta Descargas.
    ```
 
 7. Poner el `.rbf` nuevo, el de la semilla 3:
+   MiSTer muestra en su menú la fecha que lleva el nombre del archivo (`_AAAAMMDD`): el `.rbf` va con la fecha del día
+   en que se compiló (la semilla 3 de esta guía, el 2026-12-25). En el paso 4 ya salió el anterior, así que no quedan
+   dos en el menú. Con cada versión nueva: primero se borra el `.rbf` de Dreamcast que haya y luego se copia el nuevo
+   con su fecha (los pasos están en la guía de cada versión, `docs/probar-v0.3.md`).
 
    ```
-   copy C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast.rbf
+   copy C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261225.rbf
    ```
 
 8. Ver que la BIOS sigue en su lugar. Tienen que salir `boot0.rom`, `boot1.rom` y `boot1.vhd`:
@@ -130,7 +134,7 @@ Con la SD en el PC, otra vez como la unidad `E:`:
 2. Quitar el `.rbf` de la fase 2:
 
    ```
-   del E:\_Console\Dreamcast.rbf
+   del E:\_Console\Dreamcast_2*.rbf
    ```
 
 3. Devolver el `.rbf` anterior:

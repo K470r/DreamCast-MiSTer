@@ -595,6 +595,20 @@ de Maple no se probaba entero. Ahora `tb_dc_top` tiene `dc_vmu_sd` como `Dreamca
 `archivo.out`, la imagen entera. El guardado salta 2^24 relojes (0,2 s) después de la última escritura en lugar de 2^28
 (`IDLE_W` 24), para que una corrida lo vea. `sim/dc/build.sh` compila `dc_vmu_sd.sv`.
 
+**Las pruebas del tercer arreglo en el simulador (2026-12-30)**, con `tools/vmu_prueba.py` (un VMU formateado con un
+archivo de datos de 2 bloques, `DCSIM_PRUEBA`):
+
+| Prueba | v0.3 (d5bbfb0 con el banco nuevo) | `claude/v0.3-tiempos` (c3ad04b) |
+|---|---|---|
+| Arranque con el disco de prueba, 1000 campos, el VMU montado de la SD | 655.671.076 instrucciones, 1.351.236.768 relojes del sistema, PC final 8C05E650, 347 sectores leídos | lo mismo; los 100 cuadros iguales a los de la v0.3 |
+| La BIOS sin disco: File, la tarjeta A-1, el archivo, Delete, Yes (guion de Maple sobre estados guardados en los campos 940, 1045, 1125 y 1145) | no corrida (el resultado se comprueba solo, abajo) | la BIOS ve "198 Free" y el archivo con su nombre, su texto y su fecha; al borrar, Maple escribe los bloques 253 y 254 y el core guarda 8 sectores (248 a 255) en la imagen |
+
+La imagen guardada se comparó byte a byte con la de entrada: solo cambian 23 bytes, en los bloques 253 y 254: la
+entrada del directorio de `DCSIM_PRUEBA` queda en ceros y sus dos bloques de la FAT (198 y 199) pasan a libres
+(FFFC), así que la FAT dice 200 libres. Es justo lo que tiene que hacer un borrado, así que el camino entero del
+guardado (Maple escribe en la DDR3, `dc_vmu_sd` toma el puerto prestado, lee la DDR3 y escribe la SD) funciona con el
+tercer arreglo. Los guiones están en el registro del hilo; los estados quedan fuera de git.
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD

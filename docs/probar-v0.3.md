@@ -47,10 +47,22 @@ Se puede usar en la placa si en `semillas.txt` todas las holguras de la semilla 
 
 Como en `docs/instalar.md`, con estos cambios (la SD como la unidad `E:`):
 
-1. El `.rbf` nuevo en lugar del de la v0.1:
+1. El `.rbf` nuevo en lugar del de la v0.1. MiSTer muestra en su menú la fecha que lleva el nombre del archivo
+   (`_AAAAMMDD`), así que el `.rbf` va con la fecha del día en que se compiló; en el ejemplo, 20261230. Primero se quitan los `.rbf` de Dreamcast que haya (si no hay
+   alguno, Windows dice que no lo encuentra y no pasa nada), para que no salgan dos en el menú:
 
    ```
-   copy /y C:\dc-v03\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast.rbf
+   del E:\_Console\Dreamcast.rbf
+   ```
+
+   ```
+   del E:\_Console\Dreamcast_2*.rbf
+   ```
+
+   Y luego el nuevo:
+
+   ```
+   copy /y C:\dc-v03\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261230.rbf
    ```
 
 2. El VMU vacío y formateado, `dreamcast-fpga/vmu/boot2.vhd` de la carpeta del proyecto (SHA-256
@@ -87,23 +99,37 @@ Pendiente del VMU: su pantalla (los juegos le mandan la imagen, no se muestra) y
 
 ## Volver atrás
 
-Poner otra vez el `.rbf` de la v0.1:
+Quitar el `.rbf` nuevo y poner otra vez el de la v0.1 (con la fecha de su compilación, 2026-12-25):
 
 ```
-copy /y C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast.rbf
+del E:\_Console\Dreamcast_2*.rbf
+```
+
+```
+copy /y C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261225.rbf
 ```
 
 `boot2.vhd` puede quedarse: la v0.1 no lo usa.
 
 ## Si ninguna semilla de la v0.3 cumple: la rama `claude/v0.3-tiempos`
 
-Lo mismo que la v0.3 con dos arreglos exactos de las rutas de su semilla 3 (`docs/ESTADO.md`, "Rama
-`claude/v0.3-tiempos`"); en el simulador da la misma máquina reloj por reloj. Se compila igual, en otra carpeta:
+Ninguna de las cuatro semillas de la v0.3 cumplió los dos relojes (`docs/ESTADO.md`). Esta rama es la v0.3 con tres
+arreglos exactos de las rutas que fallaron en las semillas 3 y 4 (`docs/ESTADO.md`, "Rama `claude/v0.3-tiempos`" y
+"Las rutas del sistema de la semilla 4"): no quitan ninguna función ni cambian ningún reloj. En el simulador da la
+misma máquina reloj por reloj que la v0.3, también con el VMU cargado de la SD, y el borrado de un archivo del VMU
+desde la BIOS queda bien guardado en la imagen de la SD. Se compila en otra carpeta, con las cuatro semillas (unas
+cuatro horas):
 
 1. Bajar la rama:
 
    ```
    git clone -b claude/v0.3-tiempos https://github.com/K470r/DreamCast-MiSTer C:\dc-v03t
+   ```
+
+   Si `C:\dc-v03t` ya existe de antes, en su lugar se pone al día:
+
+   ```
+   git -C C:\dc-v03t pull
    ```
 
 2. Entrar en ella:
@@ -112,11 +138,18 @@ Lo mismo que la v0.3 con dos arreglos exactos de las rutas de su semilla 3 (`doc
    cd /d C:\dc-v03t
    ```
 
-3. Compilar la semilla 3:
+3. Compilar las cuatro semillas:
 
    ```
-   tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 3
+   tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 1 2 3 4
    ```
 
-Y subir `C:\dc-v03t\output_files\semillas.txt` y `C:\dc-v03t\output_files\Dreamcast.fit.summary`. Para instalar, lo
-de arriba con `C:\dc-v03t` en lugar de `C:\dc-v03`.
+Y subir `C:\dc-v03t\output_files\semillas.txt`. Sirve una semilla con todas sus holguras en 0 o más. Si ninguna
+cumple, las rutas de la que quede más cerca (con esa semilla compilada la última, o volviendo a compilarla sola):
+
+```
+C:\intelFPGA_lite\17.0\quartus\bin64\quartus_sta -t tools\timing\rutas.tcl
+```
+
+y subir los archivos `sys_*` y `cpu_*` que deja. Para instalar la que cumpla, lo de arriba con `C:\dc-v03t` en lugar de
+`C:\dc-v03` y el número de esa semilla en lugar del 3.

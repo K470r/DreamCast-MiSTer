@@ -38,10 +38,22 @@ Se puede usar en la placa si en `semillas.txt` todas las holguras de la semilla 
 
 Como en `docs/instalar.md`, con estos cambios (la SD como la unidad `E:`):
 
-1. El `.rbf` nuevo en lugar del de la v0.1:
+1. El `.rbf` nuevo en lugar del de la v0.1. MiSTer muestra en su menú la fecha que lleva el nombre del archivo
+   (`_AAAAMMDD`), así que el `.rbf` va con la fecha del día en que se compiló; en el ejemplo, 20261230. Primero se quitan los `.rbf` de Dreamcast que haya (si no hay
+   alguno, Windows dice que no lo encuentra y no pasa nada), para que no salgan dos en el menú:
 
    ```
-   copy /y C:\dc-v02\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast.rbf
+   del E:\_Console\Dreamcast.rbf
+   ```
+
+   ```
+   del E:\_Console\Dreamcast_2*.rbf
+   ```
+
+   Y luego el nuevo:
+
+   ```
+   copy /y C:\dc-v02\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261230.rbf
    ```
 
 2. El VMU vacío y formateado, `dreamcast-fpga/vmu/boot2.vhd` de la carpeta del proyecto (SHA-256
@@ -76,10 +88,14 @@ Pendiente del VMU: su pantalla (los juegos le mandan la imagen, no se muestra) y
 
 ## Volver atrás
 
-Poner otra vez el `.rbf` de la v0.1:
+Quitar el `.rbf` nuevo y poner otra vez el de la v0.1 (con la fecha de su compilación, 2026-12-25):
 
 ```
-copy /y C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast.rbf
+del E:\_Console\Dreamcast_2*.rbf
+```
+
+```
+copy /y C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261225.rbf
 ```
 
 `boot2.vhd` puede quedarse: la v0.1 no lo usa.
