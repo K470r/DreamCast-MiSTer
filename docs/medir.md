@@ -56,13 +56,52 @@ normal. La flash (`boot1.vhd`, la fecha) funciona igual que en la versión norma
 
 ## Compilar e instalar
 
-Una sola semilla, como cada vez que hay lógica nueva. Los comandos están en el informe al dueño y en
-`docs/ESTADO.md`. Se instala con otro nombre, por ejemplo `_Console/Dreamcast_medir.rbf`, al lado de
-`Dreamcast.rbf`: en el menú de MiSTer salen las dos.
+Una sola semilla, como cada vez que hay lógica nueva (la SD como la unidad `E:`):
+
+1. Bajar la rama:
+
+   ```
+   git clone -b claude/medir https://github.com/K470r/DreamCast-MiSTer C:\dc-medir
+   ```
+
+2. Entrar en ella:
+
+   ```
+   cd /d C:\dc-medir
+   ```
+
+3. Compilar la semilla 3:
+
+   ```
+   tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 3
+   ```
+
+4. Subir `C:\dc-medir\output_files\semillas.txt` y `C:\dc-medir\output_files\Dreamcast.fit.summary` (cuánto
+   ocupa y si cumple los tiempos).
+
+5. Ponerla al lado de la versión normal, con otro nombre y la fecha de la compilación (MiSTer muestra
+   `Dreamcast_medir` en el menú; la normal sigue como está):
+
+   ```
+   copy /y C:\dc-medir\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_medir_20261230.rbf
+   ```
+
+Las dos comparten `games/Dreamcast/` (el disco, `boot1.vhd`) y los ajustes del OSD. Para quitarla, se borra ese
+archivo. Si la semilla no cumple los tiempos por poco, se puede probar igual, solo para medir: si algo se ve raro,
+otra semilla.
 
 ## Pruebas en el simulador
 
 `MEDIR=1 sim/dc/build.sh` hace el simulador de esta versión (`MEDIR=1 sim/dc/lint.sh` el lint). El banco dibuja la
 misma línea sobre la imagen (las capturas la muestran) y `dcsim.cpp` hace la misma cuenta aparte con las sondas del
 banco y la compara con los números del RTL al cerrar cada ventana ("medir CPU", "medir sistema", "medir imágenes", y al
-final cuántas ventanas fueron distintas). Resultados en `docs/ESTADO.md`.
+final cuántas ventanas fueron distintas).
+
+Resultado (2026-12-30, 552d377): el disco de prueba (Yukawa) arrancado 900 campos con un `boot2.vhd` montado: las 57
+ventanas que cerraron dieron lo mismo en el RTL y en la cuenta aparte, también el largo de cada ventana (52.428.800
+relojes). Lo que dijo la línea, por tramos: el logo de la BIOS IMG 41, DIB 13 a 33, IPC 53 a 68; la licencia y el
+título del juego IMG 60 y 33 a 36, DIB 27 a 35, IPC 61 a 70; MEM y TA en 0 todo el tiempo (la CPU esperó a la RAM
+menos del 1 % de sus relojes). La imagen del VMU quedó montada y el core no le pidió ningún sector. Lint con
+`MEDIR=1` y `-Wall` de los dos módulos, sin avisos. Yosys estima `dc_medir` en unas 350 LUT de 6 entradas (los
+sumadores de Quartus usan cadenas de acarreo, así que menos ALM) y `dc_medir_ovl` en unas 90 más la letra (en Quartus,
+un M10K).

@@ -652,7 +652,7 @@ dibujo.
 Para cualquiera de las tres últimas hace falta espacio: el VMU espera también. Las opciones de quitar funciones están
 en "Opciones para que quepa".
 
-**La versión para medir (propuesta del 2026-12-30, sin escribir; la elige el dueño).** Una rama aparte, solo para
+**La versión para medir (propuesta del 2026-12-30; el dueño eligió quitar el VMU y quedó escrita en la rama `claude/medir`, `docs/medir.md`, con sus pruebas en el simulador).** Una rama aparte, solo para
 medir, que no reemplaza la versión que el dueño tiene puesta. Una línea de números sobre la imagen, abajo, que se
 prende y se apaga en el OSD ("Medir velocidad", el bit libre `status[19]`), puesta al día unas tres veces por segundo:
 
