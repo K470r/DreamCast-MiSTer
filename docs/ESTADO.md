@@ -538,6 +538,9 @@ Pruebas:
 - `sim/holly/run_ch2.sh` (el canal 2 detrás del árbitro de la DDR3): 317 de 317 comprobaciones, el mismo reloj de cada
   transferencia que sin el cambio. (Con `NAOMI=1`, la variante con el conversor YUV de NAOMI, falla igual con y sin el
   cambio: 302 de 382, los mismos números; es de esa variante, que la Dreamcast no compila.)
+- La máquina completa contra la v0.3, con lo mismo que la corrida cmp3 (corrida cmp4, obj_v3t): los 100 cuadros iguales
+  al píxel, las mismas 655.671.076 instrucciones y el mismo PC final en 1000 campos, los mismos 347 sectores, ninguna
+  excepción, el VMU igual al byte. Es la misma máquina reloj por reloj.
 
 ## Pendiente al final: discos CDI (2026-12-25)
 
