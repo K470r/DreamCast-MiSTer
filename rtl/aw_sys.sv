@@ -679,15 +679,21 @@ module aw_sys
 		.trig(pad_trig), .gun(4'd0), .gun_trig(4'd0), .occ_set(), .occ_bus(), .occ_end(1'b0), .done(md_done), .vmu,
 		.pause(vsd_req || vsd_own), .idle(mp_idle), .vmu_mark(mp_mark), .vmu_mark_bus(mp_mbus), .vmu_mark_sec(mp_sec),
 		.m_rd(mp_rd), .m_we(mp_we), .m_addr(mp_addr), .m_burst(mp_burst), .m_wdata(mp_wdata),
-		.m_be(mp_be), .m_busy(m_busy[10] || vsd_own), .m_rvalid(m_rvalid[10] && !vsd_own), .m_rdata(r_maple)
+		.m_be(mp_be), .m_busy(m_busy[10]), .m_rvalid(m_rvalid[10]), .m_rdata(r_maple)
 	);
-	assign m_rd[10] = vsd_own ? vsd_rd : mp_rd;
-	assign m_we[10] = vsd_own ? vsd_we : mp_we;
-	assign m_addr[10] = vsd_own ? CART_BASE + {12'd0, vsd_word} : mp_addr;
+	// The port's busy and rvalid go to holly_maple ungated, and its rd and we are ORed, not chosen by vsd_own
+	// (2026-12-30: the arbiter's grant -> m_busy[10] -> that gating -> Maple's state -> m_rd[10] was the system clock's
+	// worst path in seed 4 of v0.3, -0.483 ns). The same: vsd_own rises only while Maple is in S_IDLE and holds it
+	// there (pause), where it neither asks nor looks at busy or rvalid, and falls only after dc_vmu_sd's last read has
+	// come back (m_req stays up through S_SV_RW); dc_vmu_sd asks only with own (its m_rd and m_we), and Maple's are low
+	// in S_IDLE.
+	assign m_rd[10] = vsd_rd | mp_rd;
+	assign m_we[10] = vsd_we | mp_we;
+	assign m_addr[10] = vsd_own ? CART_BASE | {12'd0, vsd_word} : mp_addr;   // (CART_BASE's low 19 bits are 0: an OR, no adder)
 	assign m_burst[10] = vsd_own ? 8'd1 : mp_burst;
 	assign m_wdata[10] = vsd_own ? vsd_wdata : mp_wdata;
 	assign m_be[10] = vsd_own ? 8'hFF : mp_be;
-	assign vsd_busy = m_busy[10] || !vsd_own;
+	assign vsd_busy = m_busy[10];            // (dc_vmu_sd moves only with own && !m_busy)
 	assign vsd_rvalid = m_rvalid[10] && vsd_own;
 	assign vsd_rdata = r_maple;
 	assign vsd_mark = mp_mark && mp_mbus == 2'd0;

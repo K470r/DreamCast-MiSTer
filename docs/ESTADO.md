@@ -559,6 +559,36 @@ Pruebas:
   al píxel, las mismas 655.671.076 instrucciones y el mismo PC final en 1000 campos, los mismos 347 sectores, ninguna
   excepción, el VMU igual al byte. Es la misma máquina reloj por reloj.
 
+**Las rutas del sistema de la semilla 4** (`quartus-2026-12-30-v03-semillas/semilla4_rutas/`): otra ruta que las de la
+semilla 3, que los dos arreglos de arriba no cubren. −0,483: de `aw2d_tex|rq_wp[0]` (la cola de peticiones de líneas
+del texturizador, `tx_req`) por la elección del árbitro de la DDR3 (`aw2d_ddrarb` `rsel`, `sel`, 83 destinos) a
+`m_busy[10]`, el reparto del puerto de Maple con el guardado del VMU (`m_busy[10] || vsd_own` en `aw_sys.sv`, que
+Quartus puso como `u_vsd|always2`), el estado de Maple y su petición (`a_rd[10]`, un registro que Quartus movió); 10
+niveles, 71 % cableado. Del mismo origen, −0,253 a `rsel` y −0,060 y −0,048 a `Add11`. Las más justas que siguen
+(`holly_pvr|tst`, `fs`, `emu|hold`, `lm_req`, entre −0,207 y +0,11) terminan todas en la misma petición de Maple: es la
+vuelta árbitro → ocupado → Maple → petición, y el reparto del VMU la alargó.
+
+**El tercer arreglo** (en esta misma rama), exacto:
+
+- `rtl/aw_sys.sv`: a `holly_maple` le llegan `m_busy[10]` y `m_rvalid[10]` sin la puerta de `vsd_own`, y las peticiones
+  del puerto son `vsd_rd | mp_rd` y `vsd_we | mp_we` en lugar de elegir por `vsd_own`; `vsd_busy` es `m_busy[10]`. Es lo
+  mismo: `vsd_own` sube solo con Maple en `S_IDLE` y lo deja ahí (`pause`), donde no pide ni mira el ocupado ni las
+  respuestas; baja solo cuando la última lectura de `dc_vmu_sd` ya volvió (`m_req` sigue arriba durante `S_SV_RW`);
+  `dc_vmu_sd` pide solo con `own` y Maple no pide en `S_IDLE`. Quita del camino de −0,483 la puerta y el mux.
+- La dirección del VMU en la DDR3, `CART_BASE | vsd_word` en lugar de `+`: los 19 bits bajos de `CART_BASE` son 0, así
+  que da lo mismo sin sumador.
+- Si con esto la semilla siguiente aún fallara ahí, lo que queda es registrar la petición de Maple (un reloj más por
+  acceso de Maple a la DDR3, que no se nota: Maple hace unos cientos de accesos por campo). No está aplicado, porque
+  cambia un reloj: lo decide el dueño.
+
+**El simulador con el VMU en la SD** (`sim/dc/tb_dc_top.sv`, desde 2026-12-30): hasta ahora la máquina completa del
+simulador no tenía `dc_vmu_sd` (el VMU se cargaba directo en la DDR3 con `--vmu-file`), así que el reparto del puerto
+de Maple no se probaba entero. Ahora `tb_dc_top` tiene `dc_vmu_sd` como `Dreamcast.sv`, sobre el puerto prestado de
+`aw_sys`, y el lado de hps_io y Main_MiSTer de la imagen 2 (como el de `tb_vmu_sd.sv`): con `+vmusd=archivo` (el
+`boot2.vhd` en hexadecimal, un byte por línea) monta la imagen al empezar y cada sector que el core guarda va a
+`archivo.out`, la imagen entera. El guardado salta 2^24 relojes (0,2 s) después de la última escritura en lugar de 2^28
+(`IDLE_W` 24), para que una corrida lo vea. `sim/dc/build.sh` compila `dc_vmu_sd.sv`.
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
@@ -919,7 +949,8 @@ uno por uno y cómo volver atrás.
   de `sim/sh4/hs3/cpu_core_tb.sv`, solo en una copia).
 - `sim/dc/dcsim`: la máquina completa (ver `sim/dc/README.md`). Opciones usadas aquí: `--bios`, `--flash`, `--cable rgb`,
   `--rtc s` (la hora de MiSTer, segundos desde 1950), `--flash-time` (lo que hacía la opción del OSD quitada en la v0.3), `--maple guion` (el mando),
-  `--reset-at n` (el reset del OSD), `--save-at n` / `--restore` (estados), `--dump n flash`.
+  `--reset-at n` (el reset del OSD), `--save-at n` / `--restore` (estados), `--dump n flash`, `+vmusd=archivo` (el VMU
+  del mando A desde la SD por `dc_vmu_sd.sv`, y lo que guarda en `archivo.out`).
 - `tools/flash/dc_flash_time.py`: lista los bloques de configuración de una flash y pone una hora en el último.
 
 ## Pendiente

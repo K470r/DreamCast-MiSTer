@@ -311,6 +311,8 @@ static void usage()
 "  --cable vga|rgb|compuesto  lo que el puerto A le dice a la BIOS (por defecto compuesto)\n"
 "  --vmu             un VMU en la ranura 1 del mando del puerto A (holly_maple.sv; su memoria en la DDR3 empieza en ceros)\n"
 "  --vmu-file f      lo mismo, con su memoria cargada de f (128 KB, como boot2.vhd; tools/vmu_blank.py hace uno vacío)\n"
+"  +vmusd=f          el VMU del puerto A desde la SD como en la placa: dc_vmu_sd.sv monta f (boot2.vhd en hexadecimal,\n"
+"                    un byte por línea) por el puerto prestado de Maple y guarda lo escrito en f.out (tb_dc_top.sv)\n"
 "Salidas (en --out dir, por defecto dcsim_out):\n"
 "  --every n         PNG de la salida de video cada n campos     --fb   además PNG del frame buffer\n"
 "  --video           video.mp4 de la salida de video (ffmpeg)    --wav  audio.wav\n"
