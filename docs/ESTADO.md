@@ -446,8 +446,8 @@ Desde `claude/v0.2` (840a255):
   multiplicación `sv0`/`sv1` pasa al reloj siguiente, desde esos registros; las demás salidas de F0 (`fu`, `fv`, las
   coordenadas, `f0_sb`, `f0_tex`, `f0_v`) esperan un reloj a su lado. Las dos etapas avanzan con `i_ready`, como F0
   antes, así que cada píxel llega a F1 un `i_ready` más tarde y nada más cambia; `busy` cuenta también la etapa nueva
-  (`fa_v`), así que el núcleo sigue esperando al texturizador antes de cambiar los ajustes de textura. Son unos 100
-  registros más (42 de la banda lateral, 40 de coordenadas, 16 de fracciones y 2 de validez) y ninguna lógica nueva.
+  (`fa_v`), así que el núcleo sigue esperando al texturizador antes de cambiar los ajustes de textura. Son unos 140
+  registros más (82 de la banda lateral, 40 de coordenadas, 16 de fracciones y 2 de validez) y ninguna lógica nueva.
 - **Sin la opción del OSD "MiSTer time to flash"** (`dc_flash_time.sv`, 106 ALM en el ajuste de 036fe39), a pedido del
   dueño el 2026-12-30 ("podemos eliminar lo de setear el tiempo como lo habíamos pensado"). En `Dreamcast.sv` salen su
   línea del OSD, la instancia, sus cables y su escritura por el cargador (`ft_ack`), y `~ft_ready` de las razones para
@@ -466,6 +466,15 @@ Pruebas:
   memoria).
 - `sim/dc/lint.sh` bien (con el top `emu`, sin `dc_flash_time`); `run_rtc.sh` y `run_flash_sd.sh` (con la flash del
   dueño: montaje, guardado tras la pausa, al abrir el OSD, escrituras durante un guardado, solo lectura) pasan.
+- La máquina completa, la v0.2 (obj_v2) y la v0.3 (obj_v3) lado a lado con lo mismo (`--bios`, la flash del dueño,
+  `--rtc 2366841600 --flash-time`, el disco de Yukawa, el VMU vacío, 1000 campos, un PNG cada 10; corridas cmp2 y
+  cmp3): de los 100 cuadros, 98 iguales al píxel, la licencia en color en el 750 incluida
+  (`capturas/v03_frio_licencia_campo750.png`, fuera de git); los mismos 347 sectores, ninguna excepción, el VMU igual al
+  byte. Los cuadros 960 y 970 (un fundido del juego) difieren en una línea de 32 píxeles: en esa línea el corte entre
+  la imagen nueva y la anterior del fundido cae una baldosa antes (x=96 en lugar de 128; valores 2 y 4, 49 y 56, los
+  dos niveles vecinos del fundido). Es el momento en que el renderizador escribe la imagen que se está mostrando, que
+  se corre unos relojes con la etapa nueva (655.671.076 instrucciones en 1000 campos frente a 655.675.912), no un
+  texel distinto.
 
 ## Pendiente al final: discos CDI (2026-12-25)
 
