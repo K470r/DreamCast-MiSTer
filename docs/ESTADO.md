@@ -513,6 +513,19 @@ pedidas al dueño el 2026-12-30.
   `ifid.inst`; 10 niveles, 63 % cableado. Es otra ruta que la de `r_t` de la v0.2 y la misma familia que el gemelo del
   error de dirección de 2026-12-24.
 
+**Las semillas 1 y 2 de la v0.3** (1f2463c, `semillas.bat` del dueño el 2026-12-30; `semillas.txt` con las semillas 3, 1
+y 2 en `quartus-2026-12-30-v03-semillas/semillas_3_1_2.txt`, fuera de git). La 4 seguía compilando.
+
+| Semilla | Sistema (81 MHz) | CPU (73,6 MHz) |
+|---|---|---|
+| 3 | −0,180 (TNS −0,526) | −0,062 (TNS −0,225) |
+| 1 | −0,493 (TNS −1,822) | +0,073 |
+| 2 | +0,039 | −0,067 (TNS −0,498) |
+
+Hold, recovery, removal y ancho de pulso en positivo en las tres. Ninguna cumple los dos relojes a la vez: cada reloj
+cumple en alguna semilla, así que lo que falta es de colocación. La semilla 2 solo serviría en la placa como prueba,
+sabiendo que la CPU va 0,067 ns por debajo de lo exigido.
+
 ## Rama `claude/v0.3-tiempos`: dos arreglos exactos para las rutas de la v0.3 (2026-12-30)
 
 Desde `claude/v0.3` (d5bbfb0), para usar solo si ninguna de las semillas 1, 2 y 4 de la v0.3 cumple. Las dos son
