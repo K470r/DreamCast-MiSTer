@@ -521,10 +521,14 @@ y 2 en `quartus-2026-12-30-v03-semillas/semillas_3_1_2.txt`, fuera de git). La 4
 | 3 | −0,180 (TNS −0,526) | −0,062 (TNS −0,225) |
 | 1 | −0,493 (TNS −1,822) | +0,073 |
 | 2 | +0,039 | −0,067 (TNS −0,498) |
+| 4 | −0,483 (TNS −1,322) | +0,149 |
 
-Hold, recovery, removal y ancho de pulso en positivo en las tres. Ninguna cumple los dos relojes a la vez: cada reloj
-cumple en alguna semilla, así que lo que falta es de colocación. La semilla 2 solo serviría en la placa como prueba,
-sabiendo que la CPU va 0,067 ns por debajo de lo exigido.
+Hold, recovery, removal y ancho de pulso en positivo en las cuatro (la semilla 4 llegó después, en
+`quartus-2026-12-30-v03-semillas/semillas.txt`). Ninguna cumple los dos relojes a la vez: cada reloj cumple en alguna
+semilla, así que lo que falta es de colocación. Al dueño se le dieron pasos para probar en la placa la semilla 2, solo
+como prueba (la CPU 0,067 ns por debajo de lo exigido, a 73,6 MHz), con `entregas/v0.3/boot2.zip` (el `boot2.vhd`
+vacío de siempre, la misma SHA-256), y se le pidieron las rutas del sistema de la semilla 4, para ver si los dos
+arreglos de `claude/v0.3-tiempos` las cubren antes de compilarla.
 
 ## Rama `claude/v0.3-tiempos`: dos arreglos exactos para las rutas de la v0.3 (2026-12-30)
 
