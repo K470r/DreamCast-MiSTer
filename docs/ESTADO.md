@@ -476,6 +476,28 @@ Pruebas:
   se corre unos relojes con la etapa nueva (655.671.076 instrucciones en 1000 campos frente a 655.675.912), no un
   texel distinto.
 
+**La semilla 3 de la v0.3 (1f2463c), compilada por el dueño el 2026-12-30** (informes en
+`quartus-2026-12-30-v03-semilla3/`, fuera de git): cabe y casi cumple. **No se instala** hasta que una semilla cumpla.
+
+| | v0.2 (semilla 3) | v0.3 (semilla 3) |
+|---|---|---|
+| ALM | 41.080 (98 %) | 40.205 (96 %) |
+| LAB usados | 4.190 de 4.191 | 4.189 de 4.191 |
+| M10K / DSP | 534 / 93 | 534 / 93 |
+| Enrutado medio / pico | 57,2 % / 77,7 % | 56,5 % / 79,4 % |
+| Holgura del sistema (81 MHz) | −1,683, TNS −40,288 | **−0,180**, TNS −0,526 |
+| Holgura de la CPU (73,6 MHz) | −0,271, TNS −0,271 | **−0,062**, TNS −0,225 |
+
+Hold de todos los relojes en positivo (sistema +0,248, CPU +0,331). El ajuste tardó 47 minutos.
+
+Dónde bajaron los ALM frente a la v0.2: `holly_pvr` −360 (el núcleo del renderizador −383, el texturizador
+2.022 → 1.929: la multiplicación ya entra en el bloque DSP con sus registros), la opción quitada `dc_flash_time` −111,
+y la CPU −241, casi todo el divisor de la FPU (`u_fdiv` 825 → 588, sin cambiar su código: lo de la v0.2 era el
+empaquetado con el chip lleno). El VMU queda igual (`holly_maple` 461, `dc_vmu_sd` 222). En total −875 ALM.
+
+Lo que falta: −0,180 en el sistema y −0,062 en la CPU, de lo que dicen las rutas (`rutas.tcl`) y las semillas 1, 2 y 4,
+pedidas al dueño el 2026-12-30.
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
