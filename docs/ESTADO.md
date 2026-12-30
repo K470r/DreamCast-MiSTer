@@ -652,6 +652,34 @@ dibujo.
 Para cualquiera de las tres últimas hace falta espacio: el VMU espera también. Las opciones de quitar funciones están
 en "Opciones para que quepa".
 
+**La versión para medir (propuesta del 2026-12-30, sin escribir; la elige el dueño).** Una rama aparte, solo para
+medir, que no reemplaza la versión que el dueño tiene puesta. Una línea de números sobre la imagen, abajo, que se
+prende y se apaga en el OSD ("Medir velocidad", el bit libre `status[19]`), puesta al día unas tres veces por segundo:
+
+| En pantalla | Qué es | De dónde sale |
+|---|---|---|
+| IMG | imágenes nuevas por segundo (0 a 60 en NTSC) | los STARTRENDER, contados durante 60 campos |
+| DIB | % del tiempo que el renderizador está dibujando | `holly_pvr` `snap_hold` (un dibujo en marcha), relojes del sistema |
+| MEM | % del tiempo que la CPU espera a la memoria principal | su bus: un pedido no tomado o una lectura sin su primer dato (como `AW_DBGWAIT`) |
+| TA | % del tiempo que la CPU espera al TA (el envío de triángulos, de 10000000 a 13FFFFFF) | igual, por zona |
+| IPC | instrucciones terminadas por cada 100 relojes de la CPU | `ret_valid` |
+
+Cómo se lee: con IMG baja y DIB cerca de 100, frena el dibujo; con DIB baja y MEM alta, la memoria; con las dos bajas,
+el cálculo de la CPU. Los porcentajes salen sin dividir: cada medida cuenta durante una ventana de 100 × 2^19 relojes
+de su reloj (0,71 s con la CPU a 73,6 MHz, 0,65 s el sistema a 81) y el porcentaje es la cuenta corrida 19 bits. Así
+vale con cualquier reloj de la CPU del OSD. Los números se pasan a decimal de a uno, con una letra de 5 × 7 puntos
+(dígitos y unas pocas letras) hecha para este core.
+
+Espacio estimado, sin compilar: unos 300 ALM (los contadores y sus copias, unos 100; el texto y la letra, de 150 a
+200). La v0.3 deja 2 LAB libres, así que hay que quitar algo mientras se mide. Candidatos, por lo que liberan:
+
+1. El VMU (unos 470 ALM): en esa versión no se guarda; la velocidad no cambia (solo usa la DDR3 al guardar).
+2. El audio de CD (500 a 800 ALUT, estimado): sin la música de las pistas de audio; su lectura de la SD y de la DDR3
+   deja de competir, así que la medida podría salir algo mejor que en la versión normal.
+3. La flash en la SD (171 ALM): la BIOS pide la fecha en cada arranque; seguramente no alcanza sola.
+
+Sugerencia: quitar el VMU, porque libera más, está medido y no toca la velocidad.
+
 ## Release v0.1 (2026-12-29)
 
 Primer release, versión de prueba, pedido por el dueño: `Dreamcast.rbf` (semilla 3 de 036fe39) y el programa `MiSTer`
