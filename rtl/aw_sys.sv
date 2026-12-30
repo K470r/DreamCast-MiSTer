@@ -146,7 +146,8 @@ module aw_sys
 	output logic        dbg_reg_we,
 	output logic [28:0] dbg_reg_addr,
 	output logic [31:0] dbg_reg_wdata,
-	output logic [39:0] dbg_ta          // simulation: the TA's input (holly_pvr.sv)
+	output logic [39:0] dbg_ta,         // simulation: the TA's input (holly_pvr.sv)
+	output logic [59:0] med             // the speed-measuring build (DC_MEDIR, dc_medir.sv): {img, dib, mem, ta, ipc}, BCD
 );
 `ifdef AW_DBGLOG
 	localparam int N = 16;              // (a debug build: the register log's master, dbg_log.sv)
@@ -1039,5 +1040,14 @@ module aw_sys
 	always_ff @(posedge clk) begin pc_s1 <= pc_c; pc_s2 <= pc_s1; end
 	assign dbg = {pc_s2, unmapped, aica_dbg, pvr_dbg};
 	assign dbg2 = {sb_dbg, pvr_dbg[47:16]};
+	// the speed-measuring build (DC_MEDIR, docs/medir.md): dc_medir.sv counts, Dreamcast.sv draws (dc_medir_ovl.sv)
+`ifdef DC_MEDIR
+	dc_medir u_med (.clk_cpu, .rst_cpu_n, .ret(ret_valid), .req_valid(CC.req_valid), .req_ready(CC.req_ready),
+		.req_write(CC.req_write), .req_area(CC.req_addr[28:26]), .rsp_valid(CC.rsp_valid), .clk, .rst(rst_core),
+		.drawing(snap_hold), .pic(snap_flip), .vblank, .img(med[59:48]), .dib(med[47:36]), .mem(med[35:24]), .ta(med[23:12]),
+		.ipc(med[11:0]), .c_ev(), .c_last(), .c_l(), .s_last(), .i_last());
+`else
+	assign med = '0;
+`endif
 endmodule
 `default_nettype wire

@@ -12,6 +12,8 @@ FILES="$R/aw_pkg.sv $SH4 $R/afifo.sv $R/sh4_l2.sv $R/cpu_bridge.sv $R/aw_bus.sv 
  $R/aica_wcache.sv $R/aica_top.sv $R/aica_arm.sv $R/aica_intc.sv $R/aica_voices.sv $R/aica_vdp.sv $R/aica_vstep.sv
  $R/aica_vregs.sv $R/aw2d_ddrarb.sv $R/sdram_main.sv $R/aica_sdram.sv $R/aw_nvram.sv $R/aw_sys.sv"
 DEFS="+define+DREAMCAST +define+SH4_ORA +define+CH2_YUV +define+SB_MMSEL1 +define+SH4_VER +define+AW_SND_SDRAM +define+MISTER_DEBUG_NOHDMI"
+# MEDIR=1: la versión para medir la velocidad (rama claude/medir): DC_MEDIR y DC_NO_VMU, con sus dos módulos
+if [ -n "$MEDIR" ]; then DEFS="$DEFS +define+DC_MEDIR +define+DC_NO_VMU"; FILES="$FILES $R/dc_medir.sv $R/dc_medir_ovl.sv"; fi
 WAIVE="-Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-BLKANDNBLK -Wno-MULTIDRIVEN -Wno-UNOPTFLAT -Wno-PROCASSWIRE"
 B=$(mktemp -d)
 echo '`define BUILD_DATE "000000"' > $B/build_id.v

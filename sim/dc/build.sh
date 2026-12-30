@@ -6,6 +6,7 @@
 #   MEM=snd|main|ddr      RAM de sonido en SDRAM (snd, como el core en la placa), principal en SDRAM, o todo en DDR3
 #   SAVABLE=1             permite --save-at/--load (estados); por defecto encendido, SAVABLE= para apagarlo
 #   VWAIVE=...            avisos de Verilator a ignorar (desde 2026-12-24 ya no hace falta ninguno; +define+AW_SNDRATE añade las trazas del sonido)
+#   MEDIR=1               la versión para medir la velocidad (DC_MEDIR y DC_NO_VMU: la línea de números, sin el VMU)
 #   MAP=dreamcast|compat  mapa de memoria (dreamcast: el core, con los macros de Dreamcast.qsf; compat: la rama
 #                         Atomiswave de aw_sys.sv con sim/dc/compat/, sin GD-ROM ni mando de Dreamcast)
 set -e
@@ -17,6 +18,8 @@ case $MEM in snd) VD=+define+AW_SND_SDRAM; CD=-DAW_SND_SDRAM;; main) VD=+define+
 if [ "$MAP" = dreamcast ]; then
 	# los macros de Dreamcast.qsf que tocan el RTL (como sim/dc/lint.sh)
 	VD="$VD +define+DREAMCAST +define+SH4_ORA +define+CH2_YUV +define+SB_MMSEL1 +define+SH4_VER"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA="$R/dc_gdrom.sv $R/dc_vmu_sd.sv"
+	# MEDIR=1: the speed-measuring build (branch claude/medir, docs/medir.md): the line of numbers, without the VMU
+	if [ -n "$MEDIR" ]; then VD="$VD +define+DC_MEDIR +define+DC_NO_VMU"; CD="$CD -DDC_MEDIR"; EXTRA="$EXTRA $R/dc_medir.sv $R/dc_medir_ovl.sv"; fi
 else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
 [ -n "$SAVABLE" ] && CD="$CD -DDC_SAVABLE"
 if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trace-structs --trace-depth ${TRACE_DEPTH:-99}"; CD="$CD -DDC_TRACE"; else B=${BDIR:-$S/obj}; EXE=dcsim; TR=""; fi
