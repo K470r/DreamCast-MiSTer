@@ -562,7 +562,8 @@ Pruebas:
 **HITO, 2026-12-30: la semilla 2 de la v0.3 en la placa**, solo como prueba (no cumple los tiempos: la CPU −0,067):
 según el dueño, el VMU funciona y "Juego" desde el menú de la BIOS entra al juego sin Reset; a 73,6 MHz lento, a 90 MHz
 algo más rápido y fluido. Detalle en `docs/compatibilidad.md`. Falta saber con qué juego y si el guardado sobrevive a
-un apagado.
+un apagado. Después (mismo día): Crazy Taxi guardó en el VMU (23 bloques) y la partida siguió tras Reset, salir al
+menú y volver a cargar el core, o sea que el guardado en `boot2.vhd` de la SD funciona; falta un apagado completo.
 
 **Las rutas del sistema de la semilla 4** (`quartus-2026-12-30-v03-semillas/semilla4_rutas/`): otra ruta que las de la
 semilla 3, que los dos arreglos de arriba no cubren. −0,483: de `aw2d_tex|rq_wp[0]` (la cola de peticiones de líneas

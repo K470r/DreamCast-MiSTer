@@ -102,6 +102,21 @@ por el audio de CD. Todavía no hay VMU en esta compilación (rama `claude/vmu`)
 Esta versión no lleva la medida de video para el menú de MiSTer (`MISTER_NO_VIDEO_CALC`): la información de video
 de Main_MiSTer sale vacía; el video en la pantalla no cambia.
 
+## La hora
+
+El core toma la fecha y la hora locales que le manda el programa MiSTer, y con ellas la BIOS pone la hora a las
+partidas guardadas. Si salen corridas (por ejemplo 5 horas adelante en Colombia), el MiSTer está en UTC. Se arregla en
+el MiSTer, no en el core, y luego se reinicia el MiSTer. Una de dos:
+
+1. En el menú Scripts, `timezone.sh` si está instalado (adivina la zona por internet: revisar que quede bien).
+2. Por consola o SSH del MiSTer, con la zona de cada uno (este ejemplo es Bogotá):
+
+```
+cp /usr/share/zoneinfo/America/Bogota /media/fat/linux/timezone
+```
+
+Los archivos ya guardados conservan su hora; los nuevos salen con la correcta.
+
 ## Volver atrás
 
 Con la SD en el PC, otra vez como la unidad `E:`:

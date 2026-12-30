@@ -38,4 +38,12 @@ rápido y algo mas fluido".
 | Velocidad a 73,6 MHz | lenta |
 | Velocidad a 90 MHz | algo más rápida y algo más fluida |
 
-Sin anotar todavía: con qué juego, y si una partida guardada sigue en el VMU tras apagar.
+**El guardado en el VMU, en la placa (2026-12-30):** Crazy Taxi guardó su partida (23 bloques; el VMU A-1 queda con 177
+libres) y el archivo siguió ahí tras un Reset, salir al menú de MiSTer y volver a cargar el core: "Sí, sigió ahí luego
+de hacer un reset del sistema (reset y salir al menú, luego volver a cargar el core)". Es decir, el VMU se guardó en
+`boot2.vhd` de la SD y se volvió a leer de ella. Foto en `dreamcast-fpga/placa-2026-12-30/vmu_crazy_taxi_guardado.png`
+(fuera de git). Falta un apagado completo de la placa.
+
+La hora del archivo en la foto (19:34) iba 5 horas adelantada: en Bogotá eran las 14:34. El core toma la hora local que
+le manda el programa MiSTer, así que el MiSTer del dueño parece estar en UTC; se arregla en el MiSTer, no en el core
+(`docs/instalar.md`, "La hora").
