@@ -74,6 +74,24 @@ y coloca, así que el error 10028 quedó resuelto, pero no cumple tiempos: el si
 que falta la ocupación. El informe está en la carpeta del proyecto, `quartus-2026-12-31-medir/semillas.txt`. No se
 instala; lo que sigue es probar las semillas 1, 2, 4 y 5 en la misma carpeta (lo decide el dueño).
 
+**Las semillas 5, 1, 2 y 4 (2026-12-31, el dueño):** ninguna cumple todo; los otros relojes y el hold cumplen en todas.
+
+| Semilla | Sistema (ns, TNS) | CPU (ns, TNS) |
+|---|---|---|
+| 3 | −0,368 (−0,539) | −0,208 (−0,856) |
+| 5 | +0,049 | −0,054 (−0,280) |
+| 1 | +0,083 | −0,225 (−5,350) |
+| 2 | −0,512 (−6,682) | −0,276 (−2,556) |
+| 4 | −0,459 (−1,453) | +0,082 |
+
+El `Dreamcast.fit.summary` de la última (la 4): 40.068 de 41.910 ALM (96 %), 39.718 registros, 534 de 553 bloques de
+RAM (97 %), 93 de 112 DSP. Informes en la carpeta del proyecto, `quartus-2026-12-31-medir/semillas_3_5_1_2_4/`. La
+mejor es la 5, que falla la CPU por 0,054 ns: se sugirió al dueño instalarla solo para medir
+(`Dreamcast_medir_20261231.rbf`), con fotos de la línea en Crazy Taxi, Power Stone, Virtua Tennis y Marvel vs.
+Capcom 2 a 73,6 MHz, y no publicarla hasta tener una que cumpla. Una CPU que no cumple por tan poco suele andar en la
+placa, pero puede fallar con calor o en otra placa: los números que dé sirven para comparar, no como versión para
+jugar.
+
 ## Compilar e instalar
 
 Una sola semilla, como cada vez que hay lógica nueva (la SD como la unidad `E:`):

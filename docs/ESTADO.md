@@ -705,6 +705,9 @@ y sigue sola.
 sistema −0,368 ns (TNS −0,539) y CPU −0,208 (TNS −0,856); los demás relojes y el hold cumplen. Falta su
 `Dreamcast.fit.summary`. Informe en `quartus-2026-12-31-medir/semillas.txt`; detalles en `docs/medir.md`. No instalarla;
 lo siguiente son las semillas 1, 2, 4 y 5.
+Las semillas 5, 1, 2 y 4 (2026-12-31) tampoco cumplen todo; la mejor es la 5 (sistema +0,049, CPU −0,054, TNS
+−0,280), sugerida solo para medir y sin publicar. Ocupación de la 4: 40.068 ALM (96 %), 534 de 553 bloques de RAM. La
+tabla está en `docs/medir.md`; los informes en `quartus-2026-12-31-medir/semillas_3_5_1_2_4/`.
 
 **La versión para medir (propuesta del 2026-12-30; el dueño eligió quitar el VMU y quedó escrita en la rama `claude/medir`, `docs/medir.md`, con sus pruebas en el simulador).** Una rama aparte, solo para
 medir, que no reemplaza la versión que el dueño tiene puesta. Una línea de números sobre la imagen, abajo, que se
