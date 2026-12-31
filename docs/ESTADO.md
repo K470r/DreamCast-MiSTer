@@ -701,13 +701,13 @@ renderizador un 20 %. En la demostración de Crazy Taxi salen de 12 a 18 imágen
 (30 relojes, un bit por reloj) es por sí sola el 21 % de los relojes. La pantalla amarilla tras "Arcade" dura unos 6 s
 y sigue sola.
 
-**La versión para medir (propuesta del 2026-12-30; el dueño eligió quitar el VMU y quedó escrita en la rama `claude/medir`, `docs/medir.md`, con sus pruebas en el simulador).** Una rama aparte, solo para
-medir, que no reemplaza la versión que el dueño tiene puesta. Una línea de números sobre la imagen, abajo, que se
-**Su primera compilación que pasa el análisis (2026-12-31, semilla 3, e8a1dbb, `C:\dc-medir`):** coloca pero no cumple,
+**La versión para medir (abajo), su primera compilación que pasa el análisis (2026-12-31, semilla 3, e8a1dbb, `C:\dc-medir`):** coloca pero no cumple,
 sistema −0,368 ns (TNS −0,539) y CPU −0,208 (TNS −0,856); los demás relojes y el hold cumplen. Falta su
 `Dreamcast.fit.summary`. Informe en `quartus-2026-12-31-medir/semillas.txt`; detalles en `docs/medir.md`. No instalarla;
 lo siguiente son las semillas 1, 2, 4 y 5.
 
+**La versión para medir (propuesta del 2026-12-30; el dueño eligió quitar el VMU y quedó escrita en la rama `claude/medir`, `docs/medir.md`, con sus pruebas en el simulador).** Una rama aparte, solo para
+medir, que no reemplaza la versión que el dueño tiene puesta. Una línea de números sobre la imagen, abajo, que se
 prende y se apaga en el OSD ("Medir velocidad", el bit libre `status[19]`), puesta al día unas tres veces por segundo:
 
 | En pantalla | Qué es | De dónde sale |
