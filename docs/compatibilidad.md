@@ -47,3 +47,9 @@ de hacer un reset del sistema (reset y salir al menú, luego volver a cargar el 
 La hora del archivo en la foto (19:34) iba 5 horas adelantada: en Bogotá eran las 14:34. El core toma la hora local que
 le manda el programa MiSTer, así que el MiSTer del dueño parece estar en UTC; se arregla en el MiSTer, no en el core
 (`docs/instalar.md`, "La hora").
+
+## La v0.3 publicada: semilla 5 de `claude/v0.3-tiempos` (2026-12-31)
+
+La que cumple todos los tiempos y va en el release v0.3 (`docs/release-v0.3.md`). Lo que dijo el dueño mientras la
+probaba en la placa: "va funcionando muy bien". Es el mismo comportamiento que la semilla 2 de arriba (los arreglos de
+la rama son lógica equivalente); falta anotar con qué juegos la probó.

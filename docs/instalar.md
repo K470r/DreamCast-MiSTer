@@ -1,5 +1,9 @@
 # Instalar la fase 2 en el MiSTer (disco de prueba)
 
+> **Para instalar el release v0.3** (con el VMU y "Juego" desde el menú), los pasos están en
+> [`docs/release-v0.3.md`](release-v0.3.md). Esta guía es la de la fase 2 (2026-12-25) y queda como registro; "La hora"
+> sirve igual.
+
 Guía para cuando una compilación de la fase 2 cabe y cumple los tiempos (todas las holguras en 0 o más en
 `semillas.txt`). Cada bloque de código tiene un solo comando, para copiarlo y pegarlo en una ventana de `cmd` de
 Windows, en orden. Está escrita para la versión que cupo y cumplió los tiempos: `claude/fase2-sin-videocalc` (036fe39), compilada en

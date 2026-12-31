@@ -628,8 +628,12 @@ todos los tiempos.**
 En la semilla 5 ninguna holgura es negativa: setup como arriba; hold, la más justa +0,241 ns (sistema); recovery +3,295
 y removal +1,576 (CPU); ancho de pulso, la más justa +0,617. Es la primera compilación desde la v0.1 que cumple con el
 VMU, "Juego" desde el menú y la hora sin la opción "MiSTer time to flash". Se instala en lugar de la semilla 2 de la
-v0.3 que el dueño tiene de prueba (`docs/probar-v0.3.md`). Falta probarla en la placa. Los arreglos sí movieron el
-sistema: en la v0.3 las semillas lo fallaban hasta por −0,493; aquí lo cumplen tres de las ocho semillas y el peor es −0,280.
+v0.3 que el dueño tiene de prueba (`docs/probar-v0.3.md`). Los arreglos sí movieron el sistema: en la v0.3 las
+semillas lo fallaban hasta por −0,493; aquí lo cumplen tres de las ocho semillas y el peor es −0,280.
+
+**La semilla 5 en la placa (2026-12-31):** el dueño la instaló (la suma del `.rbf` en su carpeta, 97013c27..., es la
+del archivo que subió) y dijo, mientras la probaba: "va funcionando muy bien". Con ella se arma el release v0.3
+(`docs/release-v0.3.md`).
 
 ## Pendiente al final: discos CDI (2026-12-25)
 
