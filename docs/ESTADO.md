@@ -680,7 +680,47 @@ compilación, no del repo):
 Es decir: donde la demostración busca el punto más cercano la CPU rinde un 14 % más; en el resto, de 0 a 6 %; en 3 s
 de demostración, un 6 % más de imágenes (de 17,7 a 18,7 por segundo) y nada en Power Stone. Menos de lo estimado (cerca
 del 10 % en toda la demostración): la raíz solo pesa en algunas escenas, y el `fipr` y las cargas de la FPU que van
-antes siguen esperando igual. Pendiente: compilarla (lo decide el dueño).
+antes siguen esperando igual.
+
+**Decisión del dueño (2026-12-31):** "Juntarla con la próxima": la rama queda lista y sin compilar hasta que haya otra
+mejora de la CPU para compilar las dos juntas. Sobre el espacio: la v0.3 (semilla 5) usa 40.205 ALM (96 %) pero 4.189
+de 4.191 LAB, así que hasta 20 a 30 ALM más pueden pedir que el Fitter apriete; solo la compilación lo dice.
+
+## La próxima mejora de la CPU: dónde espera todavía (2026-12-31)
+
+Con los registros de 11 campos del simulador (Crazy Taxi en su demostración con la raíz nueva, campos 2300 a 2310;
+Power Stone en la primera pelea, sin su bucle de espera de la imagen) y `tools/perfil/causa.py`, que reparte la espera
+de cada instrucción según quién la hace esperar: el resultado de una operación de la FPU que ella lee (dato), la FPU
+todavía ocupada con la anterior (unidad) u otra cosa; `tools/perfil/cargas.py` reparte las de memoria por tamaño.
+
+| Espera, en % de todos los relojes | Crazy Taxi | Power Stone |
+|---|---|---|
+| el resultado de `fsqrt` (ya con la raíz nueva) | 14,0 | 0 |
+| el resultado de `fipr` y `ftrv` | 9,6 | 4,8 (y 1,9 de `ftrv` tras otro `ftrv`) |
+| sumas, restas, productos y `fmac`: su resultado | 6,4 | 4,0 |
+| sumas y restas: la FPU ocupada con la anterior | 4,4 | 1,0 |
+| `fdiv`: su resultado y la división ocupada | 0,5 | 4,5 |
+| memoria: cargas | 4,4 | 8,7 (4,0 de esperas de 30 relojes o más: lecturas a la DDR3) |
+| memoria: guardados | 0,8 | 4,0 |
+| `pref` a la cola de guardado | 0,4 | 4,7 (3,5 de esperas de 30 relojes o más) |
+
+Lo que podría dar cada mejora, calculado sobre esos registros (un techo, sin construirla ni simularla), y lo que
+costaría:
+
+| Mejora | Crazy Taxi | Power Stone | Espacio, estimado | Riesgo para los tiempos |
+|---|---|---|---|---|
+| Sumas, restas y productos de la FPU encadenados (una nueva cada reloj, resultado en 3) | ~6 % | ~2 % | 200 a 400 ALM | medio-alto: la FPU y el control de resultados en `int_pipe` |
+| La cola de guardado con dos líneas en camino (un `pref` no espera al anterior) | ~0,3 % | ~3 % | 150 a 250 ALM | medio |
+| `fipr` y `ftrv` más cortos (de 9 a 6 y de 12 a 9 relojes) | ~3 % | ~2 % | poco | alto: sus etapas ya se juntaron hasta donde da el reloj |
+| Sumas y restas en 3 relojes, sin encadenar | ~2,5 % | ~1 % | poco | medio: alinear y sumar en un reloj |
+| La división de 4 bits por reloj (de 17 a 10) | ~0,3 % | ~2 % | ~100 LUT | alto: el doble de profundo |
+| La raíz de 4 bits por reloj (de 17 a 10) | ~6 % | 0 | ~100 LUT | alto: el doble de profundo |
+
+Ninguna da mucho por sí sola en los dos juegos. La que más da en los dos es la FPU encadenada, pero no cabe sin quitar
+algo (lo elige el dueño; `docs/recortes.md`). Para comparar: subir la CPU a 90 MHz en el OSD da hasta un 22 % donde la
+CPU limita, sin espacio, pero ese reloj no está comprobado en los tiempos. Propuesta para el dueño; nada empezado.
+
+
 
 ## Pendiente al final: discos CDI (2026-12-25)
 
