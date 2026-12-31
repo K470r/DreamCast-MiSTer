@@ -14,7 +14,7 @@
 // for a pipeline that throws the instruction away (an exception or interrupt ahead of it). The unit latches its
 // operands and op in every idle clock and works from the latch: after start it begins a clock later, after go (the
 // operands and op of this operation presented in the clock before as well, the unit idle in both) at once. Clocks from
-// go to done: compares and FTRC 1; mul and float 2; add and sub 4; fmac 4, or 5 when the exponents leave the order open; div 17 (two bits a clock); sqrt 17 (two bits a clock since 2026-12-31, 30 before); from
+// go to done: compares and FTRC 1; mul and float 2; add and sub 3 (4 before 2026-12-31: their alignment now in the first clock); fmac 4, or 5 when the exponents leave the order open; div 17 (two bits a clock); sqrt 17 (two bits a clock since 2026-12-31, 30 before); from
 // start one more. go is for the scalar operations (FIPR and FTRV take start) and may come with a cancel. The steps after the
 // arithmetic: the leading zeros counted and shifted out in one clock, the rounding in the next (the first two were a
 // clock each, and a clock before them did nothing but for the square root, when this was to close at 90 MHz alone).
@@ -178,7 +178,20 @@ module sh4_fpu #(parameter bit DIVU = 1'b0) (
 							else if (A.zero && B.zero) begin sp <= 1'b1; spec <= {as_ & B.s, 31'd0}; end
 							else if (A.zero) begin sp <= 1'b1; spec <= {B.s, b_x[30:0]}; end
 							else if (B.zero) begin sp <= 1'b1; spec <= {as_, a_x[30:0]}; end
-							// the larger magnitude first
+							// the larger magnitude first, and the smaller one aligned to it here (2026-12-31: S_ALIGN's
+							// work in this clock, so that FADD and FSUB take 3 clocks from go instead of 4; FMAC still
+							// aligns in S_ALIGN, after its product): the same shift and the same sticky bit as S_ALIGN's
+							begin
+								logic        bgt;
+								logic [7:0]  ds;
+								logic [23:0] sm;
+								logic [101:0] w;
+								bgt = {B.e, B.m} >= {A.e, A.m};
+								ds = bgt ? B.e - A.e : A.e - B.e;   // the larger's exponent is never the smaller
+								sm = bgt ? A.m : B.m;
+								w = {1'b0, sm, 26'd0, 51'd0} >> ((ds > 8'd51) ? 7'd51 : 7'(ds));
+								ya <= w[101:51] | {50'd0, w[50:0] != 51'd0};
+							end
 							if ({B.e, B.m} >= {A.e, A.m}) begin
 								xs <= B.s; xe <= {3'd0, B.e}; xm <= {1'b0, B.m, 26'd0};
 								ys <= as_; ye <= {3'd0, A.e}; ym <= {1'b0, A.m, 26'd0};
@@ -186,7 +199,7 @@ module sh4_fpu #(parameter bit DIVU = 1'b0) (
 								xs <= as_; xe <= {3'd0, A.e}; xm <= {1'b0, A.m, 26'd0};
 								ys <= B.s; ye <= {3'd0, B.e}; ym <= {1'b0, B.m, 26'd0};
 							end
-							nx = S_ALIGN;
+							nx = S_ADD;
 						end
 						FMUL, FMAC: begin
 							logic ps;

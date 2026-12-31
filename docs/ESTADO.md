@@ -686,6 +686,46 @@ antes siguen esperando igual.
 mejora de la CPU para compilar las dos juntas. Sobre el espacio: la v0.3 (semilla 5) usa 40.205 ALM (96 %) pero 4.189
 de 4.191 LAB, así que hasta 20 a 30 ALM más pueden pedir que el Fitter apriete; solo la compilación lo dice.
 
+## Las sumas y restas de la FPU en 3 relojes (2026-12-31, rama `claude/fsqrt`, encima de la raíz)
+
+**Por qué:** de la lista de abajo, el dueño eligió "Sumas más cortas" (2026-12-31), la que menos ocupa, para compilarla
+junto con la raíz de dos bits por reloj.
+
+**El cambio** (`rtl/sh4_fpu.sv`, unidad principal): `FADD` y `FSUB` alineaban el número menor en `S_ALIGN`, un reloj
+propio; ahora lo alinean en el primer reloj, a la vez que comparan cuál es mayor, con el mismo desplazamiento y el
+mismo bit pegajoso, y pasan directo a `S_ADD`. De `go` a `done`: 3 relojes en vez de 4 (desde `start`, 4 en vez de
+5). `FMAC` sigue alineando en `S_ALIGN`, después de su producto, y no cambia. `int_pipe.sv` espera el `done` de la
+unidad, no cuenta relojes, así que recibe el resultado un reloj antes sin cambiar nada (lo confirma el simulador del
+sistema: abajo).
+
+**Prueba de igualdad** (`sim/sh4/run_fadd.sh`, `sim/sh4/tb_fadd.cpp`): la unidad nueva contra la de 692db73 (la suma en
+4 relojes) en `FADD`, `FSUB`, `FMUL`, `FMAC`, `FLOAT`, `FTRC`, `FCMP/EQ` y `FCMP/GT`, empezadas por `start` y por
+`go`, al par y hacia cero, y `FADD` y `FSUB` también contra la suma SSE del PC en el mismo modo (ceros en vez de
+subnormales). Operandos cercanos entre sí, con todas las diferencias de exponente, opuestos casi iguales (la
+cancelación), muy chicos, muy grandes y especiales: 20 millones de sumas y 20 de restas por modo y 5 millones de cada
+una de las otras, ninguna distinta de antes ni de la referencia. `sim/dc/lint.sh` OK; `run_fsqrt.sh` sigue sin
+diferencias.
+
+**Espacio y profundidad** (Yosys, LUT de 6, la unidad principal con `sh4_fvec`): de 9.910 a 9.997 LUT (+87; en Quartus
+quizá 40 a 60 ALM), sin registros nuevos. El registro del número alineado (`ya`) pasa de 18 a 19 niveles; en el mismo
+reloj el producto (`rm`) mide 22 sin los DSP que Quartus usa para él. La ruta más larga de la unidad no cambia (la de
+`sh4_fvec`). Un solo alineador para la suma y `FMAC` salió más grande en Yosys (10.015) y se dejó en dos.
+
+**Lo que gana, medido en el simulador** (versión para medir con las dos mejoras, desde los mismos estados del campo
+2300; las instrucciones salen iguales y en el mismo orden hasta la primera interrupción):
+
+| | Antes | Con la raíz | Con la raíz y las sumas |
+|---|---|---|---|
+| Crazy Taxi, campos 2300 a 2310: instrucciones en 13,2 millones de relojes | 5.558.076 | 6.346.506 (+14,2 %) | 6.529.515 (+17,5 %) |
+| Crazy Taxi, cuatro ventanas de la CPU (2314 a 2488): instrucciones | 114.362.408 | 118.119.219 (+3,3 %) | 118.857.855 (+3,9 %) |
+| Crazy Taxi, imágenes en 3 s (2340 a 2520) | 53 (18, 20, 15) | 56 (19, 20, 17) | 56 (19, 20, 17) |
+| Power Stone, campos 2300 a 2310: instrucciones | 7.596.636 | 7.607.910 (+0,15 %) | 7.664.107 (+0,9 %) |
+| Power Stone, imágenes por segundo (2340 a 2400) | 30 | 29 a 30 | 30 |
+
+Las sumas añaden un 3 % de trabajo en la escena de las distancias de Crazy Taxi y menos del 1 % en el resto y en Power
+Stone: lo calculado (2,5 y 1 %). En 3 s de demostración no sale una imagen más que con la raíz sola. Las dos juntas,
+sin compilar: en Yosys unas 115 LUT más que la v0.3, con 4.189 de 4.191 LAB usados en su semilla 5.
+
 ## La próxima mejora de la CPU: dónde espera todavía (2026-12-31)
 
 Con los registros de 11 campos del simulador (Crazy Taxi en su demostración con la raíz nueva, campos 2300 a 2310;
