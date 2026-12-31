@@ -88,6 +88,9 @@ static int pcFrom = -1, pcTo = -1, regFrom = -1, regTo = -1, fstFrom = -1, fstTo
 static u64 mdCnt[3] = {0, 0, 0}, mdDraw = 0, mdPic = 0, mdCw = 0, mdSw = 0;
 static u32 mdEv = 0, mdLast = 0, mdSLast = 0, mdILast = 0, mdDr = 0, mdPc = 0;
 static int mdBad = 0, mdWin = 0, mdCwN = 0, mdSwN = 0;   // (la primera ventana empieza con el reset: su largo no se mira)
+// Tras --restore el RTL sigue la ventana que llevaba al guardar y la cuenta aparte empieza en 0: la primera ventana de
+// cada medida queda a medias y no se compara (se imprime "a medias").
+static bool mdPart[3] = {false, false, false};   // {CPU, sistema, imágenes}
 static u32 bcd3(u64 v) { if (v > 999) v = 999; return (u32)((v / 100) << 8 | (v / 10 % 10) << 4 | (v % 10)); }
 static void medirCpu()
 {
@@ -96,12 +99,13 @@ static void medirCpu()
 		const u32 want[3] = {bcd3(mdCnt[0] >> 19), bcd3(mdCnt[1] >> 19), bcd3(mdCnt[2] >> 19)};
 		const u64 cl = t->med_cl;
 		const u32 got[3] = {(u32)(cl >> 24) & 0xFFF, (u32)cl & 0xFFF, (u32)(cl >> 12) & 0xFFF};   // {ipc, ta, mem}
+		const bool part = mdPart[0];
 		const bool ok = want[0] == got[0] && want[1] == got[1] && want[2] == got[2] && (mdCwN++ == 0 || mdCw == 100ull << 19);
-		if (!ok) mdBad++;
-		mdWin++;
+		mdPart[0] = false;
+		if (!part) { if (!ok) mdBad++; mdWin++; }
 		printf("medir CPU [campo %d]: ventana de %llu relojes; RTL IPC %03X MEM %03X TA %03X; cuenta aparte %llu %llu %llu -> %03X %03X %03X %s\n",
 			field, (unsigned long long)mdCw, got[0], got[1], got[2], (unsigned long long)mdCnt[0], (unsigned long long)mdCnt[1],
-			(unsigned long long)mdCnt[2], want[0], want[1], want[2], ok ? "IGUAL" : "DISTINTO");
+			(unsigned long long)mdCnt[2], want[0], want[1], want[2], part ? "a medias (tras el estado guardado)" : ok ? "IGUAL" : "DISTINTO");
 		mdCnt[0] = mdCnt[1] = mdCnt[2] = 0; mdCw = 0;
 	}
 	else for (int k = 0; k < 3; k++) if (mdEv >> k & 1) mdCnt[k]++;
@@ -114,11 +118,12 @@ static void medirSys()
 	if (mdSLast)
 	{
 		const u32 want = bcd3(mdDraw >> 19), got = (u32)(v >> 36) & 0xFFF;
+		const bool part = mdPart[1];
 		const bool ok = want == got && (mdSwN++ == 0 || mdSw == 100ull << 19);
-		if (!ok) mdBad++;
-		mdWin++;
+		mdPart[1] = false;
+		if (!part) { if (!ok) mdBad++; mdWin++; }
 		printf("medir sistema [campo %d]: ventana de %llu relojes; RTL DIB %03X; dibujando %llu -> %03X %s\n", field,
-			(unsigned long long)mdSw, got, (unsigned long long)mdDraw, want, ok ? "IGUAL" : "DISTINTO");
+			(unsigned long long)mdSw, got, (unsigned long long)mdDraw, want, part ? "a medias (tras el estado guardado)" : ok ? "IGUAL" : "DISTINTO");
 		mdDraw = 0; mdSw = 0;
 	}
 	else if (mdDr) mdDraw++;
@@ -126,10 +131,11 @@ static void medirSys()
 	if (mdILast)
 	{
 		const u32 want = bcd3(mdPic), got = (u32)(v >> 48) & 0xFFF;
-		if (want != got) mdBad++;
-		mdWin++;
+		const bool part = mdPart[2];
+		mdPart[2] = false;
+		if (!part) { if (want != got) mdBad++; mdWin++; }
 		printf("medir imágenes [campo %d]: RTL IMG %03X; STARTRENDER contados %llu %s; en pantalla IMG %03X DIB %03X MEM %03X TA %03X IPC %03X\n",
-			field, got, (unsigned long long)mdPic, want == got ? "IGUAL" : "DISTINTO", got, (u32)(v >> 36) & 0xFFF,
+			field, got, (unsigned long long)mdPic, part ? "a medias (tras el estado guardado)" : want == got ? "IGUAL" : "DISTINTO", got, (u32)(v >> 36) & 0xFFF,
 			(u32)(v >> 24) & 0xFFF, (u32)(v >> 12) & 0xFFF, (u32)v & 0xFFF);
 		mdPic = 0;
 	}
@@ -439,7 +445,13 @@ int main(int argc, char** argv)
 		else if (a == "--after") stopAfter = atoi(nx());
 		else if (a == "--max-exc") maxExc = strtoull(nx(), nullptr, 0);
 		else if (a == "--save-at") { saveAt = atoi(nx()); savePref = nx(); }
-		else if (a == "--restore") loadPref = nx();
+		else if (a == "--restore")
+		{
+			loadPref = nx();
+#ifdef DC_MEDIR
+			mdPart[0] = mdPart[1] = mdPart[2] = true;
+#endif
+		}
 		else if (a == "--flash-time") flashTime = true;
 		else if (a == "--reset-at") resetAt = std::stoi(nx());
 		else if (a == "--rtc") { const std::string c = nx(); rtcSet = c == "now" ? (long long)time(nullptr) + 631152000LL : std::stoll(c); }

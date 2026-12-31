@@ -680,6 +680,13 @@ dibujo.
 Para cualquiera de las tres últimas hace falta espacio: el VMU espera también. Las opciones de quitar funciones están
 en "Opciones para que quepa".
 
+**Medido en el simulador (2026-12-31, `docs/medir.md`, "Los juegos del dueño en el simulador")**: en la primera pelea
+de Power Stone salen 30 imágenes por segundo (una cada dos campos), y ni la CPU ni el renderizador caben en un campo:
+la CPU trabaja unos 26 ms por imagen (casi la mitad esperando a la memoria y a la FPU, sobre todo en el bucle de los
+vértices) y el dibujo tarda unos 20. Para llegar a 60 harían falta las dos cosas: la CPU un 55 % más rápida y el
+renderizador un 20 %. Crazy Taxi no llegó a la partida en el simulador: se queda en su pantalla de carga tras elegir
+"Arcade", sin leer el disco.
+
 **La versión para medir (propuesta del 2026-12-30; el dueño eligió quitar el VMU y quedó escrita en la rama `claude/medir`, `docs/medir.md`, con sus pruebas en el simulador).** Una rama aparte, solo para
 medir, que no reemplaza la versión que el dueño tiene puesta. Una línea de números sobre la imagen, abajo, que se
 prende y se apaga en el OSD ("Medir velocidad", el bit libre `status[19]`), puesta al día unas tres veces por segundo:

@@ -105,3 +105,51 @@ menos del 1 % de sus relojes). La imagen del VMU quedó montada y el core no le 
 `MEDIR=1` y `-Wall` de los dos módulos, sin avisos. Yosys estima `dc_medir` en unas 350 LUT de 6 entradas (los
 sumadores de Quartus usan cadenas de acarreo, así que menos ALM) y `dc_medir_ovl` en unas 90 más la letra (en Quartus,
 un M10K).
+
+**Tras un estado guardado** (`--restore`, desde 2026-12-31): el RTL sigue la ventana que llevaba al guardar y la
+cuenta aparte empieza en 0, así que la primera ventana de cada medida queda a medias: el simulador la imprime como "a
+medias (tras el estado guardado)" y no la compara. Antes salía como "DISTINTO" (siete veces en las corridas de los
+juegos de abajo, siempre la primera tras cargar un estado, nunca otra); todas las demás ventanas dieron lo mismo.
+
+## Los juegos del dueño en el simulador (2026-12-31)
+
+Con los volcados de Crazy Taxi y Power Stone del dueño (solo en la carpeta del proyecto y en `/tmp`, nunca en git), la
+versión para medir del simulador, el mando simulado (`--maple`, guiones con Start y A) y estados guardados cada pocos
+cientos de campos. En el simulador el SH-4 va a 72 MHz (en la placa 73,6) y el sistema a 81. Cada campo tarda unos
+8 s, así que llegar a la partida lleva horas: Power Stone pelea desde el campo 2160; Crazy Taxi se quedó en su
+pantalla de carga (abajo).
+
+**Power Stone, la primera pelea (Falcon en el primer escenario), campos 2160 a 2370:**
+
+| Ventana | IMG | DIB | MEM | TA | IPC |
+|---|---|---|---|---|---|
+| al empezar (campo 2160) | 49 | 50 a 59 | 6 a 7 | 0 | 59 a 61 |
+| pelea (campos 2220 a 2370) | 30 a 33 | 51 a 65 | 7 a 8 | 0 | 57 |
+
+- **Salen 30 imágenes por segundo**: una cada dos campos. El juego espera la vertical: si una imagen no está lista en
+  16,7 ms (un campo), sale en el siguiente.
+- **El dibujo de cada imagen tarda unos 20 ms** (DIB de 51 a 65 % con 30 imágenes: de 17 a 22 ms cada una). No cabe
+  en un campo. El renderizador va con el reloj del sistema, así que subir el de la CPU no lo acorta.
+- **La CPU trabaja unos 26 ms por imagen.** Con el registro de cada instrucción de 12 campos de la pelea (`--trace-pc`,
+  del estado del campo 2300) y el programa del disco desensamblado: el 22,3 % de los relojes la CPU está en el bucle
+  que espera la imagen siguiente (de `0C0F5DD8` a `0C0F5DFE`, que llama a una función vacía en `0C0FB46C`), y el
+  77,7 % trabaja: 25,9 ms de cada 33,3. Tampoco cabe en un campo.
+- **De ese trabajo, casi la mitad son esperas** (el 46,5 % de los relojes; 0,53 instrucciones por reloj): de la
+  memoria, unos 22 puntos (cargas, guardados y `pref` a la cola de guardado, que va al TA de 32 en 32 bytes y espera
+  unos 4,5 relojes cada vez); de la FPU, unos 18 (`fdiv` 3,9 relojes de espera cada uno, `ftrv` 4,1, `fipr` 7,7, `fsca`
+  21); el resto, de saltos y otras. MEM (7 a 8 %) cuenta solo los pedidos a la RAM principal, no las cargas que
+  esperan a la caché ni la cola de guardado.
+- **El bucle de los vértices** (de `0C0E7400` a `0C0E7840`: `ftrv`, `fdiv` para la perspectiva, `fipr` y `pref` a la
+  cola de guardado) se lleva el 32 % de todos los relojes, y el 43,5 % de los suyos es espera. Es código pensado para
+  un SH-4 que hace dos instrucciones por reloj y sigue con otras mientras corre una división; aquí cada espera detiene
+  todo.
+- **Qué lo frena**: las dos cosas a la vez. Para 60 imágenes por segundo la CPU tendría que hacer en 16,7 ms lo que hoy
+  hace en 26 (un 55 % más rápida) y el renderizador lo que hace en unos 20 (un 20 % más rápido). Mejorar solo una no
+  sube de 30, porque la otra sigue sin caber en un campo. TA en 0: la CPU nunca espera a que el TA tome un pedido.
+
+**Crazy Taxi**: arranca, pasa el aviso sin VMU ("Start game without saving"), los logos, el título, "Mode selection"
+y "Arcade" (IMG de 24 a 60 en los menús, DIB de 9 a 35, IPC de 58 a 75, MEM 0 a 1). Tras elegir "Play by arcade
+rules" la pantalla queda amarilla desde el campo 2100: IMG y DIB en 0, ningún sector leído del disco, y la CPU el
+95 % de sus relojes en una función que recorre tres listas de bloques de memoria y suma sus tamaños (de `0C1540E0` a
+`0C1542D0`, llamada unas 120 veces por campo desde `0C15A020`). En la placa el dueño sí jugó Crazy Taxi (con el VMU);
+queda por saber si esta espera es del simulador, de la falta del VMU o de otra cosa, y si termina más adelante.

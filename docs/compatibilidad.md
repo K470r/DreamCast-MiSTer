@@ -47,3 +47,10 @@ de hacer un reset del sistema (reset y salir al menú, luego volver a cargar el 
 La hora del archivo en la foto (19:34) iba 5 horas adelantada: en Bogotá eran las 14:34. El core toma la hora local que
 le manda el programa MiSTer, así que el MiSTer del dueño parece estar en UTC; se arregla en el MiSTer, no en el core
 (`docs/instalar.md`, "La hora").
+
+## Crazy Taxi y Power Stone en el simulador (2026-12-31)
+
+Con los volcados del dueño (fuera de git) y la versión para medir del simulador (`docs/medir.md`). Power Stone llega a
+la primera pelea y la juega a 30 imágenes por segundo: la CPU y el renderizador tardan más de un campo cada uno por
+imagen. Crazy Taxi llega a "Arcade" y se queda en la pantalla amarilla de carga sin leer el disco (en la placa, con el
+VMU, el dueño sí jugó); queda por aclarar.
