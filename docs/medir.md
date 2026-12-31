@@ -68,6 +68,12 @@ elaborado del nivel superior (`verilator --xml-only`, con los mismos macros) y `
 módulo las redes con más de un manejador: un `assign`, la salida de una instancia o un proceso que escribe la red
 entera. Con el error puesto encuentra `vsd_own` y nada más; arreglado, 0 con `MEDIR=1` y 0 sin él.
 
+**La compilación del arreglo (2026-12-31, el dueño, `C:\dc-medir`, semilla 3; por lo que se sabe, e8a1dbb):** compila
+y coloca, así que el error 10028 quedó resuelto, pero no cumple tiempos: el sistema −0,368 ns (TNS −0,539) y la CPU
+−0,208 (TNS −0,856); los otros relojes y el hold cumplen (hold mínimo +0,203). No llegó `Dreamcast.fit.summary`, así
+que falta la ocupación. El informe está en la carpeta del proyecto, `quartus-2026-12-31-medir/semillas.txt`. No se
+instala; lo que sigue es probar las semillas 1, 2, 4 y 5 en la misma carpeta (lo decide el dueño).
+
 ## Compilar e instalar
 
 Una sola semilla, como cada vez que hay lógica nueva (la SD como la unidad `E:`):
