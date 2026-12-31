@@ -28,6 +28,21 @@ compilada en la semilla 5, la primera desde la v0.1 que cumple todos los tiempos
 
 No hay BIOS, flash ni juegos en el release: cada quien pone los suyos.
 
+## Lo que pone cada usuario (no viene en el release)
+
+Nada de esto va en el release ni en el repositorio: la BIOS y la flash salen de **tu propia consola**, y los discos son tus propios volcados. Todo va en la carpeta `games/Dreamcast/` de la SD del MiSTer.
+
+| Archivo en la SD | Qué es | Tamaño | ¿Hace falta? |
+|---|---|---|---|
+| `games/Dreamcast/boot0.rom` | la BIOS de tu consola (el volcado que suele llamarse `dc_boot.bin`, con otro nombre) | 2 MB (2.097.152 bytes) | sí: sin ella el core no arranca |
+| `games/Dreamcast/boot1.rom` | la flash de tu consola (el volcado que suele llamarse `dc_flash.bin`, con otro nombre) | 128 KB (131.072 bytes) | sí: la BIOS la necesita |
+| `games/Dreamcast/boot1.vhd` | otra copia de esa misma flash, con este nombre: el core guarda en ella la fecha, el idioma y los ajustes | 128 KB | no, pero sin ella no se guarda nada y la BIOS pide la fecha en cada arranque |
+
+**Lo que viene en el release:** `boot2.vhd`, un VMU vacío y formateado (128 KB). Va en `games/Dreamcast/boot2.vhd` y solo la primera vez: después guarda tus partidas. Sin él, los juegos dicen que no hay VMU.
+
+**Tus discos:** imágenes de GD-ROM en formato **GDI** (el `.gdi` con sus pistas `trackNN` en la misma carpeta) o **CHD**, en cualquier carpeta dentro de `games/Dreamcast/`, y se cargan con "Load disc" en el OSD. **No sirven todavía:** CDI, ni un CDI pasado a CHD.
+
+
 **Por qué va `boot2.vhd`:** el core solo pone el VMU en el mando A si encuentra `games/Dreamcast/boot2.vhd` en la SD;
 sin ese archivo los juegos dicen que no hay VMU y no guardan (`present` de `rtl/dc_vmu_sd.sv`, que sube al
 montarse la imagen). Main_MiSTer no crea el archivo, así que va uno vacío y formateado en el release. Se copia **solo la primera vez**: después ese archivo es la tarjeta de memoria y

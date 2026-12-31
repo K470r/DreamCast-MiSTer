@@ -60,11 +60,24 @@ deja subirlo a 90, 101 o 115,7 MHz, sin comprobar) y hace una o menos.
 ## Requisitos
 
 - MiSTer (DE10-Nano) con **módulo de SDRAM** (cualquier tamaño): la RAM de sonido vive ahí.
-- En `games/Dreamcast/` de la SD: `boot0.rom` (tu BIOS), `boot1.rom` (tu flash), una copia de la flash como
-  `boot1.vhd` para guardar la fecha y los ajustes, y `boot2.vhd` (un VMU vacío; viene en el release) para las partidas.
+- Tu BIOS, tu flash y tus discos en `games/Dreamcast/` de la SD (abajo, "Lo que pone cada usuario").
 - El programa MiSTer con el soporte de Dreamcast (no está en el oficial). Viene en el release; `hps/main_mister/` dice
   cómo armarlo y cómo volver al oficial. **update_all (o downloader) vuelve a poner el programa oficial y quita el
   soporte de discos.**
+
+## Lo que pone cada usuario (no viene en el release)
+
+Nada de esto va en el release ni en el repositorio: la BIOS y la flash salen de **tu propia consola**, y los discos son tus propios volcados. Todo va en la carpeta `games/Dreamcast/` de la SD del MiSTer.
+
+| Archivo en la SD | Qué es | Tamaño | ¿Hace falta? |
+|---|---|---|---|
+| `games/Dreamcast/boot0.rom` | la BIOS de tu consola (el volcado que suele llamarse `dc_boot.bin`, con otro nombre) | 2 MB (2.097.152 bytes) | sí: sin ella el core no arranca |
+| `games/Dreamcast/boot1.rom` | la flash de tu consola (el volcado que suele llamarse `dc_flash.bin`, con otro nombre) | 128 KB (131.072 bytes) | sí: la BIOS la necesita |
+| `games/Dreamcast/boot1.vhd` | otra copia de esa misma flash, con este nombre: el core guarda en ella la fecha, el idioma y los ajustes | 128 KB | no, pero sin ella no se guarda nada y la BIOS pide la fecha en cada arranque |
+
+**Lo que viene en el release:** `boot2.vhd`, un VMU vacío y formateado (128 KB). Va en `games/Dreamcast/boot2.vhd` y solo la primera vez: después guarda tus partidas. Sin él, los juegos dicen que no hay VMU.
+
+**Tus discos:** imágenes de GD-ROM en formato **GDI** (el `.gdi` con sus pistas `trackNN` en la misma carpeta) o **CHD**, en cualquier carpeta dentro de `games/Dreamcast/`, y se cargan con "Load disc" en el OSD. **No sirven todavía:** CDI, ni un CDI pasado a CHD.
 
 ## Instalar, compilar
 
@@ -122,8 +135,21 @@ hardware: Yukawa Treasure Hunt, Power Stone, Marvel vs. Capcom 2, Crazy Taxi and
 but 3D games run slower than on the console (by eye, 50 to 90 %). In the full-machine simulator, Power Stone's first
 fight draws 30 pictures a second: the CPU needs about 26 ms per picture and the renderer about 20, both over one
 field. Known gaps: speed, no HDMI scaler or 31 kHz, no double-precision FPU, YUV video or MMU, no VMU screen, no CDI.
-Requirements: an SDRAM module and your own BIOS and flash dumps in `games/Dreamcast/` (`boot0.rom`, `boot1.rom`,
-`boot1.vhd`). **update_all restores the official MiSTer binary and removes disc support.** Build with Quartus Prime
+Requirements: an SDRAM module and your own BIOS, flash and discs (table below). **update_all restores the official MiSTer binary and removes disc support.** Build with Quartus Prime
 Lite 17.0.2. **No BIOS, flash or game files are or will be in this repository.** The detailed log (in Spanish) is
 `docs/ESTADO.md`; install steps are in `docs/release-v0.3.md`; how to help is in `CONTRIBUTING.md`. License: GPL-3.0
 (HS3-derived SH-4: BSD-2).
+
+#### What each user provides (not in the release)
+
+None of this is in the release or the repository: the BIOS and the flash come from **your own console**, and the discs are your own dumps. Everything goes in the `games/Dreamcast/` folder of the MiSTer's SD card.
+
+| File on the SD card | What it is | Size | Needed? |
+|---|---|---|---|
+| `games/Dreamcast/boot0.rom` | your console's BIOS (the dump often called `dc_boot.bin`, renamed) | 2 MB (2,097,152 bytes) | yes: the core does not start without it |
+| `games/Dreamcast/boot1.rom` | your console's flash (the dump often called `dc_flash.bin`, renamed) | 128 KB (131,072 bytes) | yes: the BIOS needs it |
+| `games/Dreamcast/boot1.vhd` | a second copy of that same flash, under this name: the core saves the date, language and settings in it | 128 KB | no, but without it nothing is saved and the BIOS asks for the date at every start |
+
+**Included in the release:** `boot2.vhd`, a blank, formatted VMU (128 KB). It goes in `games/Dreamcast/boot2.vhd`, only the first time: after that it holds your saves. Without it, games say there is no VMU.
+
+**Your discs:** GD-ROM images in **GDI** format (the `.gdi` with its `trackNN` files in the same folder) or **CHD**, in any folder under `games/Dreamcast/`, loaded with "Load disc" in the OSD. **Not supported yet:** CDI, or a CDI converted to CHD.
