@@ -64,4 +64,4 @@ for ln in open(sys.argv[1]):
         for r in W: last_w.pop(r, None)
     prev = c; i += 1
 print('%d relojes, %d de espera (%.1f %%)' % (tot, extra, 100 * extra / tot))
-for k, v in cause.most_common(22): print('  %-34s %5.1f %% de los relojes' % (k, 100 * v / tot))
+for k, v in cause.most_common(int(os.environ.get('TOP', '22'))): print('  %-34s %5.1f %% de los relojes' % (k, 100 * v / tot))

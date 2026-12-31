@@ -736,6 +736,42 @@ esta, y la de medir con estas dos solo si esta cumple los tiempos). Una semilla 
 Subir `output_files\semillas.txt` y `output_files\semilla_5\Dreamcast.fit.summary`. No instalarla antes de revisar
 los tiempos. Si el Fitter no la coloca, lo primero es quitar las sumas (rinden poco) y dejar la raíz.
 
+## Cuánto pesan FSCA y FSRRA en los juegos (2026-12-31)
+
+**Por qué:** las pruebas de sh4zam (rama `claude/sh4zam`, `docs/sh4zam.md`) vieron que FSCA (seno y coseno) y FSRRA
+(raíz inversa) son las cuentas más lentas de la FPU (40 y 36 relojes con la raíz nueva) y que no salen idénticas al
+chip; calcularlas con las multiplicadoras de `sh4_fvec` las dejaría iguales al chip en unos 20 y 17 relojes (estimado,
+sin construir). El dueño pidió medir antes cuánto pesan ("Mide cuánto pesan", 2026-12-31).
+
+**Cómo:** registros de la CPU de 10 u 11 campos del simulador con la raíz y las sumas nuevas (`claude/fsqrt`), desde
+los estados guardados, en cinco escenas, y `tools/perfil/pesa.py`, que cuenta cada instrucción, su propia espera y la de
+la instrucción que lee su resultado (con `tools/perfil/causa.py`). En Power Stone sin su bucle de espera de la imagen.
+
+| Escena (campos) | FSCA: veces | FSRRA: veces | FSCA: % de los relojes | FSRRA: % de los relojes |
+|---|---|---|---|---|
+| Crazy Taxi, demostración (2300 a 2310) | 2.018 | 318 | 0,52 | 0,15 |
+| Crazy Taxi, demostración (2440 a 2449) | 5.738 | 890 | 1,67 | 0,44 |
+| Crazy Taxi, carrera, el taxi quieto (2901 a 2911) | 3.510 | 900 | 0,95 | 0,43 |
+| Power Stone, primera pelea (2300 a 2310) | 5.736 | 0 | 1,86 | 0 |
+| Power Stone, primera pelea (2380 a 2389) | 6.432 | 0 | 2,26 | 0 |
+
+Por imagen: FSCA de unas 550 a 1.700 veces en Crazy Taxi y de 1.000 a 1.300 en Power Stone; FSRRA de 90 a 270 en Crazy
+Taxi y ninguna en Power Stone. Cada FSCA espera unos 35 relojes entre ella y quien usa su resultado.
+
+**Lo que se ganaría con 20 y 17 relojes** (un techo: los 20 relojes de menos por FSCA y 19 por FSRRA, todos
+ahorrados): en Crazy Taxi del 0,35 % al 1,1 % del tiempo de la CPU según la escena; en Power Stone del 1,1 % al
+1,3 %. En Power Stone no sube las imágenes por sí solo (la CPU y el dibujo siguen sin caber en un campo); en Crazy
+Taxi, menos que las sumas cortas.
+
+**El espacio, estimado:** libera `fsca_unit.sv` (162 ALM, su tabla de 1.024 entradas y la interpolación). Costaría la
+tabla de coeficientes (51 palabras, unos 20 a 50 ALM como lógica, o un bloque de RAM), el control de los 3 o 4 pasos y
+los selectores que llevan sus operandos a las entradas de `sh4_fvec`, de 128 bits cada una (unos 100 a 200 ALM). El
+saldo va de unos 40 ALM libres a unos 90 de más: no está claro que libere sitio. Además pondría lógica nueva en las
+entradas de `sh4_fvec`, cuyas etapas ya están juntas hasta donde da el reloj.
+
+**Recomendación:** no hacerlo ahora por velocidad, porque pesa poco. Lo que sí daría es exactitud: FSCA y FSRRA iguales
+al chip. Queda como mejora de fidelidad para más adelante, si un juego muestra la diferencia.
+
 ## La próxima mejora de la CPU: dónde espera todavía (2026-12-31)
 
 Con los registros de 11 campos del simulador (Crazy Taxi en su demostración con la raíz nueva, campos 2300 a 2310;
