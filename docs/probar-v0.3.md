@@ -153,3 +153,28 @@ C:\intelFPGA_lite\17.0\quartus\bin64\quartus_sta -t tools\timing\rutas.tcl
 
 y subir los archivos `sys_*` y `cpu_*` que deja. Para instalar la que cumpla, lo de arriba con `C:\dc-v03t` en lugar de
 `C:\dc-v03` y el número de esa semilla en lugar del 3.
+
+**Resultado (2026-12-31): la semilla 5 cumple todos los tiempos** (sistema +0,086 ns, CPU +0,253 ns; las ocho
+semillas en `docs/ESTADO.md`). Es la que se instala, en lugar de la semilla 2 de la v0.3. Primero se quitan los `.rbf`
+de Dreamcast que haya (si no hay alguno, Windows dice que no lo encuentra y no pasa nada):
+
+1. El de la v0.1, si quedó:
+
+   ```
+   del E:\_Console\Dreamcast.rbf
+   ```
+
+2. Los fechados, como el de la semilla 2:
+
+   ```
+   del E:\_Console\Dreamcast_2*.rbf
+   ```
+
+3. La semilla 5, con la fecha en el nombre:
+
+   ```
+   copy /y C:\dc-v03t\output_files\semilla_5\Dreamcast.rbf E:\_Console\Dreamcast_20261231.rbf
+   ```
+
+`boot2.vhd` (el VMU) y lo demás de la SD se quedan como están: hace lo mismo que la semilla 2 (los tres arreglos de esta rama son lógica equivalente, `docs/ESTADO.md`).
+Falta probarla en la placa.
