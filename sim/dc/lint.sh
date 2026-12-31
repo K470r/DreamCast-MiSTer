@@ -23,6 +23,11 @@ echo "== emu (top)"
 verilator --lint-only --sv $DEFS --timescale 1ns/1ps $WAIVE sim/sh4/hs3/verilator_waivers.vlt -I$R -I$B -Isys --top-module emu \
 	$FILES sim/dc/lint_stubs.sv rtl/dc_rtc.sv rtl/dc_flash_time.sv rtl/dc_flash_sd.sv rtl/dc_vmu_sd.sv sys/hps_io.sv sys/hq2x.sv sys/scandoubler.v sys/video_freak.sv sys/arcade_video.v \
 	sys/video_cleaner.sv sys/gamma_corr.sv sys/scanlines.v Dreamcast.sv
+echo "== emu: redes con dos manejadores (Verilator no las avisa; Quartus para con el error 10028)"
+verilator --xml-only --xml-output $B/emu.xml --sv $DEFS --timescale 1ns/1ps $WAIVE sim/sh4/hs3/verilator_waivers.vlt -I$R -I$B -Isys \
+	--top-module emu $FILES sim/dc/lint_stubs.sv rtl/dc_rtc.sv rtl/dc_flash_time.sv rtl/dc_flash_sd.sv rtl/dc_vmu_sd.sv sys/hps_io.sv \
+	sys/hq2x.sv sys/scandoubler.v sys/video_freak.sv sys/arcade_video.v sys/video_cleaner.sv sys/gamma_corr.sv sys/scanlines.v Dreamcast.sv
+python3 -I sim/dc/drivers.py $B/emu.xml
 echo "== dc_gdrom (estricto)"
 verilator --lint-only -Wall -Wno-DECLFILENAME -Wno-UNUSEDSIGNAL --top-module dc_gdrom $R/dc_gdrom.sv $R/bram_be.sv
 rm -rf $B

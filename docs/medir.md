@@ -54,6 +54,20 @@ que los juegos dicen que no hay dónde guardar. La imagen 2 de `hps_io` queda de
 **`games/Dreamcast/boot2.vhd` no se lee, no se escribe ni se borra**, y las partidas guardadas siguen ahí para la versión
 normal. La flash (`boot1.vhd`, la fecha) funciona igual que en la versión normal.
 
+**El error de Quartus del 2026-12-31 y su arreglo.** La primera compilación del dueño (2dd4b99) paró en el análisis:
+"Error (10028): Can't resolve multiple constant drivers for net "vsd_own"" (`Dreamcast.sv` líneas 415 y 297). El
+bloque de `DC_NO_VMU` ponía `vsd_own` en 0, pero `vsd_own` no va hacia `aw_sys`: sale de él (es el aviso de que el
+puerto de Maple está prestado, registrado en `aw_sys.sv`). Con dos manejadores Quartus no elabora. Se quitó esa línea:
+sin pedido (`vsd_req` en 0) `aw_sys` ya la deja en 0, así que el core hace lo mismo. El banco del simulador
+(`sim/dc/tb_dc_top.sv`) tenía el mismo descuido con `vsd_own`, `vsd_mark` y `vsd_mark_sec`, también salidas de
+`aw_sys`, y también se quitaron.
+
+Por qué el lint no lo vio: Verilator acepta dos manejadores continuos de una misma red sin avisar (los resuelve), y
+el aviso que sí tiene, `MULTIDRIVEN`, es solo para procesos `always`. Desde ahora `sim/dc/lint.sh` saca el árbol
+elaborado del nivel superior (`verilator --xml-only`, con los mismos macros) y `sim/dc/drivers.py` busca en cada
+módulo las redes con más de un manejador: un `assign`, la salida de una instancia o un proceso que escribe la red
+entera. Con el error puesto encuentra `vsd_own` y nada más; arreglado, 0 con `MEDIR=1` y 0 sin él.
+
 ## Compilar e instalar
 
 Una sola semilla, como cada vez que hay lógica nueva (la SD como la unidad `E:`):

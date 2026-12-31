@@ -139,8 +139,8 @@ module tb_dc_top (
 `ifdef DC_NO_VMU
 	// the speed-measuring build: no VMU, as Dreamcast.sv with DC_NO_VMU (image 2 is mounted but asked nothing)
 	assign vsd_lba = '0; assign vsd_rd_sd = 1'b0; assign vsd_wr_sd = 1'b0; assign vsd_bdin = '0; assign vsd_req = 1'b0;
-	assign vsd_own = 1'b0; assign vsd_mrd = 1'b0; assign vsd_mwe = 1'b0; assign vsd_word = '0; assign vsd_wdata = '0;
-	assign vsd_present = 1'b0; assign vsd_mark = 1'b0; assign vsd_mark_sec = '0;
+	assign vsd_mrd = 1'b0; assign vsd_mwe = 1'b0; assign vsd_word = '0; assign vsd_wdata = '0;
+	assign vsd_present = 1'b0;   // (vsd_own, vsd_mark y vsd_mark_sec salen de aw_sys: no se manejan aquí)
 `else
 	dc_vmu_sd #(.IDLE_W(24)) u_vsd (.clk, .osd(1'b0), .img_mounted(vsd_mnt), .img_readonly(1'b0), .img_size(64'd131072),
 		.sd_lba(vsd_lba), .sd_rd(vsd_rd_sd), .sd_wr(vsd_wr_sd), .sd_ack(vsd_ack), .sd_buff_addr(vsd_baddr),
