@@ -195,3 +195,5 @@ demostración con el motor del juego, el taxi por la ciudad, en el campo 2070):
   relojes) se ahorraría cerca del 10 % de los relojes en la demostración. Como casi no espera a la memoria, subir el
   reloj de la CPU en el OSD debería notarse casi entero aquí (90 MHz, un 22 % más), a diferencia de lo que vio el dueño
   con Virtua Tennis. Son estimaciones, sin probar.
+- **En la placa a 90 MHz** (2026-12-31, el dueño, con la semilla 5 de la v0.3, en la demostración): "Si, al poner el
+  90 la fluidez se nota mejorada en algo". Es su impresión, no una medida, y va en la dirección de lo calculado.

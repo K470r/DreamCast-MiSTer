@@ -60,4 +60,6 @@ Con los volcados del dueño (fuera de git) y la versión para medir del simulado
 la primera pelea y la juega a 30 imágenes por segundo: la CPU y el renderizador tardan más de un campo cada uno por
 imagen. Crazy Taxi: la pantalla amarilla tras "Arcade" dura unos 6 s y sigue sola (es trabajo de la CPU, no del
 simulador ni del VMU), y en su demostración salen de 12 a 18 imágenes por segundo: el dibujo cabe de sobra y la CPU
-tarda unos 70 ms por imagen, la mitad calculando distancias con raíces cuadradas que la FPU hace en 30 relojes.
+tarda unos 70 ms por imagen, la mitad calculando distancias con raíces cuadradas que la FPU hace en 30 relojes. En la placa, con la CPU a 90 MHz
+(semilla 5 de la v0.3), el dueño vio la demostración así: "Si, al poner el 90 la fluidez se nota mejorada en algo"
+(su impresión, sin medir).
