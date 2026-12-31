@@ -726,6 +726,16 @@ Las sumas añaden un 3 % de trabajo en la escena de las distancias de Crazy Taxi
 Stone: lo calculado (2,5 y 1 %). En 3 s de demostración no sale una imagen más que con la raíz sola. Las dos juntas,
 sin compilar: en Yosys unas 115 LUT más que la v0.3, con 4.189 de 4.191 LAB usados en su semilla 5.
 
+**Para compilarlas** (el orden que el dueño aprobó el 2026-12-31: primero las semillas de la versión para medir, después
+esta, y la de medir con estas dos solo si esta cumple los tiempos). Una semilla primero, la 5 (la que cerró la v0.3):
+
+1. `git clone -b claude/fsqrt https://github.com/K470r/DreamCast-MiSTer C:\dc-fsqrt`
+2. `cd /d C:\dc-fsqrt`
+3. `tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 5`
+
+Subir `output_files\semillas.txt` y `output_files\semilla_5\Dreamcast.fit.summary`. No instalarla antes de revisar
+los tiempos. Si el Fitter no la coloca, lo primero es quitar las sumas (rinden poco) y dejar la raíz.
+
 ## La próxima mejora de la CPU: dónde espera todavía (2026-12-31)
 
 Con los registros de 11 campos del simulador (Crazy Taxi en su demostración con la raíz nueva, campos 2300 a 2310;
