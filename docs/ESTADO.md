@@ -688,6 +688,10 @@ de 4.191 LAB, así que hasta 20 a 30 ALM más pueden pedir que el Fitter apriete
 
 ## Las sumas y restas de la FPU en 3 relojes (2026-12-31, rama `claude/fsqrt`, encima de la raíz)
 
+**No están en esta rama (`claude/fsqrt-raiz`):** compiladas con la raíz, su alineación en el primer reloj no cumplió
+los tiempos y el dueño eligió dejar solo la raíz (abajo, "La raíz y las sumas compiladas"). El cambio, sus pruebas y
+sus medidas siguen en la rama `claude/fsqrt` (8cc8722).
+
 **Por qué:** de la lista de abajo, el dueño eligió "Sumas más cortas" (2026-12-31), la que menos ocupa, para compilarla
 junto con la raíz de dos bits por reloj.
 
@@ -726,15 +730,49 @@ Las sumas añaden un 3 % de trabajo en la escena de las distancias de Crazy Taxi
 Stone: lo calculado (2,5 y 1 %). En 3 s de demostración no sale una imagen más que con la raíz sola. Las dos juntas,
 sin compilar: en Yosys unas 115 LUT más que la v0.3, con 4.189 de 4.191 LAB usados en su semilla 5.
 
-**Para compilarlas** (el orden que el dueño aprobó el 2026-12-31: primero las semillas de la versión para medir, después
-esta, y la de medir con estas dos solo si esta cumple los tiempos). Una semilla primero, la 5 (la que cerró la v0.3):
+## La raíz y las sumas compiladas: no cumplen; queda solo la raíz (2026-12-31)
 
-1. `git clone -b claude/fsqrt https://github.com/K470r/DreamCast-MiSTer C:\dc-fsqrt`
-2. `cd /d C:\dc-fsqrt`
+**La compilación** (el dueño, `C:\dc-fsqrt`, rama `claude/fsqrt`, semilla 5; informes en la carpeta del proyecto,
+`quartus-2026-12-31-fsqrt/`, con las rutas de `tools\timing\rutas.tcl`): coloca, pero no cumple. CPU −0,582 ns (TNS
+−1,856), sistema −0,286 (TNS −0,880); los otros relojes y el hold cumplen. 41.113 de 41.910 ALM (98 %), 38.757
+registros, 534 de 553 bloques de RAM, 93 de 112 DSP.
+
+**Las rutas que fallan:**
+- CPU, 7 registros de destino. Cinco son de las sumas cortas: de `u_fpu|res[9]` a `u_fpu|ya[25]`, `ya[28]`, `ya[33]`,
+  `ya[0]` y `ya[12]`, de −0,291 a −0,071 ns (el resultado anterior por el desvío de `a_x`/`b_x`, la comparación de
+  magnitudes y el desplazamiento: la alineación que las sumas pusieron en el primer reloj). Suman −0,923 del TNS. Los
+  otros dos son lógica anterior: `fwd_lane_a[0]` a `r_t_agu` (−0,582) y a `r_t` (−0,351), con tramos de cableado de
+  hasta 1,9 ns: colocación.
+- Sistema, 7 registros, todos lógica anterior: `aw2d_core` `wx` a `cur[0][21..26]` y `cur[5][26]` (la peor −0,286) y
+  `aw2d_lb` `pk[2]` a `lui_r[4]` (−0,040), con registros duplicados por el Fitter (`~DUPLICATE`).
+- La raíz (`S_SQRT`, `u_fdiv`) no sale en ninguna ruta negativa.
+
+**El espacio:** Yosys daba unas 115 LUT más que la v0.3 y el ajuste subió unos 900 ALM (de 40.205 en la semilla 3 de
+la v0.3 a 41.113). La diferencia es casi toda del Fitter, no de la lógica: con tiempos negativos reparte la lógica en
+más ALM a medio llenar y duplica registros para acortar caminos (los `~DUPLICATE` de las rutas), y ya antes la cuenta se
+movió unos 900 ALM con cambios pequeños de lógica (41.080 en la v0.2, 40.205 en la v0.3). El resumen no separa las dos cosas; el informe completo del Fitter (`Dreamcast.fit.rpt`, la tabla de uso
+de recursos) sí.
+
+**Decisión del dueño (2026-12-31):** "Solo la raíz". Motivo: las sumas son la causa de 5 de los 7 registros de la CPU
+que fallan y dan menos del 1 % de más; la raíz no aparece en las rutas y es la que da el 6 % en Crazy Taxi. Para eso,
+la rama `claude/fsqrt-raiz` (desde `claude/fsqrt`): `rtl/sh4_fpu.sv` es el de 692db73 (la raíz de dos bits por
+reloj sobre la v0.3, sin las sumas); el resto del RTL es el de la v0.3. Comprobada: `sim/sh4/run_fsqrt.sh` (18.874.385
+`fsqrt` y 4.194.321 `fsrra`, ninguno distinto de la unidad de antes ni de `sqrtf`), `sim/dc/lint.sh` OK, y el sistema
+completo en el simulador con este mismo RTL (Crazy Taxi y Power Stone desde sus estados guardados, arriba). Las pruebas
+de sh4zam (`claude/sh4zam`) no se repitieron aquí, porque esta máquina no tiene la cadena `sh-elf` con
+`-m4-single-only`; las dos unidades de la FPU de esta rama ya pasaron por ellas: la principal es la de la v0.3, la de
+la división la de `claude/fsqrt`, y las dos pasaron sin errores.
+
+**Para compilarla** (una semilla primero; la 5, la que cerró la v0.3, porque fuera de la división el diseño es el de la
+v0.3, unas 28 LUT más, y es la que más probabilidad tiene de colocarse parecido):
+
+1. `git clone -b claude/fsqrt-raiz https://github.com/K470r/DreamCast-MiSTer C:\dc-raiz`
+2. `cd /d C:\dc-raiz`
 3. `tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 5`
 
 Subir `output_files\semillas.txt` y `output_files\semilla_5\Dreamcast.fit.summary`. No instalarla antes de revisar
-los tiempos. Si el Fitter no la coloca, lo primero es quitar las sumas (rinden poco) y dejar la raíz.
+los tiempos. Si no cumple, las rutas (`tools\timing\rutas.tcl`) dicen si es la raíz o la colocación; la salida sería
+otra semilla.
 
 ## Cuánto pesan FSCA y FSRRA en los juegos (2026-12-31)
 
