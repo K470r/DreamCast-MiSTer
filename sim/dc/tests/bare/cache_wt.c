@@ -8,7 +8,7 @@ static volatile u32 lims[2];
 static u8 area[256];
 
 // el bucle tal como lo trae el disco (8C0083C0..8C0083F2): r4 apunta a {inicio, fin}
-extern void clr(volatile u32 *l);
+extern void clr(volatile u32 *l) asm("clr");       // sin el _ que sh-elf antepone
 __asm__(
 "	.align 2\n"
 "	.global clr\n"
@@ -31,7 +31,7 @@ __asm__(
 "	rts\n"
 "	add	#8,r15\n");
 // lo mismo con la pila en la RAM de la caché
-extern void clr_ora(volatile u32 *l);
+extern void clr_ora(volatile u32 *l) asm("clr_ora");
 __asm__(
 "	.align 2\n"
 "	.global clr_ora\n"

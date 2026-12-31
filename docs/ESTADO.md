@@ -883,6 +883,12 @@ CPU limita, sin espacio, pero ese reloj no está comprobado en los tiempos. Prop
 
 
 
+## La CPU contra sh4zam y contra el chip (2026-12-31, rama `claude/sh4zam`)
+
+Las pruebas de la biblioteca sh4zam corren en el simulador sin errores de la CPU, con la v0.3 y con `claude/fsqrt`.
+FIPR y FTRV salen iguales al chip; FSCA y FSRRA, muy cercanas pero no iguales, y son las más lentas de la FPU (40 y 36
+relojes). Detalle, relojes de cada instrucción, puntos a mejorar y qué pruebas se conservan: `docs/sh4zam.md`.
+
 ## La división y la raíz con tabla y multiplicadores (2027-01-01, rama `claude/fdiv-dsp`, sin compilar)
 
 **Por qué:** el dueño preguntó "¿como ganamos velocidad? ¿que nos inventamos?" y a la propuesta de hacer la división y la
@@ -915,9 +921,12 @@ razón de que sea exacto están en la cabecera del archivo y en `docs/sh4.md` ("
   (el aviso un reloj antes, un redondeo mal en uno de cada 64 divisores, sin cancelar) los detecta.
 - **En los juegos:** en las corridas con la división anterior, el banco compara además cada resultado de las dos: ninguno
   distinto en Crazy Taxi (demostración y carrera) ni en Power Stone.
-- Las 122 pruebas de HS3, `run_cachetb.sh` (27 de 27), `run_divirq.sh` y `sim/dc/lint.sh` pasan. **Faltan las suites de sh4zam**
-  (rama `claude/sh4zam`): esta máquina no tiene la cadena `sh-elf` y armarla pide instalar fuentes. Hay que correrlas antes de
-  compilar, como se acordó.
+- Las 122 pruebas de HS3, `run_cachetb.sh` (27 de 27), `run_divirq.sh` y `sim/dc/lint.sh` pasan.
+- **Las pruebas de sh4zam** (2027-01-01, con la cadena `sh-elf` instalada tras el "Sí, instálalo" del dueño; el arnés de
+  `claude/sh4zam` ya está en esta rama): las cinco suites cortas pasan sin fallas, los mismos 454 casos que en la corrida
+  anterior, al par y hacia cero. `fpu_chip` da línea por línea lo mismo que con la v0.4 (FIPR y FTRV iguales al chip). `fpu_clk`,
+  medido por un programa dentro de la CPU: `fdiv` de 19 a 8 relojes, `fsqrt` de 20 a 7, `fsrra` de 36 a 13 y un vértice
+  completo de 51 a 40; las demás instrucciones cuestan lo mismo. Tabla en `docs/sh4zam.md`.
 
 **Lo que gana, medido en el simulador** (la versión para medir con las dos divisiones dentro, desde los estados guardados de
 la raíz; "antes" es la v0.4, y repite exacta la cuenta de ayer, 6.346.506 instrucciones):
@@ -958,8 +967,59 @@ que queda es el de siempre: cambiar la lógica mueve la colocación de todo lo d
 Hay que comprobar en el informe de síntesis que la tabla quedó en 3 M10K y la unidad en 5 DSP.
 
 **Recomendación:** compilarla. Da más que cualquiera de las mejoras de la tabla de arriba, ocupa menos que lo que hay hoy y
-su ruta más larga es más corta. Antes, las suites de sh4zam. El espacio que libera acercaría la FPU encadenada (200 a 400
+su ruta más larga es más corta. El espacio que libera acercaría la FPU encadenada (200 a 400
 ALM), que no cabía. Compilar y unir a `main` lo decide el dueño.
+
+**Para compilarla** (una semilla, la 5, la que cerró la v0.3 y la v0.4). En la ventana de comandos (cmd) de Windows:
+
+1. Bajar la rama a una carpeta nueva:
+
+```
+git clone -b claude/fdiv-dsp https://github.com/K470r/DreamCast-MiSTer C:\dc-fdiv
+```
+
+2. Entrar:
+
+```
+cd /d C:\dc-fdiv
+```
+
+3. Compilar:
+
+```
+tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 5
+```
+
+Subir tres archivos: `output_files\semillas.txt`, `output_files\semilla_5\Dreamcast.fit.summary` y
+`output_files\Dreamcast.fit.rpt` (este dice si la tabla quedó en 3 M10K y la unidad en 5 DSP). No instalarla antes de revisar los tiempos.
+
+**Si se va la luz a mitad:** terminó solo si existe `output_files\semilla_5\Dreamcast.rbf` y `output_files\semillas.txt` tiene la línea
+"semilla 5" con sus números. Si no, lo que quedó en `db` puede estar dañado: se borra y se empieza de nuevo la compilación
+(la carpeta bajada sirve; si el corte fue durante el paso 1, borrar `C:\dc-fdiv` y repetirlo):
+
+1. Entrar:
+
+```
+cd /d C:\dc-fdiv
+```
+
+2. Borrar la base a medias:
+
+```
+rmdir /s /q db
+```
+
+3. Y la otra (si dice que no la encuentra, no importa):
+
+```
+rmdir /s /q incremental_db
+```
+
+4. Compilar otra vez:
+
+```
+tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 5
+```
 
 **Cómo se repite la medida:** `FDIV_AB=1 MEDIR=1 BDIR=obj_ab sim/dc/build.sh` en la rama `claude/medir-raiz` con este cambio encima,
 `sim/dc/tools/estado_viejo.py obj_m2 obj_ab __DOT__u_fdiv__DOT__=__DOT__u_fdiv__DOT__u_old__DOT__` para que lea los

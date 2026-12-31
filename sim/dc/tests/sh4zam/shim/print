@@ -1,0 +1,16 @@
+// <print>: std::println reducido a lo que las pruebas imprimen al fallar: el formato y luego los valores
+#pragma once
+#include "dcrun.h"
+#include <type_traits>
+namespace std {
+	template<typename T> inline void dcrun_one(const T &v)
+	{
+		dcrun_puts(" ");
+		if constexpr (is_convertible_v<T, const char *>) dcrun_puts(v);
+		else if constexpr (is_floating_point_v<T>) { union { float f; unsigned u; } x; x.f = (float)v; dcrun_puts("f#"); dcrun_dec(x.u); }
+		else if constexpr (is_integral_v<T> || is_enum_v<T>) { long long s = (long long)v; if (s < 0) { dcrun_puts("-"); s = -s; } dcrun_dec((unsigned)s); }
+		else dcrun_puts("?");
+	}
+	template<typename... A> inline void println(const char *f, const A &...a) { dcrun_puts("NOTA "); dcrun_puts(f); (dcrun_one(a), ...); dcrun_puts("\n"); }
+	template<typename... A> inline void print(const char *f, const A &...a) { println(f, a...); }
+}
