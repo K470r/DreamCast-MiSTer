@@ -130,8 +130,8 @@ juegos de abajo, siempre la primera tras cargar un estado, nunca otra); todas la
 Con los volcados de Crazy Taxi y Power Stone del dueño (solo en la carpeta del proyecto y en `/tmp`, nunca en git), la
 versión para medir del simulador, el mando simulado (`--maple`, guiones con Start y A) y estados guardados cada pocos
 cientos de campos. En el simulador el SH-4 va a 72 MHz (en la placa 73,6) y el sistema a 81. Cada campo tarda unos
-8 s, así que llegar a la partida lleva horas: Power Stone pelea desde el campo 2160; Crazy Taxi se quedó en su
-pantalla de carga (abajo).
+8 s, así que llegar a la partida lleva horas: Power Stone pelea desde el campo 2160; de Crazy Taxi se midió la demostración
+(abajo).
 
 **Power Stone, la primera pelea (Falcon en el primer escenario), campos 2160 a 2370:**
 
@@ -162,8 +162,36 @@ pantalla de carga (abajo).
   sube de 30, porque la otra sigue sin caber en un campo. TA en 0: la CPU nunca espera a que el TA tome un pedido.
 
 **Crazy Taxi**: arranca, pasa el aviso sin VMU ("Start game without saving"), los logos, el título, "Mode selection"
-y "Arcade" (IMG de 24 a 60 en los menús, DIB de 9 a 35, IPC de 58 a 75, MEM 0 a 1). Tras elegir "Play by arcade
-rules" la pantalla queda amarilla desde el campo 2100 hasta el último corrido, el 2340 (unos 4 s de juego): IMG y DIB en 0, ningún sector leído del disco, y la CPU el
-95 % de sus relojes en una función que recorre tres listas de bloques de memoria y suma sus tamaños (de `0C1540E0` a
-`0C1542D0`, llamada unas 120 veces por campo desde `0C15A020`). En la placa el dueño sí jugó Crazy Taxi (con el VMU);
-queda por saber si esta espera es del simulador, de la falta del VMU o de otra cosa, y si termina más adelante.
+y "Arcade" (IMG de 24 a 60 en los menús, DIB de 9 a 35, IPC de 58 a 75, MEM 0 a 1).
+
+**La pantalla amarilla tras "Arcade"** (2026-12-31): dura del campo 2100 al 2455, unos 355 campos (unos 6 s de
+juego), y sigue sola a la elección de conductor. No es del simulador ni de la falta del VMU: el juego suelta sus
+recursos uno por uno (función `0C02EDFC`, desde el número 2000 hasta el final de su tabla) y por cada uno prueba hasta
+100 veces a soltarlo (`0C07FE94`) y a contar la memoria libre (`0C15A020`, que recorre tres listas de bloques con
+`0C1540E0`); en ese rato no lee el disco ni usa el VMU ni dibuja. Es trabajo de la CPU, que en la placa va al mismo
+ritmo que en el simulador, así que ahí también dura unos 6 s (el dueño la ve pasar en la placa).
+
+**La demostración** (2026-12-31, el pedido del dueño: desde el título sin tocar nada, el juego arranca solo su
+demostración con el motor del juego, el taxi por la ciudad, en el campo 2070):
+
+| Ventanas (campos 2100 a 2330) | IMG | DIB | MEM | TA | IPC |
+|---|---|---|---|---|---|
+| la demostración | 12 a 18 | 20 a 41 | 4 a 8 | 0 | 48 a 53 |
+
+- **Salen de 12 a 18 imágenes por segundo**, una cada 3 a 5 campos.
+- **El dibujo no es lo que frena**: cada imagen tarda unos 20 ms en dibujarse (DIB entre IMG), y el renderizador pasa
+  del 60 al 80 % del tiempo sin nada que hacer.
+- **Lo que frena es la CPU**: en el registro de 12 campos (`--trace-pc`, del estado del campo 2300) no hay bucle de
+  espera, trabaja todo el tiempo: unos 70 ms por imagen. Hace 0,42 instrucciones por reloj; el 57,6 % de los relojes
+  espera, y casi todo eso es la FPU (unos 45 puntos de los 57,6), la memoria apenas unos 6.
+- **La mitad del tiempo es una sola cuenta**: la función de `0C077AF0` (la distancia entre dos puntos: tres `fsub`,
+  `fipr` y `fsqrt`), llamada 115.830 veces en 12 campos desde el bucle de `0C049110`, que busca el punto más cercano.
+  Se lleva el 53 % de los relojes. Solo la espera de su `fsqrt` es el 21 % de todo: la FPU del core hace la raíz un bit
+  por reloj, 30 relojes (`rtl/sh4_fpu.sv`), y la instrucción que sigue espera el resultado. El `fipr` añade unos 5
+  relojes de espera por llamada.
+- **Comparado con Power Stone**: allá las dos cosas no caben en un campo (CPU 26 ms, dibujo 20 ms, 30 imágenes por
+  segundo); aquí el dibujo cabe de sobra y la CPU tarda tres o cuatro veces más que el dibujo. Para Crazy Taxi lo que
+  más daría es una FPU más rápida en la raíz y en `fipr`: con la raíz a dos bits por reloj (como ya va la división, 17
+  relojes) se ahorraría cerca del 10 % de los relojes en la demostración. Como casi no espera a la memoria, subir el
+  reloj de la CPU en el OSD debería notarse casi entero aquí (90 MHz, un 22 % más), a diferencia de lo que vio el dueño
+  con Virtua Tennis. Son estimaciones, sin probar.

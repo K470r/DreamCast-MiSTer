@@ -58,5 +58,6 @@ la rama son lógica equivalente); falta anotar con qué juegos la probó.
 
 Con los volcados del dueño (fuera de git) y la versión para medir del simulador (`docs/medir.md`). Power Stone llega a
 la primera pelea y la juega a 30 imágenes por segundo: la CPU y el renderizador tardan más de un campo cada uno por
-imagen. Crazy Taxi llega a "Arcade" y se queda en la pantalla amarilla de carga sin leer el disco (en la placa, con el
-VMU, el dueño sí jugó); queda por aclarar.
+imagen. Crazy Taxi: la pantalla amarilla tras "Arcade" dura unos 6 s y sigue sola (es trabajo de la CPU, no del
+simulador ni del VMU), y en su demostración salen de 12 a 18 imágenes por segundo: el dibujo cabe de sobra y la CPU
+tarda unos 70 ms por imagen, la mitad calculando distancias con raíces cuadradas que la FPU hace en 30 relojes.
