@@ -149,7 +149,7 @@ pantalla de carga (abajo).
 
 **Crazy Taxi**: arranca, pasa el aviso sin VMU ("Start game without saving"), los logos, el título, "Mode selection"
 y "Arcade" (IMG de 24 a 60 en los menús, DIB de 9 a 35, IPC de 58 a 75, MEM 0 a 1). Tras elegir "Play by arcade
-rules" la pantalla queda amarilla desde el campo 2100: IMG y DIB en 0, ningún sector leído del disco, y la CPU el
+rules" la pantalla queda amarilla desde el campo 2100 hasta el último corrido, el 2340 (unos 4 s de juego): IMG y DIB en 0, ningún sector leído del disco, y la CPU el
 95 % de sus relojes en una función que recorre tres listas de bloques de memoria y suma sus tamaños (de `0C1540E0` a
 `0C1542D0`, llamada unas 120 veces por campo desde `0C15A020`). En la placa el dueño sí jugó Crazy Taxi (con el VMU);
 queda por saber si esta espera es del simulador, de la falta del VMU o de otra cosa, y si termina más adelante.
