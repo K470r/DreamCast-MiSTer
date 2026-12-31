@@ -85,6 +85,14 @@ la imagen o el sonido que quedó). Hoy:
 - `aica_tone`: la CPU programa el canal 0 del AICA con un seno en bucle; `audio.wav` debe tener 689 Hz en los dos lados.
 - `cpu_fpu_double`: FPU en doble precisión. Falla conocida (`.xfail`): el SH-4 del core aún no la tiene.
 
+- `fpu_chip`: FIPR, FTRV, FSRRA y FSCA en la CPU completa contra el modelo del chip de skmp (`../sh4/ref/skmp_fpu/`).
+  FIPR y FTRV deben salir iguales bit a bit; FSRRA y FSCA, dentro de lo que dan hoy (`docs/sh4zam.md`).
+- `fpu_clk`: escribe cuántos relojes cuesta cada instrucción de la FPU, medidos con el TMU. No comprueba valores.
+  Estas dos solo se compilan con sh-elf (`../toolchain/build_sh_elf_min.sh` arma una cadena sin KallistiOS).
+
+Las pruebas de la biblioteca sh4zam (`tests/sh4zam/run.sh`, que la baja; no va en el repo) corren también sin sistema
+operativo: rutinas reales de vectores, matrices, cuaterniones y trigonometría. Resultados en `docs/sh4zam.md`.
+
 Con KallistiOS (`tests/kos/`, necesita `source environ.sh` de KOS; el arranque mínimo responde lo justo a sus
 llamadas a la BIOS):
 
@@ -98,6 +106,8 @@ llamadas a la BIOS):
 
 - **Doble precisión:** el SH-4 no ejecuta instrucciones con FPSCR.PR = 1 (da instrucción ilegal). KallistiOS la usa
   en `pvr_begin_queued_render`, así que ningún programa de KOS con el PVR pasa de su primer cuadro.
+- **FSCA y FSRRA:** muy cercanas a las del chip, pero no iguales (5,5 % y 59,6 % de los casos); FIPR y FTRV, iguales.
+- **Contadores de rendimiento (PMCR y PMCTR):** no están; leen 0. KallistiOS los usa para su reloj de nanosegundos.
 - **RGB565 a 24 bits:** el core repite los bits altos en los bajos; el chip pone ahí FB_R_CTRL.fb_concat (Flycast
   igual). Diferencia de hasta 7 por canal.
 - **Cable y mando (resuelto en la fase 1):** con el mapa de compatibilidad KallistiOS veía un cable VGA y ningún mando;

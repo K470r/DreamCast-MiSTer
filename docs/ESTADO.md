@@ -772,6 +772,12 @@ CPU limita, sin espacio, pero ese reloj no está comprobado en los tiempos. Prop
 
 
 
+## La CPU contra sh4zam y contra el chip (2026-12-31, rama `claude/sh4zam`)
+
+Las pruebas de la biblioteca sh4zam corren en el simulador sin errores de la CPU, con la v0.3 y con `claude/fsqrt`.
+FIPR y FTRV salen iguales al chip; FSCA y FSRRA, muy cercanas pero no iguales, y son las más lentas de la FPU (40 y 36
+relojes). Detalle, relojes de cada instrucción, puntos a mejorar y qué pruebas se conservan: `docs/sh4zam.md`.
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
