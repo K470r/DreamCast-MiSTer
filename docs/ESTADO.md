@@ -635,6 +635,53 @@ semillas lo fallaban hasta por −0,493; aquí lo cumplen tres de las ocho semil
 del archivo que subió) y dijo, mientras la probaba: "va funcionando muy bien". Con ella se arma el release v0.3
 (`docs/release-v0.3.md`).
 
+## La raíz cuadrada de dos bits por reloj (2026-12-31, rama `claude/fsqrt`)
+
+**Por qué:** en la demostración de Crazy Taxi, medida en el simulador (rama `claude/medir`, `docs/medir.md`), la CPU
+frena el juego y la mitad de su tiempo va a una función de distancia con `fipr` y `fsqrt`; solo la espera de la raíz
+era el 21 % de los relojes. El dueño lo pidió el 2026-12-31 ("Sí, empiézala").
+
+**El cambio** (`rtl/sh4_fpu.sv`, `S_SQRT`, solo en la unidad de la división, `DIVU`): la raíz restauradora hacía un bit
+por reloj (27 relojes de cuenta); ahora hace dos pasos seguidos por reloj, como ya hacía la división, y el bit 27 solo
+en el último: 14 relojes de cuenta. Cada paso es el de antes, con el mismo resto y la misma raíz tras cada bit, así que
+el resultado no cambia. Relojes desde `go` hasta `done`: `fsqrt` de 30 a 17; `fsrra` (raíz y luego división) de 47 a
+34. `int_pipe.sv` espera el `done` de la unidad, así que no hay nada más que cambiar.
+
+**Prueba de igualdad** (`sim/sh4/run_fsqrt.sh`, `sim/sh4/tb_fsqrt.cpp`, unos 2 minutos): la unidad nueva contra la de
+antes (90e52a6) y contra `sqrtf` del PC en el modo de los juegos (ceros en vez de subnormales, redondeo al par; `fsrra`
+contra el `1.f / sqrtf(x)` de Flycast). Todas las mantisas de un exponente par y de uno impar (la raíz depende solo de
+la mantisa y de la paridad del exponente), todos los exponentes con 4096 mantisas y los dos signos, y los casos
+especiales (ceros, infinitos, NaN, subnormales, negativos): 18.874.385 `fsqrt` y 4.194.321 `fsrra`, ninguno distinto
+ni de la unidad de antes ni de la referencia. Desde `start`, 19 relojes (antes 32) y 35 (antes 48). `sim/dc/lint.sh`
+OK.
+
+**Espacio y profundidad** (Yosys, LUT de 6, la unidad con `DIVU`): de 829 a 857 LUT (+28; Yosys cuenta de más frente
+a Quartus, quizá 20 a 30 ALM), sin registros nuevos. El registro más profundo pasa a ser el de la raíz, 22 niveles
+(antes 14); el paso doble de la división, que ya está en la placa y cierra, mide 20 aislado de la misma forma
+(`divstep` 20, un paso de raíz 12, dos 22). Los dos van en el reloj de la CPU con dos restas encadenadas de 26 a 29
+bits, que en Quartus usan cadenas de acarreo; el riesgo para los tiempos es pequeño, pero solo la compilación lo dice
+(la semilla 5 de la v0.3 cerró por +0,253 ns en la CPU).
+
+**Lo que gana, medido en el simulador** (versión para medir con este cambio, desde los mismos estados guardados que
+antes, campo 2300; las primeras 18.792 instrucciones salen iguales y en el mismo orden, la nueva va adelantada en
+relojes). El simulador con el cambio no aceptaba esos estados porque Verilator los marca con una firma del modelo; como
+las únicas variables distintas son las provisionales del paso de la raíz (sin valor entre relojes), se le puso la lectura
+del estado del modelo de antes, con `rr` y `tt` leídas en `rr1` y `tt1`. Ese arreglo es solo de la carpeta de
+compilación, no del repo):
+
+| | Antes | Con la raíz nueva |
+|---|---|---|
+| Crazy Taxi, demostración, campos 2300 a 2310: instrucciones en los mismos 13,2 millones de relojes | 5.558.076 (IPC 0,421) | 6.346.506 (IPC 0,480, +14 %) |
+| Crazy Taxi, ventanas de 60 campos (2340 a 2520): imágenes por segundo | 18, 20 y 15 (53 en 3 s) | 19, 20 y 17 (56 en 3 s, +6 %) |
+| Crazy Taxi, cuatro ventanas de la CPU (2314 a 2488): IPC e instrucciones | 57, 53, 55, 52 (114.362.408) | 57, 55, 57, 55 (118.119.219, +3,3 %) |
+| Power Stone, primera pelea, campos 2300 a 2310: instrucciones en los mismos relojes | 7.596.636 | 7.607.910 (+0,15 %) |
+| Power Stone, imágenes por segundo (2340 a 2400) | 30 | 29 a 30 |
+
+Es decir: donde la demostración busca el punto más cercano la CPU rinde un 14 % más; en el resto, de 0 a 6 %; en 3 s
+de demostración, un 6 % más de imágenes (de 17,7 a 18,7 por segundo) y nada en Power Stone. Menos de lo estimado (cerca
+del 10 % en toda la demostración): la raíz solo pesa en algunas escenas, y el `fipr` y las cargas de la FPU que van
+antes siguen esperando igual. Pendiente: compilarla (lo decide el dueño).
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
