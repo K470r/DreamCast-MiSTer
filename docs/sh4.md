@@ -365,7 +365,11 @@ bench sets 0 and keeps HS3's `cache.sv`, unchanged):
   reading it (the line's other words keep whatever the array held, as on the chip). PREF fills on a miss.
 - **TAS.B** purges a hit (written back if dirty, then dropped), then makes its locked read and write on the bus.
 - **CCR** at 0xFF00001C: OCI and ICI empty a cache by walking its lines (512 clocks; the games do it at boot), with no
-  write-back, as on the chip. ORA, OIX and IIX read back but do nothing; a simulation note says so if one is set.
+  write-back, as on the chip. With ORA set the operand cache is the chip's 8 KB half: a line's entry is
+  {A13, 0, A11:5} (`oc_index`), entries 128-255 and 384-511 unused; the RAM half itself is in `aw_bus.sv` (0x7C000000,
+  uncached). Before 2026-12-29 ORA did nothing here, the cache stayed 16 KB, and a line of the BIOS's own code outlived
+  the disc's IP.BIN read over it: the BIOS's check of the license code failed (`docs/ESTADO.md`, "El fallo de Juego").
+  OIX and IIX read back but do nothing; a simulation note says so if one is set.
 - **The arrays** at 0xF0/0xF1 (instruction cache) and 0xF4/0xF5 (operand cache): reads, and writes as Flycast's
   `sh4_cache.h` does them. A non-associative address-array write writes a dirty line back first; an associative one
   changes V and U on a tag match, writing back a dirty line if the new U or V is set.

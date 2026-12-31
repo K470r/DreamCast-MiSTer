@@ -2,7 +2,36 @@
 
 Plan aprobado por el dueño el 2026-12-23 (`docs/dreamcast.md`, "Decisiones de arquitectura: discos y VMU"). Aquí el
 detalle para hacerlo, sacado del comportamiento de Flycast (`core/hw/maple/maple_devs.cpp`, `maple_sega_vmu`, y
-`maple_devs.h`; GPL-2, solo como referencia de comportamiento, sin copiar código). Nada de esto está hecho todavía.
+`maple_devs.h`; GPL-2, solo como referencia de comportamiento, sin copiar código).
+
+Estado (rama `claude/vmu`, 2026-12-24):
+
+- **El VMU en el Maple:** hecho y probado aparte (`sim/dc/run_maple_vmu.sh`: el mando con remitente 0x21, el estado y
+  el estado completo, la información del medio sin formato y con formato, la escritura de un bloque en sus cuatro
+  fases y su lectura, una marca por palabra escrita con su sector, el reloj, el error fuera de los 128 KB, y sin VMU
+  en el bus B). El reloj del VMU responde una fecha fija (1999-01-01 00:00:00) por ahora.
+- **En la SD:** `rtl/dc_vmu_sd.sv` carga `boot2.vhd` (imagen 2, `VDNUM=3` en `Dreamcast.sv`) en la memoria del VMU y
+  escribe de vuelta los sectores tocados tras 3,3 s sin escrituras o al abrir el OSD, como la flash. Usa el puerto de
+  DDR3 del Maple, que `aw_sys.sv` le presta solo con el Maple quieto (`vsd_own`; una lista que llega mientras espera,
+  `pause`). El VMU está en su ranura (`vmu` del bus A) cuando la imagen terminó de cargar; sin archivo no hay VMU.
+  Prueba: `sim/dc/run_vmu_sd.sh` (montaje, guardado tras la pausa y al abrir el OSD, escrituras durante un guardado,
+  solo lectura, sin imagen).
+- **Un VMU nuevo:** `tools/vmu_blank.py SALIDA` crea uno vacío y formateado (bloque raíz, FAT y directorio según el
+  formato documentado). Hay uno hecho en la carpeta del proyecto, `dreamcast-fpga/vmu/boot2.vhd`, para copiar a
+  `games/Dreamcast/boot2.vhd` en la SD del MiSTer.
+- `dcsim --vmu` pone un VMU en el puerto A del simulador (su memoria empieza en ceros: sin formato); `--vmu-file f`
+  lo carga de un archivo de 128 KB (como `boot2.vhd`). Con `VWAIVE=+define+DC_MAPLEDBG ./build.sh` el simulador
+  imprime cada trama al VMU (comando, función, posición, respuesta). Primera corrida (2026-12-24, la BIOS sin disco y
+  el VMU vacío de `vmu_blank.py`): la BIOS lo encuentra hacia el campo 90 y le pide su estado (respuesta 5, 28
+  palabras). Hasta el menú (campo 900, `capturas/bios_menu_con_vmu_campo900.png` en la carpeta del proyecto, fuera de
+  git) la BIOS le pide la información del medio (0x0A, respuesta 8 con 7 palabras), lee el bloque raíz (255), la FAT
+  (254) y los 13 bloques del directorio (253 a 241), un bloque por trama (0x0B, 130 palabras cada una), y le manda la
+  imagen de su pantalla (0x0C de la pantalla, respuesta 7): lo que hace con un VMU formateado. Desde ese estado, con
+  el guion `sim/dc/tests/menu_file.maple` (derecha y A: el icono File), el gestor de archivos muestra el VMU en A-1 con
+  "200 Free" (campo 970, `capturas/bios_archivos_vmu_a1_200libres.png`). Falta: guardar y cargar desde un juego, y la
+  placa.
+- **Falta:** probarlo con la BIOS en el simulador completo (el gestor de archivos) y en la placa; la pantalla del VMU y
+  su reloj con la hora de MiSTer.
 
 ## Dónde va
 
@@ -53,3 +82,20 @@ desconocido, 0xFC repetir, 0xFB error de archivo.
 
 El core está al 93 % de ALMs y al 91 % de bloques de RAM: el VMU no lleva memoria propia (todo en DDR3, por el mismo
 maestro del Maple) y su estado (28 palabras) va en una tabla como la del mando.
+
+## Tiempos (2026-12-24)
+
+Medido con Yosys (`tools/timing/profundidad/`, en la rama de la fase 2): el guardado del VMU (`dc_vmu_sd.sv`) buscaba
+el sector sucio con un bucle de `if` de 16 niveles, el mismo de la flash en la SD; ahora el bit más bajo aislado
+(`low16`), 7 niveles. El Maple con VMU daba la dirección de memoria (base + desplazamiento por estado + la base de la
+DDR3) sin registro hacia el árbitro, 13 a 15 niveles contra 9 en 8bf4eea; ahora sale de un registro y cada acceso
+empieza un reloj después de entrar a su estado (`st_d`). Pruebas `run_maple_vmu.sh` y `run_vmu_sd.sh`: bien.
+
+## Ajuste (2026-12-24)
+
+La fase 2 no cupo en el chip (ver `docs/ESTADO.md`, "El ajuste de la fase 2"). El guardado del VMU, como el de la flash,
+marca ahora grupos de 8 sectores (4 KB, 32 marcas) en vez de cada sector (256): un grupo marcado guarda sus 8
+sectores seguidos. Medido con Yosys antes de este cambio, la rama añade unos 700 LUT en el Maple (`holly_maple.sv`:
+el VMU, sus respuestas y el estado más ancho) y el guardado (`dc_vmu_sd.sv`, como la flash en la SD). Falta compilarla
+sobre la fase 2 ya recortada para saber si cabe. Prueba `run_vmu_sd.sh`: bien.
+

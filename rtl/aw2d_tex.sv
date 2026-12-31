@@ -3,7 +3,7 @@
 //
 // Texels come out of an 8 MB texture memory through a direct-mapped cache of 1024 lines of 32 bytes. The unit has
 // two halves with a queue between them:
-//   front  takes a pixel from the walker and wraps its coordinates (F0), works out the addresses of its four
+//   front  takes a pixel from the walker and wraps its coordinates (F0; F0b the stride's multiply), works out the addresses of its four
 //          texels, puts the pixel in the queue, and asks for each cache line the cache neither holds nor is waiting
 //          for, one a clock (the walker waits when a pixel needs more than one);
 //   back   takes pixels out of the queue in order, reads the cache, and hands the colour on. It keeps each of the
@@ -139,14 +139,20 @@ module aw2d_tex #(
     endfunction
 
     // F0: the walker's pixel, its four texels' coordinates wrapped
+    // F0b: a stride texture's rows v0 and v1 x the stride, from F0's registers (2026-12-30: with the Fitter's physical
+    // synthesis off in this unit, tex-d, the wrap and the multiply in one clock came to -1.683 ns on the system clock;
+    // the multiply now has a clock of its own, from registers, and every other F0 value waits one clock beside it.
+    // Both stages advance on i_ready, so a pixel is one i_ready later at F1 and nothing else changes)
     wire  [7:0] fu_w = c_bilu ? i_u[7:0] : 8'd0;
     wire  [7:0] fv_w = c_bilv ? i_v[7:0] : 8'd0;
     wire [15:0] iu0  = i_u[23:8];
     wire [15:0] iv0  = i_v[23:8];
     wire [15:0] iu1  = (fu_w != 8'd0) ? iu0 + 16'd1 : iu0;
     wire [15:0] iv1  = (fv_w != 8'd0) ? iv0 + 16'd1 : iv0;
-    wire  [9:0] tv0_w = wrap(iv0, c_sv, c_clampv, c_flipv);
-    wire  [9:0] tv1_w = wrap(iv1, c_sv, c_clampv, c_flipv);
+    reg         fa_v, fa_tex;
+    reg   [7:0] fua, fva;
+    reg   [9:0] tu0a, tu1a, tv0a, tv1a;
+    reg [SBW-1:0] fa_sb;
     reg         f0_v, f0_tex;
     reg   [7:0] fu, fv;
     reg   [9:0] tu0, tu1, tv0, tv1;
@@ -154,16 +160,18 @@ module aw2d_tex #(
     reg [SBW-1:0] f0_sb;
     always_ff @(posedge clk) begin
         if (i_ready) begin
-            f0_tex <= i_tex; f0_sb <= i_sb; fu <= fu_w; fv <= fv_w;
-            tu0 <= wrap(iu0, c_su, c_clampu, c_flipu);
-            tu1 <= wrap(iu1, c_su, c_clampu, c_flipu);
-            tv0 <= tv0_w;
-            tv1 <= tv1_w;
-            sv0 <= tv0_w * c_tstride;
-            sv1 <= tv1_w * c_tstride;
+            fa_tex <= i_tex; fa_sb <= i_sb; fua <= fu_w; fva <= fv_w;
+            tu0a <= wrap(iu0, c_su, c_clampu, c_flipu);
+            tu1a <= wrap(iu1, c_su, c_clampu, c_flipu);
+            tv0a <= wrap(iv0, c_sv, c_clampv, c_flipv);
+            tv1a <= wrap(iv1, c_sv, c_clampv, c_flipv);
+            f0_tex <= fa_tex; f0_sb <= fa_sb; fu <= fua; fv <= fva;
+            tu0 <= tu0a; tu1 <= tu1a; tv0 <= tv0a; tv1 <= tv1a;
+            sv0 <= tv0a * c_tstride;
+            sv1 <= tv1a * c_tstride;
         end
-        if (rst) f0_v <= 1'b0;
-        else if (i_ready) f0_v <= i_valid;
+        if (rst) begin fa_v <= 1'b0; f0_v <= 1'b0; end
+        else if (i_ready) begin fa_v <= i_valid; f0_v <= fa_v; end
     end
     // F1: the addresses
     wire  [3:0] nu   = {1'b0, c_su} + 4'd3;
@@ -329,8 +337,10 @@ module aw2d_tex #(
     assign f_dup[3] = f_a[3][TB-1:5] == f_a[0][TB-1:5] || f_a[3][TB-1:5] == f_a[1][TB-1:5] || f_a[3][TB-1:5] == f_a[2][TB-1:5];
     wire    [3:0] f_m     = {4{f_v}} & ~f_have & ~f_dup & ~f_done;      // lines still to ask for
     wire    [3:0] f_first = f_m & (~f_m + 4'd1);
-    assign        f_line  = f_first[0] ? f_a[0][TB-1:5] : f_first[1] ? f_a[1][TB-1:5] :
-                            f_first[2] ? f_a[2][TB-1:5] : f_a[3][TB-1:5];
+    // (by f_m itself, not f_first: the first marked texel is the same, without f_first's sum on the path to the tags'
+    // write data, 2026-12-30: -0.175 ns from last_line through f_have, f_m and f_line to g_ftag's data)
+    assign        f_line  = f_m[0] ? f_a[0][TB-1:5] : f_m[1] ? f_a[1][TB-1:5] :
+                            f_m[2] ? f_a[2][TB-1:5] : f_a[3][TB-1:5];
     assign        f_miss  = f_m != 4'd0;
     assign        i_ready = !q_full && !clr && (!f_miss || (f_grant && (f_m & ~f_first) == 4'd0));
 
@@ -388,7 +398,7 @@ module aw2d_tex #(
     assign      o_en_lo = ben_lo;
     assign      o_valid = v8;
     assign      o_sb   = sb8;
-    assign      busy   = f0_v || !q_empty || v1 || v2 || v3 || v4 || v5 || v6 || v7 || v8;
+    assign      busy   = fa_v || f0_v || !q_empty || v1 || v2 || v3 || v4 || v5 || v6 || v7 || v8;
 
     // What is read: the pixel coming into B2, or while B2 waits, the one in B2. A lane is read at the word of the
     // first texel that still needs it.

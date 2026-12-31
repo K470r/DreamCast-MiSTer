@@ -18,6 +18,7 @@ module tb_dc_top (
 	output logic        hdr_ok,
 	input  logic [15:0] pad0, pad1, pad2, pad3,
 	input  logic [3:0]  pad_present,
+	input  logic [3:0]  vmu,
 `ifdef DREAMCAST
 	input  logic [15:0] trig0, trig1, trig2, trig3,   // gatillos de cada mando (holly_maple.sv)
 	input  logic [31:0] axis0, axis1, axis2, axis3,   // palancas (0x80 al centro)
@@ -108,9 +109,66 @@ module tb_dc_top (
 	assign trigs[0] = trig0; assign trigs[1] = trig1; assign trigs[2] = trig2; assign trigs[3] = trig3;
 	assign axes[0] = axis0; assign axes[1] = axis1; assign axes[2] = axis2; assign axes[3] = axis3;
 `endif
+`ifdef DREAMCAST
+	// Pad A's VMU on the SD card as in Dreamcast.sv: dc_vmu_sd.sv on aw_sys's lent Maple port, and Main_MiSTer's side of
+	// hps_io's image 2 here (+vmusd=f: a hex dump of boot2.vhd, one byte a line, mounted at the start; every sector
+	// written back goes to f.out, the whole image, so the run leaves the image as the SD would hold it; 2026-12-30).
+	// IDLE_W 24: the save 2^24 clocks (0.2 s) after the last block write instead of 3.3 s, so that a run sees it.
+	logic        vsd_req, vsd_own, vsd_mrd, vsd_mwe, vsd_busy, vsd_rvalid, vsd_mark, vsd_present;
+	logic [13:0] vsd_word;
+	logic [63:0] vsd_wdata, vsd_rdata;
+	logic  [7:0] vsd_mark_sec;
+	logic [31:0] vsd_lba;
+	logic        vsd_rd_sd, vsd_wr_sd, vsd_ack = 1'b0, vsd_bwr = 1'b0, vsd_mnt = 1'b0;
+	logic [13:0] vsd_baddr = '0;
+	logic  [7:0] vsd_bdout = '0, vsd_bdin;
+	logic  [7:0] vsd_img [0:131071];
+	string       vsd_file;
+	logic        vsd_on = 1'b0;
+	initial if ($value$plusargs("vmusd=%s", vsd_file)) begin $readmemh(vsd_file, vsd_img); vsd_on = 1'b1; end
+	dc_vmu_sd #(.IDLE_W(24)) u_vsd (.clk, .osd(1'b0), .img_mounted(vsd_mnt), .img_readonly(1'b0), .img_size(64'd131072),
+		.sd_lba(vsd_lba), .sd_rd(vsd_rd_sd), .sd_wr(vsd_wr_sd), .sd_ack(vsd_ack), .sd_buff_addr(vsd_baddr),
+		.sd_buff_dout(vsd_bdout), .sd_buff_din(vsd_bdin), .sd_buff_wr(vsd_bwr),
+		.m_req(vsd_req), .own(vsd_own), .m_rd(vsd_mrd), .m_we(vsd_mwe), .m_word(vsd_word), .m_wdata(vsd_wdata),
+		.m_busy(vsd_busy), .m_rvalid(vsd_rvalid), .m_rdata(vsd_rdata), .mark(vsd_mark), .mark_sec(vsd_mark_sec),
+		.present(vsd_present));
+	// hps_io and Main_MiSTer, as tb_vmu_sd.sv's: the mount a while after the reset, then each sector a byte every
+	// three clocks with ack up
+	logic [23:0] vsd_t = '0;
+	logic  [1:0] vsd_ph = '0;
+	logic  [9:0] vsd_i = '0;
+	logic        vsd_w = 1'b0, vsd_busy_sd = 1'b0;
+	logic [31:0] vsd_l;
+	logic  [4:0] vsd_dl = '0;
+	logic        vsd_saved = 1'b0, vsd_pres_q = 1'b0;
+	always_ff @(posedge clk) begin
+		vsd_mnt <= 1'b0; vsd_bwr <= 1'b0;
+		if (vsd_on && !rst && vsd_t != 24'd200000) begin vsd_t <= vsd_t + 24'd1; if (vsd_t == 24'd199999) vsd_mnt <= 1'b1; end
+		if (!vsd_busy_sd) begin
+			if (vsd_rd_sd || vsd_wr_sd) begin vsd_busy_sd <= 1'b1; vsd_w <= vsd_wr_sd; vsd_l <= vsd_lba; vsd_dl <= 5'd3; vsd_i <= '0; vsd_ph <= '0; end
+		end
+		else if (vsd_dl != 5'd0) begin vsd_dl <= vsd_dl - 5'd1; if (vsd_dl == 5'd1) vsd_ack <= 1'b1; end
+		else if (vsd_i != 10'd512) begin
+			vsd_ph <= vsd_ph + 2'd1;
+			if (vsd_ph == 2'd0) begin vsd_baddr <= 14'(vsd_i); if (!vsd_w) begin vsd_bdout <= vsd_img[vsd_l[7:0]*512 + vsd_i]; vsd_bwr <= 1'b1; end end
+			if (vsd_ph == 2'd2) begin if (vsd_w) vsd_img[vsd_l[7:0]*512 + vsd_i] <= vsd_bdin; vsd_ph <= '0; vsd_i <= vsd_i + 10'd1; end
+		end
+		else begin
+			vsd_ack <= 1'b0; vsd_busy_sd <= 1'b0;
+			if (vsd_w) vsd_saved <= 1'b1;
+		end
+		if (vsd_saved) begin vsd_saved <= 1'b0; $writememh({vsd_file, ".out"}, vsd_img); $display("vmusd: sector %0d guardado en la imagen", vsd_l); end
+		if (vsd_mark) $display("vmusd: Maple escribe el VMU, sector %0d", vsd_mark_sec);
+		if (vsd_mnt) $display("vmusd: imagen montada");
+		if (vsd_present && !vsd_pres_q) $display("vmusd: VMU puesto (la imagen en la DDR3)");
+		vsd_pres_q <= vsd_present;
+	end
+`endif
 	aw_sys u_sys (.clk_cpu, .pclk_num(9'd50), .clk, .rst_mem, .rst, .hdr_ok, .pad(pads), .pad_present,
 `ifdef DREAMCAST
-		.pad_trig(trigs), .pad_axis(axes), .cable, .rtc_ld, .rtc_ld_val,
+		.pad_trig(trigs), .pad_axis(axes), .cable, .vmu(vmu | {3'd0, vsd_present}), .rtc_ld, .rtc_ld_val,
+		.vsd_req, .vsd_own, .vsd_rd(vsd_mrd), .vsd_we(vsd_mwe), .vsd_word, .vsd_wdata, .vsd_busy,
+		.vsd_rvalid, .vsd_rdata, .vsd_mark, .vsd_mark_sec,
 		.disc_in, .disc_info_we, .disc_info_addr, .disc_info_data, .disc_lba, .disc_cnt, .disc_rd, .disc_ack, .disc_baddr,
 		.disc_bdata, .disc_bwr,
 `endif

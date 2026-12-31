@@ -1,5 +1,9 @@
 # Instalar la fase 2 en el MiSTer (disco de prueba)
 
+> **Para instalar el release v0.3** (con el VMU y "Juego" desde el menú), los pasos están en
+> [`docs/release-v0.3.md`](release-v0.3.md). Esta guía es la de la fase 2 (2026-12-25) y queda como registro; "La hora"
+> sirve igual.
+
 Guía para cuando una compilación de la fase 2 cabe y cumple los tiempos (todas las holguras en 0 o más en
 `semillas.txt`). Cada bloque de código tiene un solo comando, para copiarlo y pegarlo en una ventana de `cmd` de
 Windows, en orden. Está escrita para la versión que cupo y cumplió los tiempos: `claude/fase2-sin-videocalc` (036fe39), compilada en
@@ -54,9 +58,13 @@ Se supone que el programa MiSTer y el zip están en la carpeta Descargas.
    ```
 
 7. Poner el `.rbf` nuevo, el de la semilla 3:
+   MiSTer muestra en su menú la fecha que lleva el nombre del archivo (`_AAAAMMDD`): el `.rbf` va con la fecha del día
+   en que se compiló (la semilla 3 de esta guía, el 2026-12-25). En el paso 4 ya salió el anterior, así que no quedan
+   dos en el menú. Con cada versión nueva: primero se borra el `.rbf` de Dreamcast que haya y luego se copia el nuevo
+   con su fecha (los pasos están en la guía de cada versión, `docs/probar-v0.3.md`).
 
    ```
-   copy C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast.rbf
+   copy C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261225.rbf
    ```
 
 8. Ver que la BIOS sigue en su lugar. Tienen que salir `boot0.rom`, `boot1.rom` y `boot1.vhd`:
@@ -102,6 +110,21 @@ por el audio de CD. Todavía no hay VMU en esta compilación (rama `claude/vmu`)
 Esta versión no lleva la medida de video para el menú de MiSTer (`MISTER_NO_VIDEO_CALC`): la información de video
 de Main_MiSTer sale vacía; el video en la pantalla no cambia.
 
+## La hora
+
+El core toma la fecha y la hora locales que le manda el programa MiSTer, y con ellas la BIOS pone la hora a las
+partidas guardadas. Si salen corridas (por ejemplo 5 horas adelante en Colombia), el MiSTer está en UTC. Se arregla en
+el MiSTer, no en el core, y luego se reinicia el MiSTer. Una de dos:
+
+1. En el menú Scripts, `timezone.sh` si está instalado (adivina la zona por internet: revisar que quede bien).
+2. Por consola o SSH del MiSTer, con la zona de cada uno (este ejemplo es Bogotá):
+
+```
+cp /usr/share/zoneinfo/America/Bogota /media/fat/linux/timezone
+```
+
+Los archivos ya guardados conservan su hora; los nuevos salen con la correcta.
+
 ## Volver atrás
 
 Con la SD en el PC, otra vez como la unidad `E:`:
@@ -115,7 +138,7 @@ Con la SD en el PC, otra vez como la unidad `E:`:
 2. Quitar el `.rbf` de la fase 2:
 
    ```
-   del E:\_Console\Dreamcast.rbf
+   del E:\_Console\Dreamcast_2*.rbf
    ```
 
 3. Devolver el `.rbf` anterior:

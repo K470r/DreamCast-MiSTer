@@ -117,9 +117,19 @@ de Flycast (GPL-2) ni la de MAME: el core la arma con la regla.
   espera; aquí queda gris. Visto con la traza de registros y el frame buffer (`dcsim --fb --trace-regs`): IP.BIN
   apaga la imagen en el campo 711 (FB_R_CTRL 0x0C, VO_CONTROL en blanco, el borde 0xC0C0C0), dibuja la pantalla en
   un búfer de 640x480 a 32 bits en la RAM (0x8CED4000: primero el fondo 0xC0C0C0, luego el logo y el texto), lo copia
-  a la VRAM (0xA5200000, FB_R_SOF1 = 0x200000) y en el 726 la enciende (FB_R_CTRL 0x0D). La PVR muestra bien esa
-  VRAM, pero en ella solo está el fondo: el dibujo del logo y del texto no llega al búfer. Es gráfico, de lo que el
-  dueño dejó para después (2026-12-24); no impide el arranque. La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
+  a la VRAM (0xA5200000, FB_R_SOF1 = 0x200000) y en el 726 la enciende (FB_R_CTRL 0x0D). Una primera lectura (que en la VRAM
+  solo estaba el fondo) fue errónea: el búfer y la VRAM tienen la pantalla completa (volcados del simulador en los
+  campos 726, 730 y 745, la VRAM decodificada con su intercalado de 32 bits). Las causas, en la copia de la PVR que
+  pasa una imagen dibujada por la CPU a la salida de video (`holly_pvr.sv`, `copy_mode`), eran dos (rama
+  `claude/licencia`, 2026-12-24): (1) la copia no corría, porque 0x200000 era donde la BIOS había hecho su último
+  render y la PVR creía mostrar ese render (`shows_render`); ahora apagar la salida (FB_R_CTRL bit 0 a 0) olvida los
+  renders anteriores (`rsof_n`); (2) con la copia corriendo salía igual de gris: el paso entre líneas de una imagen
+  entrelazada de 640 a 32 bits con las líneas del otro campo en medio (FB_R_SIZE 0x2813BE7F: 639 + 641 = 1280
+  palabras) no cabía en los 10 bits de `fstride` y quedaba en 256, así que la copia repetía las primeras filas, todas
+  grises. Ahora `fstride` tiene 11 bits. Reproducido en Python con la VRAM del campo 730: con paso 256 la imagen sale
+  de un solo color, igual que el simulador; con 1280, la pantalla de licencia. En el arranque completo con el arreglo (corrida l5)
+  la pantalla de licencia se ve en el campo 740 (`capturas/yukawa_licencia_sega_campo740.png` en la carpeta del
+  proyecto). La corrida con 8511d2d (reposo 0x82, GDLEND por tramos) va
   igual hasta donde llegó. Después el juego dibuja con la PVR: pantalla negra en el 900 y "PRESENTED BY SEGA" en el
   1020 (`capturas/yukawa_presented_by_sega_campo1020.png` en la carpeta del proyecto), que se desvanece, y en el
   1220 aparece el título del juego, el cofre del tesoro con "© SEGA ENTERPRISES, LTD., 1999"

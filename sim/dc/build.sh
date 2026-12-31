@@ -16,7 +16,7 @@ MEM=${MEM:-snd}; MAP=${MAP:-dreamcast}; THREADS=${THREADS:-1}; SAVABLE=${SAVABLE
 case $MEM in snd) VD=+define+AW_SND_SDRAM; CD=-DAW_SND_SDRAM;; main) VD=+define+AW_MAIN_SDRAM; CD=-DAW_MAIN_SDRAM;; *) VD=; CD=;; esac
 if [ "$MAP" = dreamcast ]; then
 	# los macros de Dreamcast.qsf que tocan el RTL (como sim/dc/lint.sh)
-	VD="$VD +define+DREAMCAST +define+SH4_ORA +define+CH2_YUV +define+SB_MMSEL1 +define+SH4_VER"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA="$R/dc_gdrom.sv"
+	VD="$VD +define+DREAMCAST +define+SH4_ORA +define+CH2_YUV +define+SB_MMSEL1 +define+SH4_VER"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA="$R/dc_gdrom.sv $R/dc_vmu_sd.sv"
 else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
 [ -n "$SAVABLE" ] && CD="$CD -DDC_SAVABLE"
 if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trace-structs --trace-depth ${TRACE_DEPTH:-99}"; CD="$CD -DDC_TRACE"; else B=${BDIR:-$S/obj}; EXE=dcsim; TR=""; fi

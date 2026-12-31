@@ -85,6 +85,9 @@ module holly_ch2
 	logic [5:0]  fwp, frp;
 	logic [5:0]  pend;                  // beats asked for and not yet come
 	wire  [5:0]  fn = fwp - frp;        // beats in the FIFO
+	// the FIFO holds a beat: the pointers differ, the same as fn != 0 without fn's subtraction (2026-12-30: fwp -> fn's
+	// carry chain -> fn != 0 -> ta_valid -> holly_pvr's sel_c2 and ei_64 was the system clock's worst path, -0.180 ns)
+	wire         f_any = fwp != frp;
 	logic        half;                 // FIFO path: the high longword of the head beat is next; T32: the same, written
 	logic [5:0]  wleft;                 // texture path: beats of the write burst still to give
 	logic [5:0]  cbeats;                // texture path: source beats of the chunk
@@ -110,7 +113,7 @@ module holly_ch2
 	wire pop_ta = (st == S_FIFO) && ta_valid && ta_ready;
 	wire [63:0] head = fm[frp[4:0]];
 
-	assign ta_valid = (st == S_FIFO) && (fn != 6'd0) && (path == P_POLY);
+	assign ta_valid = (st == S_FIFO) && f_any && (path == P_POLY);
 	assign ta_data = half ? head[63:32] : head[31:0];
 `ifdef CH2_YUV
 	// The YUV converter, as Flycast's YUV_data and YUV_ConvertMacroBlock (pvr_mem.cpp): the stream comes in macroblocks
@@ -136,7 +139,7 @@ module holly_ch2
 	logic [5:0]  yux, yu;               // the macroblock across, macroblocks across - 1
 	logic [8:0]  ypitch;                // a picture line in 64-bit words: 4 a macroblock across
 	logic [12:0] ycnt, yblocks;
-	wire  ypop = (st == S_FIFO) && (fn != 6'd0) && (path == P_YUV);
+	wire  ypop = (st == S_FIFO) && f_any && (path == P_YUV);
 	wire  [5:0] yll = 6'd16 + {1'b0, yr[3], 1'b0, yr[2:0]};       // the line's left luma beat
 	always_comb
 		case (yk)
@@ -154,7 +157,7 @@ module holly_ch2
 	wire step = pop_ta;
 `else
 	// a YUV-path word is taken here and dropped
-	wire pop_yuv = (st == S_FIFO) && (fn != 6'd0) && (path == P_YUV);
+	wire pop_yuv = (st == S_FIFO) && f_any && (path == P_YUV);
 	wire step = (path == P_YUV) ? pop_yuv : pop_ta;
 	assign yuv_cnt = '0;
 	assign yuv_done = 1'b0;
@@ -297,7 +300,7 @@ module holly_ch2
 					if (yi == 6'd47) begin st <= S_YOUT; yph <= 2'd0; end
 				end
 `endif
-				if (rd_left == 22'd0 && pend == 6'd0 && fn == 6'd0 && !m_rvalid)
+				if (rd_left == 22'd0 && pend == 6'd0 && !f_any && !m_rvalid)
 					st <= S_END;
 			end
 `ifdef CH2_YUV

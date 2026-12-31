@@ -47,7 +47,7 @@ git" al final).
 - **2026-12-22, el dueño:** el reloj del AICA toma la hora de MiSTer.
 - **2026-12-23, el dueño:** fecha **fiel por defecto**: el core no escribe la flash por su cuenta; lo que la BIOS escribe
   se guarda en la SD (`boot1.vhd`), así la BIOS pide la fecha una vez y luego arranca directo, como una consola con la
-  pila buena. Escribir la hora de MiSTer en la flash queda como opción del OSD **"MiSTer time to flash"** (antes "Date from MiSTer in flash"), apagada
+  pila buena. Escribir la hora de MiSTer en la flash queda como opción del OSD **"MiSTer time to flash"** (antes "Date from MiSTer in flash") (quitada en la v0.3, 2026-12-30), apagada
   por defecto.
 - **2026-12-23, el dueño:** discos CHD (v5) y GDI leídos en el HPS (Main_MiSTer, con libchdr), que arma la tabla de pistas
   y entrega sectores; en la FPGA solo el controlador GD-ROM que ve la SH-4 (registros ATA en G1, comandos SPI,
@@ -336,6 +336,312 @@ en ALM con lógica parte de los 3.122 ALM que hoy llevan solo registros. Es la p
 riesgo es de tiempos: con registros forzados junto a lógica ajena hay menos libertad de ubicación, y el reloj del
 sistema solo tenía +0,082 ns en 8bf4eea; puede pedir otra semilla.
 
+## El fallo de "Juego" con el disco metido en el menú (2026-12-29, rama `claude/fase2-juego`)
+
+**Qué pasaba en la placa:** con la BIOS en el menú, "Load disc" y luego "Juego": fundido, unos 3 s en negro y de vuelta
+al menú (`placa-2026-12-25/`). Con "Load disc" y luego "Reset" el juego arrancaba.
+
+**Reproducido en el simulador** (`claude/fase2-siguiente` con `+define+DC_GDDBG`, corridas h1 a h4 en
+`/tmp/dcrun`, fuera de git): `dcsim --gdi-at 950` mete el disco con el menú abierto; el lector gira, avisa "medio
+cambiado" (6/28) y la BIOS lee el índice, los 7 primeros sectores de IP.BIN, el directorio y el icono del disco
+(`0GDTEX.PVR`). El cursor del menú queda en "File" (el guion del mando necesita LEFT antes de A: `1076 0 LEFT`, `1090 0
+A`). Tras "Juego": fundido, CCR = 0x929, la BIOS rehace 11, 70, 71, 14 y vuelve a leer los 7 sectores de IP.BIN; luego
+2,7 s en negro (campos 1150 a 1310) y el menú otra vez, igual que en la placa.
+
+**La causa:** con la traza de instrucciones y un volcado de la memoria: tras esa lectura la BIOS (su rutina en
+0x8C0004F4) compara el código de la licencia del disco (IP.BIN + 0x300, 0x3400 bytes, por P1 con caché) con su propia
+copia en la ROM (0xA0008000) y falla en el byte 0x33C0 (0x8C00B6C0). En ese punto la memoria, el disco y la ROM son
+iguales: la CPU leyó un dato viejo de la caché de operandos. La BIOS había corrido su propio código en esa zona antes
+de la lectura (PC 0x8C00B6BC en el campo 1170) y la DMA del GD-ROM escribe la memoria sin tocar la caché, como en el
+chip. En el chip esa línea ya no está: con CCR.ORA, que la BIOS enciende, la caché de operandos es de 8 KB (la otra
+mitad es la RAM de 0x7C000000) y su índice es {A13, 0, A11:5}. Nuestra caché ignoraba ORA y seguía con 16 KB, así que la
+línea vieja sobrevivía. Tras un Reset la zona no tenía líneas viejas, por eso ese camino andaba.
+
+**El arreglo** (`rtl/sh4/sh4_cache.sv`, `oc_index`): con ORA (y OIX en 0) la caché usa la mitad del chip; las entradas
+128-255 y 384-511 no se usan. Los juegos ponen CCR = 0x0105 (sin ORA), así que para ellos no cambia nada. En el
+simulador (corrida j1, desde cero): tras "Juego" la BIOS lee los 7 sectores, sigue con los otros 9 de IP.BIN, el
+directorio y el programa del juego (`1NOSDC.BIN`, 0x143 sectores), como después de un Reset. Sale la licencia de SEGA (campo 1390,
+`capturas/juego_caliente_licencia_campo1390.png`, fuera de git) y el juego corre desde el 1410 (PC en su código);
+al campo 1500, 417 sectores leídos y ninguna excepción. Pruebas: `lint.sh` bien;
+`run_tests.sh`: aica_tone, cache_wt, cpu_alu y hello pasan, cpu_fpu falla como antes (el gcc de Ubuntu,
+"Resultados del simulador") y cpu_fpu_double es la falla conocida. Costo: una compuerta en el bit 12 del índice (la
+lectura de las memorias de la caché con la dirección viva del cauce: va en el reloj de la CPU, que en 036fe39 semilla 3
+tenía +0,051 ns).
+
+## La versión 0.2 en el simulador (2026-12-30, rama `claude/v0.2`)
+
+`claude/fase2-siguiente-vmu` (la licencia, el ahorro del texturizador tex-d y el VMU) más `claude/fase2-juego` (el
+arreglo de "Juego") y la documentación de `main`. Con `+define+DC_GDDBG` (obj_v2):
+
+- `lint.sh` bien; `run_gdrom.sh`, `run_maple_vmu.sh`, `run_vmu_sd.sh`, `run_rtc.sh`, `run_flash_sd.sh` y
+  `run_flash_time.sh` (con la flash del dueño) pasan.
+- Arranque normal con el disco y el VMU vacío (`--vmu-file`, corrida v2): lee IP.BIN (7 y 9 sectores), el directorio
+  y `1NOSDC.BIN` como antes, la licencia en color en el campo 750, el programa del juego desde el 870 y "Presented by
+  SEGA" en el 1000; 347 sectores, ninguna excepción (`capturas/v02_frio_licencia_campo750.png`,
+  `capturas/v02_frio_presented_campo1000.png`, fuera de git).
+- Con el disco metido en el menú y "Juego" (corrida v1, el guion `1076 0 LEFT`, `1090 0 A`): tras el fundido, los
+  mismos sectores, la licencia en el campo 1400 y el juego corriendo desde el 1440; hasta el campo 1500 ninguna
+  excepción.
+
+Pasos para compilarla (una semilla) y qué probar en la placa: `docs/probar-v0.2.md`.
+
+## La v0.2 compilada: la semilla 3 cabe pero no cumple los tiempos (2026-12-30)
+
+El dueño compiló la semilla 3 de `claude/v0.2` (e85f862) en `C:\dc-v02`. Informes en
+`quartus-2026-12-30-v02-semilla3/` (fuera de git: `Dreamcast.fit.rpt.gz`, `Dreamcast.fit.summary`,
+`Dreamcast.sta.summary`, `semillas.txt`). **No se instala**: no cumple los tiempos.
+
+| | 036fe39 (semilla 4, la v0.1) | v0.2 (semilla 3) |
+|---|---|---|
+| ALM | 40.411 (96 %) | 41.080 (98 %) |
+| LAB usados | 4.181 de 4.191 | 4.190 de 4.191 |
+| M10K | 533 | 534 de 553 |
+| DSP | | 93 de 112 |
+| ALUT de lógica / registros | 60.428 / 38.520 | 60.313 / 38.886 |
+| Enrutado medio / pico | 56,0 % / 77,7 % | 57,2 % / 77,7 % |
+| Holgura del sistema (81 MHz) | +0,159 (semilla 3) | **−1,683**, TNS −40,288 |
+| Holgura de la CPU (73,6 MHz) | +0,051 (semilla 3) | **−0,271**, TNS −0,271 (un solo destino) |
+
+Hold, recovery, removal y ancho de pulso en positivo.
+
+**Dónde cambiaron los ALM** (`Fitter Resource Utilization by Entity`, la v0.1 es la semilla 4; entre semillas varía
+algo):
+
+- El texturizador (`u_pvr|u_core|u_tex`, el ahorro tex-d): 2.442 → 2.022, **−420**. Lo estimado eran hasta ~1.000;
+  el resto de `holly_pvr` bajó otros ~150 (`u_core` −160 en total, `u_lb` −87): todo `holly_pvr` 14.513 → 14.276.
+- El VMU: `holly_maple` 189 → 443 (**+255**) y `dc_vmu_sd` nuevo **218**: unos 470.
+- La CPU: `sh4_cpu` 13.025 → 13.279 (+254), casi todo en el divisor de la FPU `u_fdiv` 580 → 825 (+245) sin cambiar
+  su código; la caché 2.176 → 2.201 (+24, el arreglo de "Juego" es una puerta por bit del índice). Lo del divisor se
+  atribuye al empaquetado con el chip lleno, sin comprobar.
+- El resto, ±40 por módulo.
+
+**Lo que dice la profundidad lógica** (`tools/timing/profundidad/`, Yosys, sin Quartus; 16 niveles ≈ +0,08 ns en el
+reloj del sistema según la calibración de 2026-12-24): `holly_maple` nuevo 13 niveles (el de la v0.1, 11), su camino más
+largo `st` → `raddr` → `m_addr_q`; `dc_vmu_sd` 7. Ninguno es un camino largo por sí solo (en la fase 2 de 2026-12-24
+el fallo de −7,7 ns venía de 28 niveles en `dc_gdrom`). En la caché, el bit 12 del índice pasa de
+`runx ? live : cur` a lo mismo con `& ~h`, que cabe en la misma LUT de 4 entradas.
+
+**Lectura, sin confirmar:** con un LAB libre, el Fitter coloca peor y los caminos que ya iban justos (+0,159 y +0,051)
+se alargan; además, el puerto de Maple hacia el árbitro de la DDR3 pasa ahora por el reparto con `dc_vmu_sd`
+(`m_busy[10] || vsd_own`, `m_rvalid[10] && !vsd_own` y los mux de `m_rd`/`m_we`/`m_addr` en `aw_sys.sv`). Se confirma
+con las rutas (`tools\timing\rutas.tcl`: `sys_detalle_por_destino.txt`, `sys_peores_rutas.txt`,
+`cpu_detalle_por_destino.txt`), pedidas al dueño el 2026-12-30. El arreglo se elige con ellas y sin quitar funciones.
+
+**Las rutas** (`quartus-2026-12-30-v02-semilla3/`, los ocho informes de `rutas.tcl`): todo lo que falla en el reloj del
+sistema es del renderizador, nada del VMU. Las 15 peores van de la cola de dos píxeles del núcleo (`fbuv0`, `fb_rp`,
+`fbuv1`) a `aw2d_tex|sv1` (−1,683 a −1,353) y de `ctl[40]` (la altura de la textura) a `sv0` (−0,863 a −0,622): 8 niveles
+de lógica, el ajuste de la coordenada v (`iv1 = iv0 + 1`, el tope de `wrap` y su máscara) y luego la multiplicación por
+el paso de fila de las texturas con paso (`sv = tv * c_tstride`, un bloque DSP de 3,9 ns), todo en un reloj. Antes de
+tex-d tenía +0,5 ns: la síntesis física del Fitter partía esa cuenta; con tex-d no puede. Detrás, por debajo de −0,32,
+rutas del núcleo (`wx[3]` → la carga de `ctl`, con 289 destinos; `a2` → las vías de la caché de texturas; `ctl[37]` →
+la memoria de etiquetas; `bs` → `ezm`), de colocación con el chip lleno. En la CPU, un solo destino: `split_q` → `r_t`
+(el bit T, 9 niveles, más de la mitad del retardo en el enrutado), −0,271; esa ruta va justa en todas las semillas de
+la v0.1 (la semilla 1 de 036fe39 daba −0,093) y no cambió en la v0.2: no se toca.
+
+## La v0.3: la multiplicación del texturizador en su propio reloj y sin "MiSTer time to flash" (2026-12-30, rama `claude/v0.3`)
+
+Desde `claude/v0.2` (840a255):
+
+- **`rtl/aw2d_tex.sv`, etapa F0b:** el ajuste de las coordenadas queda en F0 (registros `tu0a`..`tv1a`), y la
+  multiplicación `sv0`/`sv1` pasa al reloj siguiente, desde esos registros; las demás salidas de F0 (`fu`, `fv`, las
+  coordenadas, `f0_sb`, `f0_tex`, `f0_v`) esperan un reloj a su lado. Las dos etapas avanzan con `i_ready`, como F0
+  antes, así que cada píxel llega a F1 un `i_ready` más tarde y nada más cambia; `busy` cuenta también la etapa nueva
+  (`fa_v`), así que el núcleo sigue esperando al texturizador antes de cambiar los ajustes de textura. Son unos 140
+  registros más (82 de la banda lateral, 40 de coordenadas, 16 de fracciones y 2 de validez) y ninguna lógica nueva.
+- **Sin la opción del OSD "MiSTer time to flash"** (`dc_flash_time.sv`, 106 ALM en el ajuste de 036fe39), a pedido del
+  dueño el 2026-12-30 ("podemos eliminar lo de setear el tiempo como lo habíamos pensado"). En `Dreamcast.sv` salen su
+  línea del OSD, la instancia, sus cables y su escritura por el cargador (`ft_ack`), y `~ft_ready` de las razones para
+  retener la máquina; sale de `files_dreamcast.qip`. El OSD usa índices fijos (`O[19]`), así que las demás opciones no
+  se corren; `status[19]` queda libre. Se quedan `dc_rtc.sv` (la hora de MiSTer al reloj del AICA), la pantalla de
+  fecha de la BIOS y `dc_flash_sd.sv` (la flash en `boot1.vhd`). El módulo, `sim/dc/run_flash_time.sh` y
+  `tools/flash/dc_flash_time.py` siguen en el repositorio, fuera de la compilación; `dcsim --flash-time` sigue para
+  el simulador.
+
+Pruebas:
+
+- El banco del renderizador (`sim/aw2d/run.sh`, `TB=23`), las diez corridas de escenas al azar de `regress.sh`
+  (texturas al azar, con paso de fila en la mitad de las de orden de barrido, cachés que se pisan, cuarenta texturas VQ,
+  memoria lenta y ocupada): 0 píxeles distintos del modelo en 12,9 millones, antes y después. Relojes en total
+  129,59 millones antes y 129,66 después (+0,05 %; cada corrida varía entre −4 y +6 % por cómo caen las peticiones a la
+  memoria).
+- `sim/dc/lint.sh` bien (con el top `emu`, sin `dc_flash_time`); `run_rtc.sh` y `run_flash_sd.sh` (con la flash del
+  dueño: montaje, guardado tras la pausa, al abrir el OSD, escrituras durante un guardado, solo lectura) pasan.
+- La máquina completa, la v0.2 (obj_v2) y la v0.3 (obj_v3) lado a lado con lo mismo (`--bios`, la flash del dueño,
+  `--rtc 2366841600 --flash-time`, el disco de Yukawa, el VMU vacío, 1000 campos, un PNG cada 10; corridas cmp2 y
+  cmp3): de los 100 cuadros, 98 iguales al píxel, la licencia en color en el 750 incluida
+  (`capturas/v03_frio_licencia_campo750.png`, fuera de git); los mismos 347 sectores, ninguna excepción, el VMU igual al
+  byte. Los cuadros 960 y 970 (un fundido del juego) difieren en una línea de 32 píxeles: en esa línea el corte entre
+  la imagen nueva y la anterior del fundido cae una baldosa antes (x=96 en lugar de 128; valores 2 y 4, 49 y 56, los
+  dos niveles vecinos del fundido). Es el momento en que el renderizador escribe la imagen que se está mostrando, que
+  se corre unos relojes con la etapa nueva (655.671.076 instrucciones en 1000 campos frente a 655.675.912), no un
+  texel distinto.
+
+**La semilla 3 de la v0.3 (1f2463c), compilada por el dueño el 2026-12-30** (informes en
+`quartus-2026-12-30-v03-semilla3/`, fuera de git): cabe y casi cumple. **No se instala** hasta que una semilla cumpla.
+
+| | v0.2 (semilla 3) | v0.3 (semilla 3) |
+|---|---|---|
+| ALM | 41.080 (98 %) | 40.205 (96 %) |
+| LAB usados | 4.190 de 4.191 | 4.189 de 4.191 |
+| M10K / DSP | 534 / 93 | 534 / 93 |
+| Enrutado medio / pico | 57,2 % / 77,7 % | 56,5 % / 79,4 % |
+| Holgura del sistema (81 MHz) | −1,683, TNS −40,288 | **−0,180**, TNS −0,526 |
+| Holgura de la CPU (73,6 MHz) | −0,271, TNS −0,271 | **−0,062**, TNS −0,225 |
+
+Hold de todos los relojes en positivo (sistema +0,248, CPU +0,331). El ajuste tardó 47 minutos.
+
+Dónde bajaron los ALM frente a la v0.2: `holly_pvr` −360 (el núcleo del renderizador −383, el texturizador
+2.022 → 1.929: la multiplicación ya entra en el bloque DSP con sus registros), la opción quitada `dc_flash_time` −111,
+y la CPU −241, casi todo el divisor de la FPU (`u_fdiv` 825 → 588, sin cambiar su código: lo de la v0.2 era el
+empaquetado con el chip lleno). El VMU queda igual (`holly_maple` 461, `dc_vmu_sd` 222). En total −875 ALM.
+
+Lo que falta: −0,180 en el sistema y −0,062 en la CPU, de lo que dicen las rutas (`rutas.tcl`) y las semillas 1, 2 y 4,
+pedidas al dueño el 2026-12-30.
+
+**Las rutas de esa semilla** (`quartus-2026-12-30-v03-semilla3/`, los ocho informes): solo ocho destinos fallan.
+
+- Sistema, −0,180: de `holly_ch2|fwp` (el puntero de escritura de la FIFO del canal 2) por la resta `fn = fwp − frp`
+  (su cadena de acarreo), `fn != 0` (`ta_valid`, que en `aw_sys` es `c2_valid`), la elección entre el canal 2 y la
+  escritura de la CPU en `holly_pvr` (`sel_c2`, 35 destinos), `ti_data` y la cuenta de largos de los parámetros hasta
+  `ei_64`; 61 % del retardo es cableado.
+- Sistema, −0,175 y −0,007: de `aw2d_tex|last_line` y `f_a` (el píxel de la cola y la última línea pedida) por la
+  prueba de si la línea está (`f_have`), las líneas por pedir (`f_m`), la elección de la primera (`f_line`) y el dato
+  que se escribe en las etiquetas (`tw_data`) hasta la memoria `g_ftag`; 70 % cableado.
+- La multiplicación de la v0.3 (`sv0`/`sv1`) ya cumple: +0,192 en el peor caso listado.
+- CPU, −0,062: de `int_pipe|fwd_lane_b` (el reenvío de operandos, 60 destinos) por el valor reenviado, el error de
+  dirección (`address_error`), la detención de la carga de IF/ID (`ifid_ld_r`, `ifid_ld_dat`, 168 destinos) hasta
+  `ifid.inst`; 10 niveles, 63 % cableado. Es otra ruta que la de `r_t` de la v0.2 y la misma familia que el gemelo del
+  error de dirección de 2026-12-24.
+
+**Las semillas 1 y 2 de la v0.3** (1f2463c, `semillas.bat` del dueño el 2026-12-30; `semillas.txt` con las semillas 3, 1
+y 2 en `quartus-2026-12-30-v03-semillas/semillas_3_1_2.txt`, fuera de git). La 4 seguía compilando.
+
+| Semilla | Sistema (81 MHz) | CPU (73,6 MHz) |
+|---|---|---|
+| 3 | −0,180 (TNS −0,526) | −0,062 (TNS −0,225) |
+| 1 | −0,493 (TNS −1,822) | +0,073 |
+| 2 | +0,039 | −0,067 (TNS −0,498) |
+| 4 | −0,483 (TNS −1,322) | +0,149 |
+
+Hold, recovery, removal y ancho de pulso en positivo en las cuatro (la semilla 4 llegó después, en
+`quartus-2026-12-30-v03-semillas/semillas.txt`). Ninguna cumple los dos relojes a la vez: cada reloj cumple en alguna
+semilla, así que lo que falta es de colocación. Al dueño se le dieron pasos para probar en la placa la semilla 2, solo
+como prueba (la CPU 0,067 ns por debajo de lo exigido, a 73,6 MHz), con `entregas/v0.3/boot2.zip` (el `boot2.vhd`
+vacío de siempre, la misma SHA-256), y se le pidieron las rutas del sistema de la semilla 4, para ver si los dos
+arreglos de `claude/v0.3-tiempos` las cubren antes de compilarla.
+
+## Rama `claude/v0.3-tiempos`: dos arreglos exactos para las rutas de la v0.3 (2026-12-30)
+
+Desde `claude/v0.3` (d5bbfb0), para usar solo si ninguna de las semillas 1, 2 y 4 de la v0.3 cumple. Las dos son
+cambios de lógica equivalentes, no quitan nada ni cambian un reloj de lo que hace la máquina:
+
+- `rtl/holly_ch2.sv`: `f_any = fwp != frp` en lugar de `fn != 0` (en `ta_valid`, `ypop`, `pop_yuv` y la espera del
+  final). Con punteros de 6 bits, `fwp − frp` es 0 si y solo si son iguales, así que es lo mismo sin la resta: la
+  comparación de 6 bits cabe en una LUT en lugar de la cadena de acarreo (unos 1,1 ns de celdas en la ruta) y una LUT.
+  Ahorro estimado en la ruta de −0,180: unos 0,6 ns.
+- `rtl/aw2d_tex.sv`: `f_line` elige por `f_m` en lugar de `f_first`. `f_first` es el bit más bajo de `f_m`, así que la
+  primera línea elegida es la misma (y con `f_m` en 0 las dos dan `f_a[3]`, que nadie usa entonces); quita la suma de
+  `f_first` del camino a las etiquetas. Ahorro incierto: Quartus puede haberla quitado ya (la ruta pasa de `f_m[0]` a
+  la elección directo); la ruta es sobre todo cableado.
+- La CPU (−0,062) no se toca: la ruta es lógica del autor de la CPU (el reenvío, el error de dirección y la detención
+  de IF/ID). Acortarla exige rehacer cómo se detiene la carga de IF/ID cuando la instrucción en EX puede dar error de
+  dirección, con riesgo en todas las instrucciones; lo que la arreglaría sin riesgo es otra semilla. En la v0.1 la
+  semilla 3 cumplió en la CPU con +0,051.
+
+Pruebas:
+
+- El banco del renderizador, las diez corridas de `regress.sh`: 0 píxeles distintos y los mismos relojes, corrida por
+  corrida, que la v0.3.
+- `sim/holly/run_ch2.sh` (el canal 2 detrás del árbitro de la DDR3): 317 de 317 comprobaciones, el mismo reloj de cada
+  transferencia que sin el cambio. (Con `NAOMI=1`, la variante con el conversor YUV de NAOMI, falla igual con y sin el
+  cambio: 302 de 382, los mismos números; es de esa variante, que la Dreamcast no compila.)
+- La máquina completa contra la v0.3, con lo mismo que la corrida cmp3 (corrida cmp4, obj_v3t): los 100 cuadros iguales
+  al píxel, las mismas 655.671.076 instrucciones y el mismo PC final en 1000 campos, los mismos 347 sectores, ninguna
+  excepción, el VMU igual al byte. Es la misma máquina reloj por reloj.
+
+**HITO, 2026-12-30: la semilla 2 de la v0.3 en la placa**, solo como prueba (no cumple los tiempos: la CPU −0,067):
+según el dueño, el VMU funciona y "Juego" desde el menú de la BIOS entra al juego sin Reset; a 73,6 MHz lento, a 90 MHz
+algo más rápido y fluido. Detalle en `docs/compatibilidad.md`. Falta saber con qué juego y si el guardado sobrevive a
+un apagado. Después (mismo día): Crazy Taxi guardó en el VMU (23 bloques) y la partida siguió tras Reset, salir al
+menú y volver a cargar el core, o sea que el guardado en `boot2.vhd` de la SD funciona; falta un apagado completo.
+
+**Las rutas del sistema de la semilla 4** (`quartus-2026-12-30-v03-semillas/semilla4_rutas/`): otra ruta que las de la
+semilla 3, que los dos arreglos de arriba no cubren. −0,483: de `aw2d_tex|rq_wp[0]` (la cola de peticiones de líneas
+del texturizador, `tx_req`) por la elección del árbitro de la DDR3 (`aw2d_ddrarb` `rsel`, `sel`, 83 destinos) a
+`m_busy[10]`, el reparto del puerto de Maple con el guardado del VMU (`m_busy[10] || vsd_own` en `aw_sys.sv`, que
+Quartus puso como `u_vsd|always2`), el estado de Maple y su petición (`a_rd[10]`, un registro que Quartus movió); 10
+niveles, 71 % cableado. Del mismo origen, −0,253 a `rsel` y −0,060 y −0,048 a `Add11`. Las más justas que siguen
+(`holly_pvr|tst`, `fs`, `emu|hold`, `lm_req`, entre −0,207 y +0,11) terminan todas en la misma petición de Maple: es la
+vuelta árbitro → ocupado → Maple → petición, y el reparto del VMU la alargó.
+
+**El tercer arreglo** (en esta misma rama), exacto:
+
+- `rtl/aw_sys.sv`: a `holly_maple` le llegan `m_busy[10]` y `m_rvalid[10]` sin la puerta de `vsd_own`, y las peticiones
+  del puerto son `vsd_rd | mp_rd` y `vsd_we | mp_we` en lugar de elegir por `vsd_own`; `vsd_busy` es `m_busy[10]`. Es lo
+  mismo: `vsd_own` sube solo con Maple en `S_IDLE` y lo deja ahí (`pause`), donde no pide ni mira el ocupado ni las
+  respuestas; baja solo cuando la última lectura de `dc_vmu_sd` ya volvió (`m_req` sigue arriba durante `S_SV_RW`);
+  `dc_vmu_sd` pide solo con `own` y Maple no pide en `S_IDLE`. Quita del camino de −0,483 la puerta y el mux.
+- La dirección del VMU en la DDR3, `CART_BASE | vsd_word` en lugar de `+`: los 19 bits bajos de `CART_BASE` son 0, así
+  que da lo mismo sin sumador.
+- Si con esto la semilla siguiente aún fallara ahí, lo que queda es registrar la petición de Maple (un reloj más por
+  acceso de Maple a la DDR3, que no se nota: Maple hace unos cientos de accesos por campo). No está aplicado, porque
+  cambia un reloj: lo decide el dueño.
+
+**El simulador con el VMU en la SD** (`sim/dc/tb_dc_top.sv`, desde 2026-12-30): hasta ahora la máquina completa del
+simulador no tenía `dc_vmu_sd` (el VMU se cargaba directo en la DDR3 con `--vmu-file`), así que el reparto del puerto
+de Maple no se probaba entero. Ahora `tb_dc_top` tiene `dc_vmu_sd` como `Dreamcast.sv`, sobre el puerto prestado de
+`aw_sys`, y el lado de hps_io y Main_MiSTer de la imagen 2 (como el de `tb_vmu_sd.sv`): con `+vmusd=archivo` (el
+`boot2.vhd` en hexadecimal, un byte por línea) monta la imagen al empezar y cada sector que el core guarda va a
+`archivo.out`, la imagen entera. El guardado salta 2^24 relojes (0,2 s) después de la última escritura en lugar de 2^28
+(`IDLE_W` 24), para que una corrida lo vea. `sim/dc/build.sh` compila `dc_vmu_sd.sv`.
+
+**Las pruebas del tercer arreglo en el simulador (2026-12-30)**, con `tools/vmu_prueba.py` (un VMU formateado con un
+archivo de datos de 2 bloques, `DCSIM_PRUEBA`):
+
+| Prueba | v0.3 (d5bbfb0 con el banco nuevo) | `claude/v0.3-tiempos` (c3ad04b) |
+|---|---|---|
+| Arranque con el disco de prueba, 1000 campos, el VMU montado de la SD | 655.671.076 instrucciones, 1.351.236.768 relojes del sistema, PC final 8C05E650, 347 sectores leídos | lo mismo; los 100 cuadros iguales a los de la v0.3 |
+| La BIOS sin disco: File, la tarjeta A-1, el archivo, Delete, Yes (guion de Maple sobre estados guardados en los campos 940, 1045, 1125 y 1145) | no corrida (el resultado se comprueba solo, abajo) | la BIOS ve "198 Free" y el archivo con su nombre, su texto y su fecha; al borrar, Maple escribe los bloques 253 y 254 y el core guarda 8 sectores (248 a 255) en la imagen |
+
+La imagen guardada se comparó byte a byte con la de entrada: solo cambian 23 bytes, en los bloques 253 y 254: la
+entrada del directorio de `DCSIM_PRUEBA` queda en ceros y sus dos bloques de la FAT (198 y 199) pasan a libres
+(FFFC), así que la FAT dice 200 libres. Es justo lo que tiene que hacer un borrado, así que el camino entero del
+guardado (Maple escribe en la DDR3, `dc_vmu_sd` toma el puerto prestado, lee la DDR3 y escribe la SD) funciona con el
+tercer arreglo. Los guiones están en el registro del hilo; los estados quedan fuera de git.
+
+**Las semillas de `claude/v0.3-tiempos` (fbb0682), compiladas por el dueño (2026-12-30 y 31; el archivo está en la
+carpeta `quartus-2026-12-30-v03-tiempos/semillas.txt` de la carpeta del proyecto, fuera de git): la semilla 5 cumple
+todos los tiempos.**
+
+| Semilla | Sistema (81 MHz) | CPU (73,6 MHz) |
+|---|---|---|
+| 1 | −0,069 ns (TNS −0,105) | +0,256 ns |
+| 2 | −0,041 ns (TNS −0,121) | −0,507 ns (TNS −8,284) |
+| 3 | +0,061 ns | −0,079 ns (TNS −0,178) |
+| 4 | +0,126 ns | −0,209 ns (TNS −1,074) |
+| **5** | **+0,086 ns** | **+0,253 ns** |
+| 6 | −0,280 ns (TNS −1,048) | −0,195 ns (TNS −0,318) |
+| 7 | −0,101 ns (TNS −0,649) | −0,062 ns (TNS −0,213) |
+| 8 | −0,019 ns (TNS −0,019) | −0,082 ns (TNS −0,159) |
+| 1 (de nuevo, al final de la tanda) | −0,069 ns | +0,256 ns (lo mismo que la primera vez) |
+
+En la semilla 5 ninguna holgura es negativa: setup como arriba; hold, la más justa +0,241 ns (sistema); recovery +3,295
+y removal +1,576 (CPU); ancho de pulso, la más justa +0,617. Es la primera compilación desde la v0.1 que cumple con el
+VMU, "Juego" desde el menú y la hora sin la opción "MiSTer time to flash". Se instala en lugar de la semilla 2 de la
+v0.3 que el dueño tiene de prueba (`docs/probar-v0.3.md`). Los arreglos sí movieron el sistema: en la v0.3 las
+semillas lo fallaban hasta por −0,493; aquí lo cumplen tres de las ocho semillas y el peor es −0,280.
+
+**La semilla 5 en la placa (2026-12-31):** el dueño la instaló (la suma del `.rbf` en su carpeta, 97013c27..., es la
+del archivo que subió) y dijo, mientras la probaba: "va funcionando muy bien". Con ella se arma el release v0.3
+(`docs/release-v0.3.md`).
+
+## Pendiente al final: discos CDI (2026-12-25)
+
+El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD
+con una sola sesión, rechaza las pistas MODE2_RAW y no lee `.cdi`): leer el formato CDI, varias sesiones, modo 2 forma
+1, el formato CD-XA (0x20) en el TOC y la sesión, y revisar la respuesta 0x71 y el arranque de un CD por la BIOS. Sirve
+igual para un CDI pasado a CHD.
+
 ## Velocidad de los juegos (2026-12-29)
 
 **Lo visto en la placa** (`docs/compatibilidad.md`): Power Stone, Marvel vs. Capcom 2, Crazy Taxi y Virtua Tennis
@@ -386,6 +692,34 @@ dibujo.
 Para cualquiera de las tres últimas hace falta espacio: el VMU espera también. Las opciones de quitar funciones están
 en "Opciones para que quepa".
 
+**La versión para medir (propuesta del 2026-12-30, sin escribir; la elige el dueño).** Una rama aparte, solo para
+medir, que no reemplaza la versión que el dueño tiene puesta. Una línea de números sobre la imagen, abajo, que se
+prende y se apaga en el OSD ("Medir velocidad", el bit libre `status[19]`), puesta al día unas tres veces por segundo:
+
+| En pantalla | Qué es | De dónde sale |
+|---|---|---|
+| IMG | imágenes nuevas por segundo (0 a 60 en NTSC) | los STARTRENDER, contados durante 60 campos |
+| DIB | % del tiempo que el renderizador está dibujando | `holly_pvr` `snap_hold` (un dibujo en marcha), relojes del sistema |
+| MEM | % del tiempo que la CPU espera a la memoria principal | su bus: un pedido no tomado o una lectura sin su primer dato (como `AW_DBGWAIT`) |
+| TA | % del tiempo que la CPU espera al TA (el envío de triángulos, de 10000000 a 13FFFFFF) | igual, por zona |
+| IPC | instrucciones terminadas por cada 100 relojes de la CPU | `ret_valid` |
+
+Cómo se lee: con IMG baja y DIB cerca de 100, frena el dibujo; con DIB baja y MEM alta, la memoria; con las dos bajas,
+el cálculo de la CPU. Los porcentajes salen sin dividir: cada medida cuenta durante una ventana de 100 × 2^19 relojes
+de su reloj (0,71 s con la CPU a 73,6 MHz, 0,65 s el sistema a 81) y el porcentaje es la cuenta corrida 19 bits. Así
+vale con cualquier reloj de la CPU del OSD. Los números se pasan a decimal de a uno, con una letra de 5 × 7 puntos
+(dígitos y unas pocas letras) hecha para este core.
+
+Espacio estimado, sin compilar: unos 300 ALM (los contadores y sus copias, unos 100; el texto y la letra, de 150 a
+200). La v0.3 deja 2 LAB libres, así que hay que quitar algo mientras se mide. Candidatos, por lo que liberan:
+
+1. El VMU (unos 470 ALM): en esa versión no se guarda; la velocidad no cambia (solo usa la DDR3 al guardar).
+2. El audio de CD (500 a 800 ALUT, estimado): sin la música de las pistas de audio; su lectura de la SD y de la DDR3
+   deja de competir, así que la medida podría salir algo mejor que en la versión normal.
+3. La flash en la SD (171 ALM): la BIOS pide la fecha en cada arranque; seguramente no alcanza sola.
+
+Sugerencia: quitar el VMU, porque libera más, está medido y no toca la velocidad.
+
 ## Release v0.1 (2026-12-29)
 
 Primer release, versión de prueba, pedido por el dueño: `Dreamcast.rbf` (semilla 3 de 036fe39) y el programa `MiSTer`
@@ -403,8 +737,8 @@ sobre `main` y las notas preparadas.
   camino entero (Main_MiSTer, la SD, el bloque de información, las lecturas de bloques, el GD-ROM del core) funciona.
 - **Qué falla:** con la BIOS ya en el menú, "Load disc" y luego "Juego" (Play): el menú se desvanece, unos 3 segundos
   en negro y vuelve al menú (dos veces en el video, a los 36 y 45 s). No sale la licencia. La BIOS no dice "Please
-  insert game disc", así que ve un disco. En estudio en el simulador (`dcsim --gdi-at`, el disco metido con la
-  consola andando); mientras tanto, se carga con "Load disc" y luego "Reset" (`docs/instalar.md`).
+  insert game disc", así que ve un disco. Causa y arreglo: "El fallo de "Juego" con el disco metido en el menú"
+  (2026-12-29); hasta tener una versión con el arreglo, se carga con "Load disc" y luego "Reset" (`docs/instalar.md`).
 
 ## La fase 2 cabe (2026-12-25)
 
@@ -431,6 +765,29 @@ libres, lo que se añada (la licencia, el VMU) necesita un ahorro firme, como `c
 El `Dreamcast.sta.rpt` que se hace con cada semilla trae solo los resúmenes por reloj, no las rutas; para ver las
 rutas con menos margen hace falta `tools\timing\rutas.tcl` sobre la semilla que se use. Para instalarla:
 `docs/instalar.md` (semilla 3).
+
+## La siguiente versión (preparada, sin compilar, 2026-12-25)
+
+Sobre la que cupo (`claude/fase2-sin-videocalc`, ff393f9):
+
+- `claude/fase2-siguiente`: el arreglo de la pantalla de licencia de SEGA (`claude/licencia`: `fstride` de 11 bits y
+  `rsof_n` en `holly_pvr.sv`; unas pocas ALUT) y el texturizador sin síntesis física del Fitter (las tres asignaciones
+  de `claude/fase2-tex-d` en `Dreamcast.qsf`).
+- `claude/fase2-siguiente-vmu`: lo anterior y el VMU (`claude/vmu`: el VMU en el puerto A, su memoria en la DDR3 y
+  `games/Dreamcast/boot2.vhd` en la SD, `VDNUM` 3). La unión no tuvo conflictos; pasan `sim/dc/lint.sh`,
+  `run_gdrom.sh`, `run_maple_vmu.sh`, `run_vmu_sd.sh` y `run_flash_sd.sh`.
+
+Arranque completo en el simulador de `claude/fase2-siguiente-vmu` (2026-12-25): 910 campos desde el encendido con el
+CHD de Yukawa y un VMU vacío (`--vmu-file`, de `tools/vmu_blank.py`), 0 excepciones, 341 sectores leídos, la pantalla
+de licencia de SEGA en el campo 740 y el programa del juego desde el 870, como sin VMU.
+
+Lo que pide el VMU, estimado: `holly_maple` de 649 a 1.357 LUT en Yosys (+708; Yosys cuenta casi el doble que
+Quartus: el Maple de hoy son 334 ALUT en Quartus), y `dc_vmu_sd` como `dc_flash_sd` (360 ALUT, 173 registros y un
+M10K en Quartus), más el reparto del puerto de la DDR3 en `aw_sys`: unas 800-900 ALUT y 400 registros, unos 550-650
+ALM. Con 10 LAB libres en la semilla 4 no cabe sin el ahorro del texturizador; si las asignaciones de tex-d funcionan,
+le quitan las unas 1.050 ALUT que el Fitter le añadió en esta compilación (2.084 en la anterior), unos 600 ALM o más.
+Queda justo: si no alcanza, la opción del OSD "MiSTer time to flash" (unos 200 ALM) es la siguiente candidata que
+decidiría el dueño.
 
 ## Opciones para que quepa (2026-12-25)
 
@@ -647,7 +1004,7 @@ uno por uno y cómo volver atrás.
    la flash (`dc_flash.bin`, 128 KB).
 4. Modo fiel (por defecto): además una copia de la flash como `games/Dreamcast/boot1.vhd`. El core la carga en lugar de
    boot1.rom y guarda ahí lo que la BIOS escriba (la fecha, el idioma, los ajustes). Sin ese archivo nada se guarda.
-5. OSD: "Video cable" (RGB por defecto), "MiSTer time to flash" (Off; se toma al cargar el core), "CPU clock" en su página (73,6 MHz por
+5. OSD: "Video cable" (RGB por defecto), "CPU clock" en su página (73,6 MHz por
    defecto), "Reset".
 6. Sin disco, lo esperado es el logo, la pantalla de fecha y hora la primera vez, y el menú principal.
 
@@ -655,7 +1012,8 @@ uno por uno y cómo volver atrás.
 
 - `sim/dc/lint.sh`: revisión de todo el core con Verilator.
 - `sim/dc/run_rtc.sh`: la conversión de la hora de MiSTer (`dc_rtc.sv`).
-- `sim/dc/run_flash_time.sh <flash>`: la opción del OSD que pone la hora en la flash (`dc_flash_time.sv`).
+- `sim/dc/run_flash_time.sh <flash>`: la antigua opción del OSD que ponía la hora en la flash (`dc_flash_time.sv`, fuera
+  de la compilación desde la v0.3).
 - `sim/dc/run_flash_sd.sh <flash>`: la flash en la SD (`dc_flash_sd.sv`): montaje, guardado tras la pausa, al abrir el
   OSD, escrituras durante un guardado, imagen de solo lectura.
 - `sim/dc/run_gdrom.sh`: el GD-ROM sin disco y con disco (TOC, 0x71, PIO, DMA, audio de CD; rama `claude/fase2`).
@@ -664,15 +1022,16 @@ uno por uno y cómo volver atrás.
 - `sim/sh4/run_hs3tb.sh`: las 122 pruebas de la CPU (con Verilator 5.020 hace falta cambiar `<=` por `=` en la línea 223
   de `sim/sh4/hs3/cpu_core_tb.sv`, solo en una copia).
 - `sim/dc/dcsim`: la máquina completa (ver `sim/dc/README.md`). Opciones usadas aquí: `--bios`, `--flash`, `--cable rgb`,
-  `--rtc s` (la hora de MiSTer, segundos desde 1950), `--flash-time` (la opción del OSD), `--maple guion` (el mando),
-  `--reset-at n` (el reset del OSD), `--save-at n` / `--restore` (estados), `--dump n flash`.
+  `--rtc s` (la hora de MiSTer, segundos desde 1950), `--flash-time` (lo que hacía la opción del OSD quitada en la v0.3), `--maple guion` (el mando),
+  `--reset-at n` (el reset del OSD), `--save-at n` / `--restore` (estados), `--dump n flash`, `+vmusd=archivo` (el VMU
+  del mando A desde la SD por `dc_vmu_sd.sv`, y lo que guarda en `archivo.out`).
 - `tools/flash/dc_flash_time.py`: lista los bloques de configuración de una flash y pone una hora en el último.
 
 ## Pendiente
 
 - Compilar y medir el gemelo del error de dirección (semillas 1-4 y `rutas.tcl`); si queda poco, probar más semillas (5 a 8); si no, la ruta `mawb.valid` → `agu_base_q`.
 - Probar en la placa el reloj corregido: poner la fecha de hoy y ver la misma en el menú; apagar y encender y ver que va
-  directo al menú; ver que el idioma sigue en español; cambiar "MiSTer time to flash" con el OSD sin que se bloquee.
+  directo al menú; ver que el idioma sigue en español.
 - Probar en la placa la animación y la música de arranque (rama claude/arranque, aún no compilada en Quartus).
 - Secundario, por pedido del dueño ("primero a lograr que todo nos funcione"): el icono del control en el menú se ve
   raro en la placa (lavado y translúcido en el video, que es de cámara contra el CRT); en el simulador el VMU del menú
