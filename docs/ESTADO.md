@@ -774,6 +774,14 @@ Subir `output_files\semillas.txt` y `output_files\semilla_5\Dreamcast.fit.summar
 los tiempos. Si no cumple, las rutas (`tools\timing\rutas.tcl`) dicen si es la raíz o la colocación; la salida sería
 otra semilla.
 
+**La compilación (2026-12-31, el dueño, `C:\dc-raiz`, rama `claude/fsqrt-raiz` en 6cdde9a, semilla 5): cumple todos
+los tiempos.** Setup: sistema +0,077 ns, CPU +0,247; los demás relojes en positivo y TNS 0. Hold: el peor +0,128
+(sistema), CPU +0,296. Ajuste: 40.392 de 41.910 ALM (96 %), 38.730 registros, 534 de 553 bloques de RAM, 93 de 112
+DSP, unos 190 ALM más que la semilla 3 de la v0.3 (40.205). Informes en la carpeta del proyecto,
+`quartus-2026-12-31-raiz/` (`semillas.txt`, `Dreamcast.fit.summary`). Se instala como `Dreamcast_raiz_20261231.rbf`
+junto a la v0.3, para probarla en la placa (Crazy Taxi a 73,6 MHz: imagen, guardado y fluidez). Falta esa prueba;
+después, unirla a `main` y el lanzamiento, si el dueño lo pide.
+
 ## Cuánto pesan FSCA y FSRRA en los juegos (2026-12-31)
 
 **Por qué:** las pruebas de sh4zam (rama `claude/sh4zam`, `docs/sh4zam.md`) vieron que FSCA (seno y coseno) y FSRRA
