@@ -609,8 +609,9 @@ entrada del directorio de `DCSIM_PRUEBA` queda en ceros y sus dos bloques de la 
 guardado (Maple escribe en la DDR3, `dc_vmu_sd` toma el puerto prestado, lee la DDR3 y escribe la SD) funciona con el
 tercer arreglo. Los guiones están en el registro del hilo; los estados quedan fuera de git.
 
-**Las semillas 1 a 4 de `claude/v0.3-tiempos` (fbb0682), compiladas por el dueño (2026-12-30, archivo en la carpeta
-`quartus-2026-12-30-v03-tiempos/semillas.txt` de la carpeta del proyecto, fuera de git):** ninguna cumple los dos relojes.
+**Las semillas de `claude/v0.3-tiempos` (fbb0682), compiladas por el dueño (2026-12-30 y 31; el archivo está en la
+carpeta `quartus-2026-12-30-v03-tiempos/semillas.txt` de la carpeta del proyecto, fuera de git): la semilla 5 cumple
+todos los tiempos.**
 
 | Semilla | Sistema (81 MHz) | CPU (73,6 MHz) |
 |---|---|---|
@@ -618,10 +619,17 @@ tercer arreglo. Los guiones están en el registro del hilo; los estados quedan f
 | 2 | −0,041 ns (TNS −0,121) | −0,507 ns (TNS −8,284) |
 | 3 | +0,061 ns | −0,079 ns (TNS −0,178) |
 | 4 | +0,126 ns | −0,209 ns (TNS −1,074) |
+| **5** | **+0,086 ns** | **+0,253 ns** |
+| 6 | −0,280 ns (TNS −1,048) | −0,195 ns (TNS −0,318) |
+| 7 | −0,101 ns (TNS −0,649) | −0,062 ns (TNS −0,213) |
+| 8 | −0,019 ns (TNS −0,019) | −0,082 ns (TNS −0,159) |
+| 1 (de nuevo, al final de la tanda) | −0,069 ns | +0,256 ns (lo mismo que la primera vez) |
 
-Los arreglos sí movieron el sistema: en la v0.3 las semillas fallaban el sistema hasta −0,493, aquí el peor es −0,069 y
-dos semillas lo cumplen. Cada semilla falla ahora por poco en uno solo de los dos relojes. Sigue la tanda 5, 6, 7, 8 y
-1 (la 1 al final, para que `rutas.tcl` lea sus rutas si ninguna cierra). Esta rama no se cambia mientras compila.
+En la semilla 5 ninguna holgura es negativa: setup como arriba; hold, la más justa +0,241 ns (sistema); recovery +3,295
+y removal +1,576 (CPU); ancho de pulso, la más justa +0,617. Es la primera compilación desde la v0.1 que cumple con el
+VMU, "Juego" desde el menú y la hora sin la opción "MiSTer time to flash". Se instala en lugar de la semilla 2 de la
+v0.3 que el dueño tiene de prueba (`docs/probar-v0.3.md`). Falta probarla en la placa. Los arreglos sí movieron el
+sistema: en la v0.3 las semillas lo fallaban hasta por −0,493; aquí lo cumplen tres de las ocho semillas y el peor es −0,280.
 
 ## Pendiente al final: discos CDI (2026-12-25)
 
