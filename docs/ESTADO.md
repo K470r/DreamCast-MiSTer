@@ -793,6 +793,12 @@ la música de la intro "va un poco mejor"; la partida guardada en el VMU "sigue 
 gráficos son los mismos entre las dos (algunos coches se hacen como invisibles)". Detalle en `docs/compatibilidad.md`.
 Queda por decidir si sale como v0.4.
 
+**Sale como v0.4 (2027-01-01).** El dueño: "Sí, prepara la v0.4". Es esta compilación (6cdde9a, semilla 5), con el
+nombre `Dreamcast_20270101.rbf` (la v0.3 ya usa el 20261231). El release, sus archivos, la instalación y cómo
+publicarlo: `docs/release-v0.4.md`; el README pasa a la v0.4. El `rtl/` no cambia frente a lo compilado; los commits
+que siguen a 6cdde9a en la rama son solo documentación. El paquete se arma en la carpeta del proyecto
+(`entregas/release-v0.4/` y su zip), fuera de git.
+
 ## Cuánto pesan FSCA y FSRRA en los juegos (2026-12-31)
 
 **Por qué:** las pruebas de sh4zam (rama `claude/sh4zam`, `docs/sh4zam.md`) vieron que FSCA (seno y coseno) y FSRRA
