@@ -20,7 +20,7 @@ sesión de Claude GitHub no deja crear releases.
 
 | Archivo | SHA-256 | De dónde sale |
 |---|---|---|
-| `Dreamcast_20270101.rbf` | (pendiente: la suma del archivo que compiló el dueño) | Commit 6cdde9a (rama `claude/fsqrt-raiz`; lo que va a `main` tiene la misma lógica, solo cambia la documentación), Quartus Prime Lite 17.0.2, semilla 5 del Fitter (`tools\timing\semillas.bat`): setup sistema +0,077 ns, CPU +0,247 ns; hold (el peor +0,128), recovery, removal y ancho de pulso cumplen; 40.392 ALM (96 %) (`docs/ESTADO.md`). La suma es la del archivo `output_files\semilla_5\Dreamcast.rbf` de esa compilación (la sacó el dueño con `certutil`). La fecha del nombre es la que muestra el menú de MiSTer; la v0.3 ya usa la del 2026-12-31. |
+| `Dreamcast_20270101.rbf` | 4dad13b45bc98be72e163765791e57b25465965dc5068415676acd75d3944158 | Commit 6cdde9a (rama `claude/fsqrt-raiz`; lo que va a `main` tiene la misma lógica, solo cambia la documentación), Quartus Prime Lite 17.0.2, semilla 5 del Fitter (`tools\timing\semillas.bat`): setup sistema +0,077 ns, CPU +0,247 ns; hold (el peor +0,128), recovery, removal y ancho de pulso cumplen; 40.392 ALM (96 %) (`docs/ESTADO.md`). La suma es la del archivo `output_files\semilla_5\Dreamcast.rbf` de esa compilación (la sacó el dueño con `certutil`). La fecha del nombre es la que muestra el menú de MiSTer; la v0.3 ya usa la del 2026-12-31. |
 | `MiSTer` | d9c60e9161b9f43ab8c41a7f0b655ddf39b836e5f38bfa7fdae18f826d953417 | El mismo de la v0.1 y la v0.3 (`docs/release-v0.3.md`). |
 | `boot2.vhd` | 9e156552362b6221dd78d58b72bd4b98e3a10293c2616012faea41acd1eec7c3 | El mismo VMU vacío de la v0.3, hecho con `tools/vmu_blank.py`. No trae nada de la consola. |
 | `SHA256SUMS.txt` | | las tres sumas de arriba |

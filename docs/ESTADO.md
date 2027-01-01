@@ -798,6 +798,8 @@ nombre `Dreamcast_20270101.rbf` (la v0.3 ya usa el 20261231). El release, sus ar
 publicarlo: `docs/release-v0.4.md`; el README pasa a la v0.4. El `rtl/` no cambia frente a lo compilado; los commits
 que siguen a 6cdde9a en la rama son solo documentación. El paquete se arma en la carpeta del proyecto
 (`entregas/release-v0.4/` y su zip), fuera de git.
+El `.rbf` que subió el dueño (`C:\dc-raiz\output_files\semilla_5\Dreamcast.rbf`, 4.622.196 bytes): SHA-256
+4dad13b45bc98be72e163765791e57b25465965dc5068415676acd75d3944158, comprobada tras copiarlo al paquete.
 
 ## Cuánto pesan FSCA y FSRRA en los juegos (2026-12-31)
 
