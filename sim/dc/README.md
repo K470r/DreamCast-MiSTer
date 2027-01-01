@@ -43,6 +43,14 @@ cd sim/dc
 ./obj/dcsim --stub stub/stub_bios.bin --exe tests/bare/video_fb.elf --fields 20 --every 2 --video --wav --out salida
 ```
 
+`FDIV_AB=1 ./build.sh` pone las dos divisiones de la CPU (la nueva, `sh4_fdiv.sv`, y la anterior) y `dcsim --fdiv
+antes|nueva` dice de cuál toma la CPU los resultados y los relojes: sirve para medir el antes y el después desde un
+mismo estado guardado. Con `antes` compara además cada resultado de las dos y se detiene si uno difiere.
+
+`tools/estado_viejo.py vieja nueva [nombre=nombre]`: deja que un simulador recién compilado lea los estados
+(`--save-at`) de uno anterior cuando el RTL cambió poco; parcha la carpeta de compilación nueva (explicación en el
+archivo). Después, `make -C nueva -f Vtb_dc_top.mk`.
+
 Con la BIOS propia (volcado de tu consola; nunca va al repo, el `.gitignore` lo impide):
 
 ```

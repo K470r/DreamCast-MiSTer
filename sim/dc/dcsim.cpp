@@ -20,6 +20,9 @@
 //
 // Uso: ver sim/dc/README.md o ./dcsim --help
 #include "Vtb_dc_top.h"
+#ifdef DC_FDIV_AB
+#include "Vtb_dc_top___024root.h"
+#endif
 #include "verilated.h"
 #ifdef DC_TRACE
 #include "verilated_fst_c.h"
@@ -305,6 +308,7 @@ static void usage()
 "  --spg-fast        acelera las esperas del generador de sincronía hasta que el renderizador dibuje\n"
 "  --maple f         guion de mandos por campo (ver inc/maple_script.h)\n"
 "  --rtc s|now       hora del reloj del AICA al arrancar (segundos desde 1950, o la del equipo), como MiSTer;\n"
+"  --fdiv antes|nueva  con FDIV_AB=1 en build.sh: de cuál de las dos divisiones toma la CPU el resultado (la nueva)\n"
 "  --flash-time      con --rtc: la hora también en la configuración del sistema de la flash (lo que hacía la opción\n"
 "                    del OSD \"MiSTer time to flash\", quitada del core en la v0.3)\n"
 "  --reset-at n      el reset del OSD al empezar el campo n (como Dreamcast.sv: rst unos 5000 relojes; DDR3 y reloj siguen)\n"
@@ -336,6 +340,7 @@ int main(int argc, char** argv)
 	int fields = 120, every = 0, statsEvery = 30;
 	u64 maxClocks = ~0ull;
 	bool hpsMode = false, fbPng = false, video = false, wav = false, spgFast = false;
+	bool fdivOld = false;       // --fdiv antes|nueva (FDIV_AB=1 en build.sh)
 	std::string biosF, flashF, imageF, exeF, stubF, mapleF, savePref, loadPref, gdiF;
 	int saveAt = -1;
 	int cable = 3;                            // compuesto, como la mayoría de las consolas
@@ -379,6 +384,7 @@ int main(int argc, char** argv)
 		else if (a == "--max-exc") maxExc = strtoull(nx(), nullptr, 0);
 		else if (a == "--save-at") { saveAt = atoi(nx()); savePref = nx(); }
 		else if (a == "--restore") loadPref = nx();
+		else if (a == "--fdiv") fdivOld = !strcmp(nx(), "antes");
 		else if (a == "--flash-time") flashTime = true;
 		else if (a == "--reset-at") resetAt = std::stoi(nx());
 		else if (a == "--rtc") { const std::string c = nx(); rtcSet = c == "now" ? (long long)time(nullptr) + 631152000LL : std::stoll(c); }
@@ -486,6 +492,7 @@ int main(int argc, char** argv)
 	nextCpu = pCpu; nextSys = pSys;
 	if (!loadPref.empty())
 	{
+		t->eval();      // los initial del modelo (tablas que el estado de un modelo anterior no trae)
 		if (!loadState(loadPref, vc, ww, nextSample)) return 2;
 		fields += field;
 	}
@@ -509,6 +516,13 @@ int main(int argc, char** argv)
 		if (rtcSet >= 0) { t->rtc_ld = 1; for (int i = 0; i < 4; i++) step(); t->rtc_ld = 0; for (int i = 0; i < 4; i++) step(); }
 		t->rst = 0;
 	}
+#ifdef DC_FDIV_AB
+	t->rootp->tb_dc_top__DOT__u_sys__DOT__u_cpu__DOT__u_core__DOT__u_int_pipe__DOT__u_fdiv__DOT__want = fdivOld;
+	if (!loadPref.empty()) t->rootp->tb_dc_top__DOT__u_sys__DOT__u_cpu__DOT__u_core__DOT__u_int_pipe__DOT__u_fdiv__DOT__old = 1;  // termina la que iba
+	printf("división de la CPU: la %s\n", fdivOld ? "de antes" : "nueva");
+#else
+	if (fdivOld) { fprintf(stderr, "--fdiv antes pide un simulador compilado con FDIV_AB=1\n"); return 2; }
+#endif
 	if (wav) ww.open(outDir + "/audio.wav", 44100);
 	FILE* ff = nullptr;
 	auto t0 = std::chrono::steady_clock::now(), tLast = t0;

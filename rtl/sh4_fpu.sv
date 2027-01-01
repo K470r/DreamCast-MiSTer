@@ -35,7 +35,8 @@
 // arithmetic in that mode, which Flycast uses, and sh4_fvec.sv). It is taken with the operands (rz_l, in every
 // clock) and kept for the operation (rzo): a younger write of FPSCR may commit while the operation runs.
 // DIVU (2026-12-05): a unit for FDIV, FSQRT and FSRRA only (int_pipe.sv's divider, beside the main unit, which then
-// leaves those three out): the other operations' work is not built in it.
+// leaves those three out): the other operations' work is not built in it. Since 2027-01-01 the core's divider is
+// sh4/sh4_fdiv.sv, and this build of the unit is the reference of its benches (sim/sh4/run_fdiv.sh, run_fdivcpu.sh).
 module sh4_fpu #(parameter bit DIVU = 1'b0) (
 	input  logic        clk,
 	input  logic        rst,

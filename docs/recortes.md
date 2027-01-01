@@ -27,7 +27,7 @@ quieto porque su RAM va en la SDRAM.
 | `int_pipe` (el cauce) | 9.861 | HS3 | sí; lleva copias de caminos para llegar a 73,6 MHz ("rails") |
 | `sh4_fpu` (FPU) | 2.463 | port SH-4 del Atomiswave | sí |
 | `sh4_fvec` (FIPR, FTRV) | 1.321 | port SH-4 del Atomiswave | sí: la transformación de vértices de los juegos 3D |
-| `sh4_fpu:u_fdiv` (división y raíz) | 580 | port SH-4 del Atomiswave | sí (FDIV, FSQRT); aparte para no frenar la FPU |
+| `sh4_fpu:u_fdiv` (división y raíz) | 580 | port SH-4 del Atomiswave | sí (FDIV, FSQRT); aparte para no frenar la FPU. En la rama `claude/fdiv-dsp` (sin compilar) la reemplaza `sh4_fdiv`, más pequeña (ver ESTADO) |
 | `mac_dsp` (MUL, MAC) | 513 | HS3 | sí |
 | `sh4_fpr` (registros de la FPU) | 502 | port SH-4 del Atomiswave | sí |
 | `bp_mlab` (predicción de saltos) | 341 | port SH-4 del Atomiswave | el chip no la tiene: acelera la CPU |

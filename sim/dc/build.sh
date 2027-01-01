@@ -6,6 +6,8 @@
 #   MEM=snd|main|ddr      RAM de sonido en SDRAM (snd, como el core en la placa), principal en SDRAM, o todo en DDR3
 #   SAVABLE=1             permite --save-at/--load (estados); por defecto encendido, SAVABLE= para apagarlo
 #   VWAIVE=...            avisos de Verilator a ignorar (desde 2026-12-24 ya no hace falta ninguno; +define+AW_SNDRATE añade las trazas del sonido)
+#   FDIV_AB=1             la división de la CPU nueva y la de antes a la vez (sim/sh4/sh4_fdiv_ab.sv); dcsim --fdiv antes|nueva
+#                         dice de cuál toma la CPU el resultado y los relojes
 #   MAP=dreamcast|compat  mapa de memoria (dreamcast: el core, con los macros de Dreamcast.qsf; compat: la rama
 #                         Atomiswave de aw_sys.sv con sim/dc/compat/, sin GD-ROM ni mando de Dreamcast)
 set -e
@@ -18,6 +20,7 @@ if [ "$MAP" = dreamcast ]; then
 	# los macros de Dreamcast.qsf que tocan el RTL (como sim/dc/lint.sh)
 	VD="$VD +define+DREAMCAST +define+SH4_ORA +define+CH2_YUV +define+SB_MMSEL1 +define+SH4_VER"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA="$R/dc_gdrom.sv $R/dc_vmu_sd.sv"
 else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
+[ -n "$FDIV_AB" ] && { VD="$VD +define+SH4_FDIV_AB"; CD="$CD -DDC_FDIV_AB"; EXTRA="$EXTRA $S/../sh4/sh4_fdiv_ab.sv"; }
 [ -n "$SAVABLE" ] && CD="$CD -DDC_SAVABLE"
 if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trace-structs --trace-depth ${TRACE_DEPTH:-99}"; CD="$CD -DDC_TRACE"; else B=${BDIR:-$S/obj}; EXE=dcsim; TR=""; fi
 mkdir -p $B

@@ -3842,8 +3842,8 @@ logic           fpu_t;
 wire            fpu_arith_ma = exma.valid && !exma.fault && exma.fpu_op == FOP_ARITH;
 wire            ftrv_ma      = exma.fpu_dst[5:4] == 2'b11;                    //FTRV: fpu_dst 11_00nn
 wire            fpu_bg_op    = !fpu_is_fcmp(exma.inst) && (!exma.fpu_dst[5] || exma.fpu_dst[4]);  //(not FTRC: FPUL)
-//The divider (2026-12-05): FDIV, FSQRT and FSRRA run in a unit of their own (u_fdiv, sh4_fpu with DIVU), so that
-//the main unit's work goes on beside a division (17 clocks; a square root 30, FSRRA 47): the arithmetic behind one
+//The divider (2026-12-05): FDIV, FSQRT and FSRRA run in a unit of their own (u_fdiv, sh4_fdiv.sv), so that
+//the main unit's work goes on beside a division (17 clocks; a square root 30, FSRRA 47, then; 6, 5 and 11 now): the arithmetic behind one
 //held MA for all of it, and everything behind that. A division starts with both units free of a background result
 //(its operands may be the main unit's); an operation of the main unit, with no division running whose register it
 //reads or writes (div_cf: by register number, either bank; FIPR and FTRV wait for any).
@@ -4058,7 +4058,14 @@ sh4_fpu u_fpu (
     .res4   (fpu_res4),
     .t      (fpu_t)
 );
-sh4_fpu #(.DIVU(1'b1)) u_fdiv (
+//The divider is sh4_fdiv.sv since 2027-01-01: a table and multipliers, 6 clocks a division and 5 a root. The iterative
+//one (sh4_fpu with DIVU, 17 and 18) is the reference of its bench (sim/sh4/run_fdiv.sh). With SH4_FDIV_AB, a
+//simulation has both and takes either's results (sim/sh4/sh4_fdiv_ab.sv): a before and after from one saved state.
+`ifdef SH4_FDIV_AB
+sh4_fdiv_ab u_fdiv (
+`else
+sh4_fdiv u_fdiv (
+`endif
     .clk    (i_CLK),
     .rst    (!i_RST_n),
     .start  (div_go && !fpu_kill),
@@ -4067,20 +4074,10 @@ sh4_fpu #(.DIVU(1'b1)) u_fdiv (
     .op     (fpu_opc),
     .a      (fpu_a),
     .b      (fpu_b),
-    .c      (32'd0),
-    .byp_a  (1'b0),
-    .byp_b  (1'b0),
-    .byp_c  (1'b0),
-    .i      (32'd0),
     .rz     (fpu_rz),
-    .fvn    (128'd0),
-    .fvm    (128'd0),
-    .xmtrx  (512'd0),
     .busy   (div_busy),
     .done   (div_done),
-    .res    (div_res),
-    .res4   (),
-    .t      ()
+    .res    (div_res)
 );
 always_ff @(posedge i_CLK or negedge i_RST_n) begin
     if(!i_RST_n) begin

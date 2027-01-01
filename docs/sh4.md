@@ -56,7 +56,8 @@ FSCHG switches SZ for the 64-bit moves around the arithmetic, but the arithmetic
 
 The FPU's arithmetic for exactly that mode, iterative: FADD, FSUB, FMUL, FDIV, FSQRT, FMAC (rounded once), FLOAT,
 FTRC, FCMP/EQ, FCMP/GT. One normaliser and rounder serves them all; division and square root take a bit a clock.
-The CPU has two of it: the main unit, and a divider (`DIVU`) that does FDIV, FSQRT and FSRRA only, beside it.
+The CPU had two of it: the main unit, and a divider (`DIVU`) that did FDIV, FSQRT and FSRRA only, beside it. Since
+2027-01-01 the divider is another unit, `rtl/sh4/sh4_fdiv.sv` ("The divider from a table and multipliers", below).
 
 - **Checked** (`sim/sh4/run_fpu.sh`) against the PC's own SSE arithmetic in the same mode: round to nearest, DAZ,
   FTZ. FMAC is checked against a multiply-add in 128-bit floats, rounded once. Operands are mostly ordinary numbers
@@ -1000,6 +1001,27 @@ everything behind it: Knights of Valour 425k clocks (16% of its busy code), Dolp
 unit is then mostly dividing (FDIV: 251k, 151k, 37k, 26k), and the waiting op is mostly not the divide's reader (value
 waits on a divide's result: 13k, 8k, 6k, 0): a divider of its own beside the adder and multiplier would let them run.
 Demolish Fist's are spread over FSUB, FMUL, FTRV and FDIV.
+
+## The divider from a table and multipliers (2027-01-01)
+
+`rtl/sh4/sh4_fdiv.sv` replaces the iterative divider (`sh4_fpu` with `DIVU`, two bits a clock) in `int_pipe.sv`, with
+the same ports and, bit for bit, the same results. Clocks from `go` to `done`: FDIV 6 (17), FSQRT 5 (18), FSRRA 11 (34).
+
+- **How:** a table of 512 entries (`sh4_fdiv_tab.sv`, three block RAMs, made by `tools/sh4_fdiv/mktab.py`) gives a
+  quadratic for 1/a or for the root; two multipliers evaluate it, a third makes the quotient, and one more (one for the
+  division, one for the root) multiplies the result back. Five DSP blocks in all..
+- **Why it is exact:** the table leaves every 25-bit result less than one unit of its last bit from the exact value,
+  always. Multiplying back then says on which side the exact value is, and only the sign of a difference that is known
+  to be small is needed: one or two bits of the product and not a subtraction. That decides the rounding. The table's
+  bound is checked by `mktab.py` for each of the 2^23 divisors (it does not depend on the dividend) and 2^24 radicands,
+  with the unit's own integer arithmetic, so it is a proof and not a sample. The file's header has the argument.
+- **Checked:** `sim/sh4/run_fdiv.sh` (the unit against the old one and the PC), `sim/sh4/run_fdivcpu.sh` (the whole CPU
+  against itself with the old divider, random programs with interrupts). Results, size and gains: `docs/ESTADO.md`, "La
+  división y la raíz con tabla y multiplicadores".
+- **A before and after from one saved state:** `FDIV_AB=1 sim/dc/build.sh` builds the machine with both dividers
+  (`sim/sh4/sh4_fdiv_ab.sv`), and `dcsim --fdiv antes|nueva` says which one the CPU takes.
+
+`sh4_fpu.sv` keeps its `DIVU` build as the reference of those benches; the core no longer uses it.
 
 ## Speed work: a divider of its own (2026-12-05)
 

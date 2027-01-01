@@ -874,14 +874,114 @@ costaría:
 | La cola de guardado con dos líneas en camino (un `pref` no espera al anterior) | ~0,3 % | ~3 % | 150 a 250 ALM | medio |
 | `fipr` y `ftrv` más cortos (de 9 a 6 y de 12 a 9 relojes) | ~3 % | ~2 % | poco | alto: sus etapas ya se juntaron hasta donde da el reloj |
 | Sumas y restas en 3 relojes, sin encadenar | ~2,5 % | ~1 % | poco | medio: alinear y sumar en un reloj |
-| La división de 4 bits por reloj (de 17 a 10) | ~0,3 % | ~2 % | ~100 LUT | alto: el doble de profundo |
-| La raíz de 4 bits por reloj (de 17 a 10) | ~6 % | 0 | ~100 LUT | alto: el doble de profundo |
+| La división de 4 bits por reloj (de 17 a 10) (hecha de otra forma: la sección siguiente) | ~0,3 % | ~2 % | ~100 LUT | alto: el doble de profundo |
+| La raíz de 4 bits por reloj (de 17 a 10) (hecha de otra forma: la sección siguiente) | ~6 % | 0 | ~100 LUT | alto: el doble de profundo |
 
 Ninguna da mucho por sí sola en los dos juegos. La que más da en los dos es la FPU encadenada, pero no cabe sin quitar
 algo (lo elige el dueño; `docs/recortes.md`). Para comparar: subir la CPU a 90 MHz en el OSD da hasta un 22 % donde la
 CPU limita, sin espacio, pero ese reloj no está comprobado en los tiempos. Propuesta para el dueño; nada empezado.
 
 
+
+## La división y la raíz con tabla y multiplicadores (2027-01-01, rama `claude/fdiv-dsp`, sin compilar)
+
+**Por qué:** el dueño preguntó "¿como ganamos velocidad? ¿que nos inventamos?" y a la propuesta de hacer la división y la
+raíz con los multiplicadores (DSP) que sobran contestó "Sí, arranca" (2027-01-01). En la tabla de arriba las versiones de
+4 bits por reloj tenían riesgo alto por su profundidad; esta no repite pasos, así que no encadena restas.
+
+**El cambio** (`rtl/sh4/sh4_fdiv.sv`, con su tabla en `sh4_fdiv_tab.sv`; reemplaza en `int_pipe.sv` a la unidad `DIVU` de
+`sh4_fpu.sv`): una tabla de 512 entradas da una parábola para 1/a o para la raíz; dos multiplicadores la evalúan, otro
+hace el cociente, y otro multiplica el resultado de vuelta para saber de qué lado quedó y redondear exacto. El detalle y la
+razón de que sea exacto están en la cabecera del archivo y en `docs/sh4.md` ("The divider from a table and multipliers").
+
+| Operación | Relojes antes | Relojes ahora |
+|---|---|---|
+| `fdiv` | 17 | 6 |
+| `fsqrt` | 18 | 5 |
+| `fsrra` | 34 | 11 |
+
+(De `go` a `done`, medidos en el mismo banco. Aquí arriba la raíz figuraba con 17: son 18.)
+
+**Da lo mismo que antes, bit a bit:**
+- **La cota, demostrada:** `tools/sh4_fdiv/mktab.py` arma la tabla y comprueba, con la misma aritmética entera de la
+  unidad, cada uno de los 2^23 divisores (la cota no depende del dividendo) y de los 2^24 radicandos.
+- **La unidad** (`sim/sh4/run_fdiv.sh`), contra la anterior y contra el PC, al par y hacia cero: 184.556.104 divisiones (todos
+  los divisores, con cocientes pegados a 1, a 2, a un punto medio y a un número exacto, y al azar), 37.748.968 raíces y
+  37.748.968 `fsrra` (todas las mantisas de un exponente par y uno impar, todos los exponentes y los casos especiales).
+  Ninguna distinta del PC ni, en la parte que se comparó con ella, de la unidad anterior.
+- **Dentro de la CPU** (`sim/sh4/run_fdivcpu.sh`): 240 programas al azar de unas 3.000 instrucciones de la FPU, la mitad
+  divisiones y raíces, con unas 100.000 interrupciones en relojes al azar cuyo manejador también divide. Con la unidad
+  nueva y con la anterior quedan iguales todas las palabras guardadas y los registros del final. Tres errores puestos a propósito
+  (el aviso un reloj antes, un redondeo mal en uno de cada 64 divisores, sin cancelar) los detecta.
+- **En los juegos:** en las corridas con la división anterior, el banco compara además cada resultado de las dos: ninguno
+  distinto en Crazy Taxi (demostración y carrera) ni en Power Stone.
+- Las 122 pruebas de HS3, `run_cachetb.sh` (27 de 27), `run_divirq.sh` y `sim/dc/lint.sh` pasan. **Faltan las suites de sh4zam**
+  (rama `claude/sh4zam`): esta máquina no tiene la cadena `sh-elf` y armarla pide instalar fuentes. Hay que correrlas antes de
+  compilar, como se acordó.
+
+**Lo que gana, medido en el simulador** (la versión para medir con las dos divisiones dentro, desde los estados guardados de
+la raíz; "antes" es la v0.4, y repite exacta la cuenta de ayer, 6.346.506 instrucciones):
+
+| | Antes (v0.4) | Con la división y la raíz nuevas |
+|---|---|---|
+| Crazy Taxi, demostración, campos 2300 a 2310: instrucciones en los mismos 13,2 millones de relojes | 6.346.506 (IPC 0,480) | 7.335.936 (IPC 0,555, +15,6 %) |
+| Crazy Taxi, demostración, campos 2300 a 2460 (2,7 s): imágenes | 51 (19 por segundo) | 61 (23 por segundo, +20 %) |
+| Crazy Taxi, carrera, el taxi quieto, campos 2900 a 3000 (1,7 s): imágenes | 36 (22 por segundo) | 47 (28 por segundo, +31 %) |
+| Power Stone, primera pelea, campos 2300 a 2310: instrucciones | 7.607.910 | 7.930.183 (+4,2 %) |
+| Power Stone: trabajo de la CPU por imagen (fuera de su bucle de espera) | 26,7 ms | 25,8 ms (−3,5 %) |
+| Power Stone: imágenes por segundo | 30 | 30 |
+
+- Por segundo de la demostración: 19 y 20 imágenes antes, 25 y 20 ahora. La escena del mismo campo no es la misma en las
+  dos, porque el juego con la CPU más rápida va adelantado; por eso la cifra buena es la del tramo entero, y es una muestra
+  corta. La de la carrera compara la misma cámara quieta.
+- En Crazy Taxi gana más que lo calculado (un techo de ~6 % con la raíz en 10 relojes): la raíz baja a 5, y cuenta cada
+  una de las que pide la función de distancia.
+- Power Stone sigue en 30: para subir de ahí el dibujo y la CPU tienen que caber los dos en un campo (`docs/medir.md`).
+- El simulador lleva la CPU a 72 MHz y la placa a 73,6.
+
+**El espacio, estimado** (Yosys con las celdas del Cyclone V, las dos unidades solas; Quartus dirá):
+
+| | Unidad anterior | Unidad nueva | El core entero, contando el cambio |
+|---|---|---|---|
+| LUT (Yosys) | 556 | 387 | |
+| ALM | 588 en Quartus (v0.3, semilla 3) | ~250 a 400 (estimado) | unos 200 a 300 menos de los 40.392 |
+| DSP | 1 | 5 | 97 de 112 (hoy 93) |
+| Bloques de RAM (M10K) | 0 | 3 | 537 de 553 (hoy 534) |
+
+La anterior ocupaba en Quartus 904 ALUT y 491 registros, más que en Yosys. De los 319 registros de la nueva, unos 120
+quedan dentro de los propios bloques DSP.
+
+**Los tiempos, estimados** (`tools/timing/profundidad/retardos.py`, retardos típicos de los informes de este core, ajustados
+para que la ruta más larga de la unidad anterior dé 13 ns): la más larga de la nueva da 10,4 ns (de la tabla al primer
+multiplicador), contra 13,0 de la anterior y 13,58 de período. La unidad en sí tiene menos riesgo que la que reemplaza. El riesgo
+que queda es el de siempre: cambiar la lógica mueve la colocación de todo lo demás, y otra ruta puede pedir otra semilla.
+Hay que comprobar en el informe de síntesis que la tabla quedó en 3 M10K y la unidad en 5 DSP.
+
+**Recomendación:** compilarla. Da más que cualquiera de las mejoras de la tabla de arriba, ocupa menos que lo que hay hoy y
+su ruta más larga es más corta. Antes, las suites de sh4zam. El espacio que libera acercaría la FPU encadenada (200 a 400
+ALM), que no cabía. Compilar y unir a `main` lo decide el dueño.
+
+**Cómo se repite la medida:** `FDIV_AB=1 MEDIR=1 BDIR=obj_ab sim/dc/build.sh` en la rama `claude/medir-raiz` con este cambio encima,
+`sim/dc/tools/estado_viejo.py obj_m2 obj_ab __DOT__u_fdiv__DOT__=__DOT__u_fdiv__DOT__u_old__DOT__` para que lea los
+estados de ayer, `make -C obj_ab -f Vtb_dc_top.mk`, y `dcsim --restore cd_2300 --fields 220 --trace-pc 2300 2311 --fdiv
+antes` (o `nueva`). `--fields` cuenta desde el estado. Los estados, en la carpeta del proyecto (`sim-estados/`), nunca en git.
+
+## Idea para más adelante: más periféricos en el HPS (2027-01-01, del dueño)
+
+El dueño la dejó "como nota aparte, no para este intento si no es conveniente": usar el HPS (el ARM de la placa) para mandos,
+VMU, salidas de video, periféricos, módem, LAN y otros dispositivos, y dejar en la FPGA solo el SH-4, el AICA y los demás
+chips de la Dreamcast. Preguntó si el core se seguiría manejando desde el menú de MiSTer. **No es para ahora.** Lo que se le respondió:
+
+- **Sí se seguiría manejando desde el menú**, porque ese menú ya es un programa del HPS.
+- **En parte ya es así:** el HPS lee los mandos y los discos y guarda el VMU y la flash en la SD. La FPGA conserva los
+  registros que ve el juego, y esa parte no se puede mover.
+- **Lector, mandos, VMU, flash en la SD y reloj** ocupan unos 2.200 ALM, el 5 % del chip (ajuste de la v0.3, semilla 3:
+  `dc_gdrom` 1.155, `holly_maple` 461, `dc_vmu_sd` 222, `dc_flash_sd` 178, `dc_rtc` 83). Pasar más al HPS liberaría cerca de
+  la mitad: es una estimación, sin diseñar.
+- **Módem y LAN** son los mejores candidatos: el HPS pondría la red y la FPGA solo los registros del adaptador.
+- **El video se queda en la FPGA:** la salida RGB necesita tiempos exactos. El escalador y el HDMI ya no están en el core.
+- **Da espacio, no velocidad.** Lo grande es el SH-4 (13.000 ALM), el PowerVR (13.900) y el AICA (5.300), que no conviene
+  pasar al HPS. El espacio liberado podría servir para encadenar las sumas y los productos de la CPU.
 
 ## Pendiente al final: discos CDI (2026-12-25)
 
@@ -1258,6 +1358,10 @@ uno por uno y cómo volver atrás.
 
 ## Pruebas del repositorio
 
+- `sim/sh4/run_fdiv.sh [paso]`: la división y las raíces de `sh4_fdiv.sv` contra la unidad anterior y contra el PC, en
+  los dos redondeos (unos 3 minutos; con paso 16, 15 segundos), y la tabla contra la de `tools/sh4_fdiv/mktab.py`.
+- `sim/sh4/run_fdivcpu.sh [-n programas]`: la CPU entera con la división nueva contra ella misma con la anterior,
+  programas al azar de la FPU con interrupciones.
 - `sim/dc/lint.sh`: revisión de todo el core con Verilator.
 - `sim/dc/run_rtc.sh`: la conversión de la hora de MiSTer (`dc_rtc.sv`).
 - `sim/dc/run_flash_time.sh <flash>`: la antigua opción del OSD que ponía la hora en la flash (`dc_flash_time.sv`, fuera
