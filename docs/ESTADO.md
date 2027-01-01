@@ -635,6 +635,247 @@ semillas lo fallaban hasta por −0,493; aquí lo cumplen tres de las ocho semil
 del archivo que subió) y dijo, mientras la probaba: "va funcionando muy bien". Con ella se arma el release v0.3
 (`docs/release-v0.3.md`).
 
+## La raíz cuadrada de dos bits por reloj (2026-12-31, rama `claude/fsqrt`)
+
+**Por qué:** en la demostración de Crazy Taxi, medida en el simulador (rama `claude/medir`, `docs/medir.md`), la CPU
+frena el juego y la mitad de su tiempo va a una función de distancia con `fipr` y `fsqrt`; solo la espera de la raíz
+era el 21 % de los relojes. El dueño lo pidió el 2026-12-31 ("Sí, empiézala").
+
+**El cambio** (`rtl/sh4_fpu.sv`, `S_SQRT`, solo en la unidad de la división, `DIVU`): la raíz restauradora hacía un bit
+por reloj (27 relojes de cuenta); ahora hace dos pasos seguidos por reloj, como ya hacía la división, y el bit 27 solo
+en el último: 14 relojes de cuenta. Cada paso es el de antes, con el mismo resto y la misma raíz tras cada bit, así que
+el resultado no cambia. Relojes desde `go` hasta `done`: `fsqrt` de 30 a 17; `fsrra` (raíz y luego división) de 47 a
+34. `int_pipe.sv` espera el `done` de la unidad, así que no hay nada más que cambiar.
+
+**Prueba de igualdad** (`sim/sh4/run_fsqrt.sh`, `sim/sh4/tb_fsqrt.cpp`, unos 2 minutos): la unidad nueva contra la de
+antes (90e52a6) y contra `sqrtf` del PC en el modo de los juegos (ceros en vez de subnormales, redondeo al par; `fsrra`
+contra el `1.f / sqrtf(x)` de Flycast). Todas las mantisas de un exponente par y de uno impar (la raíz depende solo de
+la mantisa y de la paridad del exponente), todos los exponentes con 4096 mantisas y los dos signos, y los casos
+especiales (ceros, infinitos, NaN, subnormales, negativos): 18.874.385 `fsqrt` y 4.194.321 `fsrra`, ninguno distinto
+ni de la unidad de antes ni de la referencia. Desde `start`, 19 relojes (antes 32) y 35 (antes 48). `sim/dc/lint.sh`
+OK.
+
+**Espacio y profundidad** (Yosys, LUT de 6, la unidad con `DIVU`): de 829 a 857 LUT (+28; Yosys cuenta de más frente
+a Quartus, quizá 20 a 30 ALM), sin registros nuevos. El registro más profundo pasa a ser el de la raíz, 22 niveles
+(antes 14); el paso doble de la división, que ya está en la placa y cierra, mide 20 aislado de la misma forma
+(`divstep` 20, un paso de raíz 12, dos 22). Los dos van en el reloj de la CPU con dos restas encadenadas de 26 a 29
+bits, que en Quartus usan cadenas de acarreo; el riesgo para los tiempos es pequeño, pero solo la compilación lo dice
+(la semilla 5 de la v0.3 cerró por +0,253 ns en la CPU).
+
+**Lo que gana, medido en el simulador** (versión para medir con este cambio, desde los mismos estados guardados que
+antes, campo 2300; las primeras 18.792 instrucciones salen iguales y en el mismo orden, la nueva va adelantada en
+relojes). El simulador con el cambio no aceptaba esos estados porque Verilator los marca con una firma del modelo; como
+las únicas variables distintas son las provisionales del paso de la raíz (sin valor entre relojes), se le puso la lectura
+del estado del modelo de antes, con `rr` y `tt` leídas en `rr1` y `tt1`. Ese arreglo es solo de la carpeta de
+compilación, no del repo):
+
+| | Antes | Con la raíz nueva |
+|---|---|---|
+| Crazy Taxi, demostración, campos 2300 a 2310: instrucciones en los mismos 13,2 millones de relojes | 5.558.076 (IPC 0,421) | 6.346.506 (IPC 0,480, +14 %) |
+| Crazy Taxi, ventanas de 60 campos (2340 a 2520): imágenes por segundo | 18, 20 y 15 (53 en 3 s) | 19, 20 y 17 (56 en 3 s, +6 %) |
+| Crazy Taxi, cuatro ventanas de la CPU (2314 a 2488): IPC e instrucciones | 57, 53, 55, 52 (114.362.408) | 57, 55, 57, 55 (118.119.219, +3,3 %) |
+| Power Stone, primera pelea, campos 2300 a 2310: instrucciones en los mismos relojes | 7.596.636 | 7.607.910 (+0,15 %) |
+| Power Stone, imágenes por segundo (2340 a 2400) | 30 | 29 a 30 |
+
+Es decir: donde la demostración busca el punto más cercano la CPU rinde un 14 % más; en el resto, de 0 a 6 %; en 3 s
+de demostración, un 6 % más de imágenes (de 17,7 a 18,7 por segundo) y nada en Power Stone. Menos de lo estimado (cerca
+del 10 % en toda la demostración): la raíz solo pesa en algunas escenas, y el `fipr` y las cargas de la FPU que van
+antes siguen esperando igual.
+
+**Decisión del dueño (2026-12-31):** "Juntarla con la próxima": la rama queda lista y sin compilar hasta que haya otra
+mejora de la CPU para compilar las dos juntas. Sobre el espacio: la v0.3 (semilla 5) usa 40.205 ALM (96 %) pero 4.189
+de 4.191 LAB, así que hasta 20 a 30 ALM más pueden pedir que el Fitter apriete; solo la compilación lo dice.
+
+## Las sumas y restas de la FPU en 3 relojes (2026-12-31, rama `claude/fsqrt`, encima de la raíz)
+
+**No están en esta rama (`claude/fsqrt-raiz`):** compiladas con la raíz, su alineación en el primer reloj no cumplió
+los tiempos y el dueño eligió dejar solo la raíz (abajo, "La raíz y las sumas compiladas"). El cambio, sus pruebas y
+sus medidas siguen en la rama `claude/fsqrt` (8cc8722).
+
+**Por qué:** de la lista de abajo, el dueño eligió "Sumas más cortas" (2026-12-31), la que menos ocupa, para compilarla
+junto con la raíz de dos bits por reloj.
+
+**El cambio** (`rtl/sh4_fpu.sv`, unidad principal): `FADD` y `FSUB` alineaban el número menor en `S_ALIGN`, un reloj
+propio; ahora lo alinean en el primer reloj, a la vez que comparan cuál es mayor, con el mismo desplazamiento y el
+mismo bit pegajoso, y pasan directo a `S_ADD`. De `go` a `done`: 3 relojes en vez de 4 (desde `start`, 4 en vez de
+5). `FMAC` sigue alineando en `S_ALIGN`, después de su producto, y no cambia. `int_pipe.sv` espera el `done` de la
+unidad, no cuenta relojes, así que recibe el resultado un reloj antes sin cambiar nada (lo confirma el simulador del
+sistema: abajo).
+
+**Prueba de igualdad** (`sim/sh4/run_fadd.sh`, `sim/sh4/tb_fadd.cpp`): la unidad nueva contra la de 692db73 (la suma en
+4 relojes) en `FADD`, `FSUB`, `FMUL`, `FMAC`, `FLOAT`, `FTRC`, `FCMP/EQ` y `FCMP/GT`, empezadas por `start` y por
+`go`, al par y hacia cero, y `FADD` y `FSUB` también contra la suma SSE del PC en el mismo modo (ceros en vez de
+subnormales). Operandos cercanos entre sí, con todas las diferencias de exponente, opuestos casi iguales (la
+cancelación), muy chicos, muy grandes y especiales: 20 millones de sumas y 20 de restas por modo y 5 millones de cada
+una de las otras, ninguna distinta de antes ni de la referencia. `sim/dc/lint.sh` OK; `run_fsqrt.sh` sigue sin
+diferencias.
+
+**Espacio y profundidad** (Yosys, LUT de 6, la unidad principal con `sh4_fvec`): de 9.910 a 9.997 LUT (+87; en Quartus
+quizá 40 a 60 ALM), sin registros nuevos. El registro del número alineado (`ya`) pasa de 18 a 19 niveles; en el mismo
+reloj el producto (`rm`) mide 22 sin los DSP que Quartus usa para él. La ruta más larga de la unidad no cambia (la de
+`sh4_fvec`). Un solo alineador para la suma y `FMAC` salió más grande en Yosys (10.015) y se dejó en dos.
+
+**Lo que gana, medido en el simulador** (versión para medir con las dos mejoras, desde los mismos estados del campo
+2300; las instrucciones salen iguales y en el mismo orden hasta la primera interrupción):
+
+| | Antes | Con la raíz | Con la raíz y las sumas |
+|---|---|---|---|
+| Crazy Taxi, campos 2300 a 2310: instrucciones en 13,2 millones de relojes | 5.558.076 | 6.346.506 (+14,2 %) | 6.529.515 (+17,5 %) |
+| Crazy Taxi, cuatro ventanas de la CPU (2314 a 2488): instrucciones | 114.362.408 | 118.119.219 (+3,3 %) | 118.857.855 (+3,9 %) |
+| Crazy Taxi, imágenes en 3 s (2340 a 2520) | 53 (18, 20, 15) | 56 (19, 20, 17) | 56 (19, 20, 17) |
+| Power Stone, campos 2300 a 2310: instrucciones | 7.596.636 | 7.607.910 (+0,15 %) | 7.664.107 (+0,9 %) |
+| Power Stone, imágenes por segundo (2340 a 2400) | 30 | 29 a 30 | 30 |
+
+Las sumas añaden un 3 % de trabajo en la escena de las distancias de Crazy Taxi y menos del 1 % en el resto y en Power
+Stone: lo calculado (2,5 y 1 %). En 3 s de demostración no sale una imagen más que con la raíz sola. Las dos juntas,
+sin compilar: en Yosys unas 115 LUT más que la v0.3, con 4.189 de 4.191 LAB usados en su semilla 5.
+
+## La raíz y las sumas compiladas: no cumplen; queda solo la raíz (2026-12-31)
+
+**La compilación** (el dueño, `C:\dc-fsqrt`, rama `claude/fsqrt`, semilla 5; informes en la carpeta del proyecto,
+`quartus-2026-12-31-fsqrt/`, con las rutas de `tools\timing\rutas.tcl`): coloca, pero no cumple. CPU −0,582 ns (TNS
+−1,856), sistema −0,286 (TNS −0,880); los otros relojes y el hold cumplen. 41.113 de 41.910 ALM (98 %), 38.757
+registros, 534 de 553 bloques de RAM, 93 de 112 DSP.
+
+**Las rutas que fallan:**
+- CPU, 7 registros de destino. Cinco son de las sumas cortas: de `u_fpu|res[9]` a `u_fpu|ya[25]`, `ya[28]`, `ya[33]`,
+  `ya[0]` y `ya[12]`, de −0,291 a −0,071 ns (el resultado anterior por el desvío de `a_x`/`b_x`, la comparación de
+  magnitudes y el desplazamiento: la alineación que las sumas pusieron en el primer reloj). Suman −0,923 del TNS. Los
+  otros dos son lógica anterior: `fwd_lane_a[0]` a `r_t_agu` (−0,582) y a `r_t` (−0,351), con tramos de cableado de
+  hasta 1,9 ns: colocación.
+- Sistema, 7 registros, todos lógica anterior: `aw2d_core` `wx` a `cur[0][21..26]` y `cur[5][26]` (la peor −0,286) y
+  `aw2d_lb` `pk[2]` a `lui_r[4]` (−0,040), con registros duplicados por el Fitter (`~DUPLICATE`).
+- La raíz (`S_SQRT`, `u_fdiv`) no sale en ninguna ruta negativa.
+
+**El espacio:** Yosys daba unas 115 LUT más que la v0.3 y el ajuste subió unos 900 ALM (de 40.205 en la semilla 3 de
+la v0.3 a 41.113). La diferencia es casi toda del Fitter, no de la lógica: con tiempos negativos reparte la lógica en
+más ALM a medio llenar y duplica registros para acortar caminos (los `~DUPLICATE` de las rutas), y ya antes la cuenta se
+movió unos 900 ALM con cambios pequeños de lógica (41.080 en la v0.2, 40.205 en la v0.3). El resumen no separa las dos cosas; el informe completo del Fitter (`Dreamcast.fit.rpt`, la tabla de uso
+de recursos) sí.
+
+**Decisión del dueño (2026-12-31):** "Solo la raíz". Motivo: las sumas son la causa de 5 de los 7 registros de la CPU
+que fallan y dan menos del 1 % de más; la raíz no aparece en las rutas y es la que da el 6 % en Crazy Taxi. Para eso,
+la rama `claude/fsqrt-raiz` (desde `claude/fsqrt`): `rtl/sh4_fpu.sv` es el de 692db73 (la raíz de dos bits por
+reloj sobre la v0.3, sin las sumas); el resto del RTL es el de la v0.3. Comprobada: `sim/sh4/run_fsqrt.sh` (18.874.385
+`fsqrt` y 4.194.321 `fsrra`, ninguno distinto de la unidad de antes ni de `sqrtf`), `sim/dc/lint.sh` OK, y el sistema
+completo en el simulador con este mismo RTL (Crazy Taxi y Power Stone desde sus estados guardados, arriba). Las pruebas
+de sh4zam (`claude/sh4zam`) no se repitieron aquí, porque esta máquina no tiene la cadena `sh-elf` con
+`-m4-single-only`; las dos unidades de la FPU de esta rama ya pasaron por ellas: la principal es la de la v0.3, la de
+la división la de `claude/fsqrt`, y las dos pasaron sin errores.
+
+**Para compilarla** (una semilla primero; la 5, la que cerró la v0.3, porque fuera de la división el diseño es el de la
+v0.3, unas 28 LUT más, y es la que más probabilidad tiene de colocarse parecido):
+
+1. `git clone -b claude/fsqrt-raiz https://github.com/K470r/DreamCast-MiSTer C:\dc-raiz`
+2. `cd /d C:\dc-raiz`
+3. `tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 5`
+
+Subir `output_files\semillas.txt` y `output_files\semilla_5\Dreamcast.fit.summary`. No instalarla antes de revisar
+los tiempos. Si no cumple, las rutas (`tools\timing\rutas.tcl`) dicen si es la raíz o la colocación; la salida sería
+otra semilla.
+
+**La compilación (2026-12-31, el dueño, `C:\dc-raiz`, rama `claude/fsqrt-raiz` en 6cdde9a, semilla 5): cumple todos
+los tiempos.** Setup: sistema +0,077 ns, CPU +0,247; los demás relojes en positivo y TNS 0. Hold: el peor +0,128
+(sistema), CPU +0,296. Ajuste: 40.392 de 41.910 ALM (96 %), 38.730 registros, 534 de 553 bloques de RAM, 93 de 112
+DSP, unos 190 ALM más que la semilla 3 de la v0.3 (40.205). Informes en la carpeta del proyecto,
+`quartus-2026-12-31-raiz/` (`semillas.txt`, `Dreamcast.fit.summary`). Se instala como `Dreamcast_raiz_20261231.rbf`
+junto a la v0.3, para probarla en la placa (Crazy Taxi a 73,6 MHz: imagen, guardado y fluidez). Falta esa prueba;
+después, unirla a `main` y el lanzamiento, si el dueño lo pide.
+
+Para instalarla (la SD en la unidad `F:`):
+
+```
+copy /y C:\dc-raiz\output_files\semilla_5\Dreamcast.rbf F:\_Console\Dreamcast_raiz_20261231.rbf
+```
+
+**En la placa (2026-12-31, el dueño, Crazy Taxi a 73,6 MHz):** "Se nota un poquitín mas de fluidez que en la 0.3";
+la música de la intro "va un poco mejor"; la partida guardada en el VMU "sigue ahí luego de reiniciar"; y "Los fallos
+gráficos son los mismos entre las dos (algunos coches se hacen como invisibles)". Detalle en `docs/compatibilidad.md`.
+Después precisó que fue en la partida, al acercarse demasiado a otro taxi, que se vio medio transparente, y que puede ser
+un efecto del juego; pidió no perseguirlo hasta mandar una foto o video. Lo descartado hasta entonces, en
+`docs/compatibilidad.md`.
+Queda por decidir si sale como v0.4.
+
+**Sale como v0.4 (2027-01-01).** El dueño: "Sí, prepara la v0.4". Es esta compilación (6cdde9a, semilla 5), con el
+nombre `Dreamcast_20270101.rbf` (la v0.3 ya usa el 20261231). El release, sus archivos, la instalación y cómo
+publicarlo: `docs/release-v0.4.md`; el README pasa a la v0.4. El `rtl/` no cambia frente a lo compilado; los commits
+que siguen a 6cdde9a en la rama son solo documentación. El paquete se arma en la carpeta del proyecto
+(`entregas/release-v0.4/` y su zip), fuera de git.
+El `.rbf` que subió el dueño (`C:\dc-raiz\output_files\semilla_5\Dreamcast.rbf`, 4.622.196 bytes): SHA-256
+4dad13b45bc98be72e163765791e57b25465965dc5068415676acd75d3944158, comprobada tras copiarlo al paquete.
+
+## Cuánto pesan FSCA y FSRRA en los juegos (2026-12-31)
+
+**Por qué:** las pruebas de sh4zam (rama `claude/sh4zam`, `docs/sh4zam.md`) vieron que FSCA (seno y coseno) y FSRRA
+(raíz inversa) son las cuentas más lentas de la FPU (40 y 36 relojes con la raíz nueva) y que no salen idénticas al
+chip; calcularlas con las multiplicadoras de `sh4_fvec` las dejaría iguales al chip en unos 20 y 17 relojes (estimado,
+sin construir). El dueño pidió medir antes cuánto pesan ("Mide cuánto pesan", 2026-12-31).
+
+**Cómo:** registros de la CPU de 10 u 11 campos del simulador con la raíz y las sumas nuevas (`claude/fsqrt`), desde
+los estados guardados, en cinco escenas, y `tools/perfil/pesa.py`, que cuenta cada instrucción, su propia espera y la de
+la instrucción que lee su resultado (con `tools/perfil/causa.py`). En Power Stone sin su bucle de espera de la imagen.
+
+| Escena (campos) | FSCA: veces | FSRRA: veces | FSCA: % de los relojes | FSRRA: % de los relojes |
+|---|---|---|---|---|
+| Crazy Taxi, demostración (2300 a 2310) | 2.018 | 318 | 0,52 | 0,15 |
+| Crazy Taxi, demostración (2440 a 2449) | 5.738 | 890 | 1,67 | 0,44 |
+| Crazy Taxi, carrera, el taxi quieto (2901 a 2911) | 3.510 | 900 | 0,95 | 0,43 |
+| Power Stone, primera pelea (2300 a 2310) | 5.736 | 0 | 1,86 | 0 |
+| Power Stone, primera pelea (2380 a 2389) | 6.432 | 0 | 2,26 | 0 |
+
+Por imagen: FSCA de unas 550 a 1.700 veces en Crazy Taxi y de 1.000 a 1.300 en Power Stone; FSRRA de 90 a 270 en Crazy
+Taxi y ninguna en Power Stone. Cada FSCA espera unos 35 relojes entre ella y quien usa su resultado.
+
+**Lo que se ganaría con 20 y 17 relojes** (un techo: los 20 relojes de menos por FSCA y 19 por FSRRA, todos
+ahorrados): en Crazy Taxi del 0,35 % al 1,1 % del tiempo de la CPU según la escena; en Power Stone del 1,1 % al
+1,3 %. En Power Stone no sube las imágenes por sí solo (la CPU y el dibujo siguen sin caber en un campo); en Crazy
+Taxi, menos que las sumas cortas.
+
+**El espacio, estimado:** libera `fsca_unit.sv` (162 ALM, su tabla de 1.024 entradas y la interpolación). Costaría la
+tabla de coeficientes (51 palabras, unos 20 a 50 ALM como lógica, o un bloque de RAM), el control de los 3 o 4 pasos y
+los selectores que llevan sus operandos a las entradas de `sh4_fvec`, de 128 bits cada una (unos 100 a 200 ALM). El
+saldo va de unos 40 ALM libres a unos 90 de más: no está claro que libere sitio. Además pondría lógica nueva en las
+entradas de `sh4_fvec`, cuyas etapas ya están juntas hasta donde da el reloj.
+
+**Recomendación:** no hacerlo ahora por velocidad, porque pesa poco. Lo que sí daría es exactitud: FSCA y FSRRA iguales
+al chip. Queda como mejora de fidelidad para más adelante, si un juego muestra la diferencia.
+
+## La próxima mejora de la CPU: dónde espera todavía (2026-12-31)
+
+Con los registros de 11 campos del simulador (Crazy Taxi en su demostración con la raíz nueva, campos 2300 a 2310;
+Power Stone en la primera pelea, sin su bucle de espera de la imagen) y `tools/perfil/causa.py`, que reparte la espera
+de cada instrucción según quién la hace esperar: el resultado de una operación de la FPU que ella lee (dato), la FPU
+todavía ocupada con la anterior (unidad) u otra cosa; `tools/perfil/cargas.py` reparte las de memoria por tamaño.
+
+| Espera, en % de todos los relojes | Crazy Taxi | Power Stone |
+|---|---|---|
+| el resultado de `fsqrt` (ya con la raíz nueva) | 14,0 | 0 |
+| el resultado de `fipr` y `ftrv` | 9,6 | 4,8 (y 1,9 de `ftrv` tras otro `ftrv`) |
+| sumas, restas, productos y `fmac`: su resultado | 6,4 | 4,0 |
+| sumas y restas: la FPU ocupada con la anterior | 4,4 | 1,0 |
+| `fdiv`: su resultado y la división ocupada | 0,5 | 4,5 |
+| memoria: cargas | 4,4 | 8,7 (4,0 de esperas de 30 relojes o más: lecturas a la DDR3) |
+| memoria: guardados | 0,8 | 4,0 |
+| `pref` a la cola de guardado | 0,4 | 4,7 (3,5 de esperas de 30 relojes o más) |
+
+Lo que podría dar cada mejora, calculado sobre esos registros (un techo, sin construirla ni simularla), y lo que
+costaría:
+
+| Mejora | Crazy Taxi | Power Stone | Espacio, estimado | Riesgo para los tiempos |
+|---|---|---|---|---|
+| Sumas, restas y productos de la FPU encadenados (una nueva cada reloj, resultado en 3) | ~6 % | ~2 % | 200 a 400 ALM | medio-alto: la FPU y el control de resultados en `int_pipe` |
+| La cola de guardado con dos líneas en camino (un `pref` no espera al anterior) | ~0,3 % | ~3 % | 150 a 250 ALM | medio |
+| `fipr` y `ftrv` más cortos (de 9 a 6 y de 12 a 9 relojes) | ~3 % | ~2 % | poco | alto: sus etapas ya se juntaron hasta donde da el reloj |
+| Sumas y restas en 3 relojes, sin encadenar | ~2,5 % | ~1 % | poco | medio: alinear y sumar en un reloj |
+| La división de 4 bits por reloj (de 17 a 10) | ~0,3 % | ~2 % | ~100 LUT | alto: el doble de profundo |
+| La raíz de 4 bits por reloj (de 17 a 10) | ~6 % | 0 | ~100 LUT | alto: el doble de profundo |
+
+Ninguna da mucho por sí sola en los dos juegos. La que más da en los dos es la FPU encadenada, pero no cabe sin quitar
+algo (lo elige el dueño; `docs/recortes.md`). Para comparar: subir la CPU a 90 MHz en el OSD da hasta un 22 % donde la
+CPU limita, sin espacio, pero ese reloj no está comprobado en los tiempos. Propuesta para el dueño; nada empezado.
+
+
+
 ## Pendiente al final: discos CDI (2026-12-25)
 
 El dueño quiere soporte de discos CDI, después de todo lo demás. Lo que haría falta (`hps/dc_disc.cpp` hoy arma un CD

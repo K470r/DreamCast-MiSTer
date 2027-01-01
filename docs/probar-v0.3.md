@@ -45,24 +45,24 @@ Se puede usar en la placa si en `semillas.txt` todas las holguras de la semilla 
 
 ## Instalar
 
-Como en `docs/instalar.md`, con estos cambios (la SD como la unidad `E:`):
+Como en `docs/instalar.md`, con estos cambios (la SD como la unidad `F:`):
 
 1. El `.rbf` nuevo en lugar del de la v0.1. MiSTer muestra en su menú la fecha que lleva el nombre del archivo
    (`_AAAAMMDD`), así que el `.rbf` va con la fecha del día en que se compiló; en el ejemplo, 20261230. Primero se quitan los `.rbf` de Dreamcast que haya (si no hay
    alguno, Windows dice que no lo encuentra y no pasa nada), para que no salgan dos en el menú:
 
    ```
-   del E:\_Console\Dreamcast.rbf
+   del F:\_Console\Dreamcast.rbf
    ```
 
    ```
-   del E:\_Console\Dreamcast_2*.rbf
+   del F:\_Console\Dreamcast_2*.rbf
    ```
 
    Y luego el nuevo:
 
    ```
-   copy /y C:\dc-v03\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261230.rbf
+   copy /y C:\dc-v03\output_files\semilla_3\Dreamcast.rbf F:\_Console\Dreamcast_20261230.rbf
    ```
 
 2. El VMU vacío y formateado, `dreamcast-fpga/vmu/boot2.vhd` de la carpeta del proyecto (SHA-256
@@ -70,13 +70,13 @@ Como en `docs/instalar.md`, con estos cambios (la SD como la unidad `E:`):
    primera vez: después ese archivo es la tarjeta de memoria y guarda las partidas.
 
    ```
-   copy %USERPROFILE%\Downloads\boot2.vhd E:\games\Dreamcast\boot2.vhd
+   copy %USERPROFILE%\Downloads\boot2.vhd F:\games\Dreamcast\boot2.vhd
    ```
 
 3. Comprobar su suma, solo la primera vez:
 
    ```
-   certutil -hashfile E:\games\Dreamcast\boot2.vhd SHA256
+   certutil -hashfile F:\games\Dreamcast\boot2.vhd SHA256
    ```
 
 ## Qué probar en la placa
@@ -102,11 +102,11 @@ Pendiente del VMU: su pantalla (los juegos le mandan la imagen, no se muestra) y
 Quitar el `.rbf` nuevo y poner otra vez el de la v0.1 (con la fecha de su compilación, 2026-12-25):
 
 ```
-del E:\_Console\Dreamcast_2*.rbf
+del F:\_Console\Dreamcast_2*.rbf
 ```
 
 ```
-copy /y C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261225.rbf
+copy /y C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf F:\_Console\Dreamcast_20261225.rbf
 ```
 
 `boot2.vhd` puede quedarse: la v0.1 no lo usa.
@@ -161,19 +161,19 @@ de Dreamcast que haya (si no hay alguno, Windows dice que no lo encuentra y no p
 1. El de la v0.1, si quedó:
 
    ```
-   del E:\_Console\Dreamcast.rbf
+   del F:\_Console\Dreamcast.rbf
    ```
 
 2. Los fechados, como el de la semilla 2:
 
    ```
-   del E:\_Console\Dreamcast_2*.rbf
+   del F:\_Console\Dreamcast_2*.rbf
    ```
 
 3. La semilla 5, con la fecha en el nombre:
 
    ```
-   copy /y C:\dc-v03t\output_files\semilla_5\Dreamcast.rbf E:\_Console\Dreamcast_20261231.rbf
+   copy /y C:\dc-v03t\output_files\semilla_5\Dreamcast.rbf F:\_Console\Dreamcast_20261231.rbf
    ```
 
 `boot2.vhd` (el VMU) y lo demás de la SD se quedan como están: hace lo mismo que la semilla 2 (los tres arreglos de esta rama son lógica equivalente, `docs/ESTADO.md`).

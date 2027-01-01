@@ -3,9 +3,9 @@
 [Español](#sega-dreamcast-para-mister) · [English](#sega-dreamcast-for-mister)
 
 > **En desarrollo, se aceptan manos.** Este core arranca la BIOS real de la Dreamcast y juegos comerciales desde
-> discos GDI y CHD en un MiSTer (DE10-Nano). La versión publicada es la **v0.3** (2026-12-31, versión de prueba): trae
-> el VMU con las partidas guardadas en la SD y el arranque desde el menú de la BIOS. Los juegos 3D todavía van más
-> lentos que en la consola. Todo el trabajo, las decisiones y las pruebas están en [`docs/ESTADO.md`](docs/ESTADO.md).
+> discos GDI y CHD en un MiSTer (DE10-Nano). La versión publicada es la **v0.4** (2027-01-01, versión de prueba): la v0.3
+> (el VMU con las partidas guardadas en la SD y el arranque desde el menú de la BIOS) con una raíz cuadrada más rápida
+> en la CPU. Los juegos 3D todavía van más lentos que en la consola. Todo el trabajo, las decisiones y las pruebas están en [`docs/ESTADO.md`](docs/ESTADO.md).
 
 **No hay BIOS, flash ni juegos en este repositorio, y no se van a agregar.** Cada quien usa su propio volcado de la
 BIOS (`dc_boot.bin`, 2 MB) y de la flash (`dc_flash.bin`, 128 KB) y sus propios discos.
@@ -20,6 +20,8 @@ BIOS (`dc_boot.bin`, 2 MB) y de la flash (`dc_flash.bin`, 128 KB) y sus propios 
   como en la consola, o con "Reset". El VMU del mando A guarda las partidas en la SD (`games/Dreamcast/boot2.vhd`), y
   siguen ahí al volver a cargar el core. La pantalla de licencia de SEGA sale con su color (comprobado en el
   simulador; en la placa no se anotó).
+- **Desde la v0.4:** la raíz cuadrada de la FPU en 17 relojes en vez de 30 (el mismo resultado). En la placa, Crazy Taxi
+  va "un poquitín" más fluido que en la v0.3 (el dueño).
 - Salida de video directa (DV1) o analógica a un CRT de 15 kHz (RGB por SCART probado).
 
 **Juegos probados en la placa**, con la velocidad a ojo del dueño (no medida), con la CPU a 73,6 MHz:
@@ -29,12 +31,12 @@ BIOS (`dc_boot.bin`, 2 MB) y de la flash (`dc_flash.bin`, 128 KB) y sus propios 
 | Yukawa Treasure Hunt (GDI) | sí, desde la v0.1 | |
 | Power Stone | sí | cerca del 80 % |
 | Marvel vs. Capcom 2 | sí | la demostración cerca del 90 %; la selección de personajes muy lenta |
-| Crazy Taxi | sí; guarda en el VMU (v0.3) | el juego cerca del 50 %; los menús casi normales |
+| Crazy Taxi | sí; guarda en el VMU (v0.3) | el juego cerca del 50 %; los menús casi normales; algo más fluido con la v0.4 |
 | Virtua Tennis | sí | el juego cerca del 60 %; con la CPU a 90 MHz algo mejor, a 115,7 se rompen los gráficos |
 
-Más detalle en [`docs/compatibilidad.md`](docs/compatibilidad.md).
+En Crazy Taxi, un coche puede verse medio transparente al acercarse mucho; falta confirmar si es un efecto del juego. Más detalle en [`docs/compatibilidad.md`](docs/compatibilidad.md).
 
-## Por qué va lento (medido en el simulador)
+## Por qué va lento (medido en el simulador y en la placa)
 
 En el simulador de la máquina entera, con una versión que cuenta dónde se va el tiempo (rama `claude/medir`,
 [`docs/medir.md`](https://github.com/K470r/DreamCast-MiSTer/blob/claude/medir/docs/medir.md)), la primera pelea de
@@ -43,6 +45,9 @@ un campo (16,7 ms). La CPU trabaja unos 26 ms por imagen, y casi la mitad de ese
 sobre todo en el bucle que transforma los vértices. El renderizador tarda unos 20 ms en dibujarla. Para llegar a 60
 harían falta las dos cosas: una CPU un 55 % más rápida y un renderizador un 20 % más rápido.
 
+En la placa, con esa misma versión, la demostración de Crazy Taxi sale a unas 22 imágenes por segundo y el renderizador
+está ocupado la mitad del tiempo: ahí lo que frena es la CPU.
+
 El SH-4 de la consola va a 200 MHz y hace hasta dos instrucciones por reloj. El de este core va a 73,6 MHz (el OSD
 deja subirlo a 90, 101 o 115,7 MHz, sin comprobar) y hace una o menos.
 
@@ -50,7 +55,7 @@ deja subirlo a 90, 101 o 115,7 MHz, sin comprobar) y hace una o menos.
 
 - La velocidad de los juegos 3D (arriba).
 - La FPGA va casi llena (96 % de los ALM) y los tiempos dependen de la semilla del Fitter: la v0.3 cumplió con la
-  semilla 5 de 8. Para que cupiera se quitaron la medida de video del menú de MiSTer (`MISTER_NO_VIDEO_CALC`) y la
+  semilla 5 de 8, y la v0.4 con la semilla 5, la primera que se probó. Para que cupiera se quitaron la medida de video del menú de MiSTer (`MISTER_NO_VIDEO_CALC`) y la
   opción "MiSTer time to flash".
 - Sin escalador HDMI ni 31 kHz por ahora. El icono del mando se ve raro en el menú.
 - El SH-4 no tiene FPU de doble precisión, y hay un desvío de color frente a Flycast. Juegos que necesiten video YUV,
@@ -81,7 +86,7 @@ Nada de esto va en el release ni en el repositorio: la BIOS y la flash salen de 
 
 ## Instalar, compilar
 
-- Instalar el release en el MiSTer y volver atrás: [`docs/release-v0.3.md`](docs/release-v0.3.md).
+- Instalar el release en el MiSTer y volver atrás: [`docs/release-v0.4.md`](docs/release-v0.4.md).
 - Compilar: Quartus Prime Lite **17.0.2** (la versión del marco de MiSTer). Abrir `Dreamcast.qpf` y compilar, o probar
   varias semillas del Fitter con `tools\timing\semillas.bat` (Windows). El diseño está al límite: `docs/ESTADO.md`
   dice qué semilla cumplió en cada versión.
@@ -125,8 +130,9 @@ GPL-3.0, igual que los cores de los que parte (ver `LICENSE`). El SH-4 derivado 
 # Sega Dreamcast for MiSTer
 
 > **Work in progress, help welcome.** This core boots the real Dreamcast BIOS and commercial games from GDI and CHD
-> disc images on a MiSTer (DE10-Nano). The published version is **v0.3** (2026-12-31, test release): it brings the VMU
-> with saves kept on the SD card and starting games from the BIOS menu. 3D games still run slower than on the console.
+> disc images on a MiSTer (DE10-Nano). The published version is **v0.4** (2027-01-01, test release): v0.3 (the VMU
+> with saves kept on the SD card and starting games from the BIOS menu) with a faster square root in the CPU. 3D games
+> still run slower than on the console.
 > All the work, the decisions and the tests are in [`docs/ESTADO.md`](docs/ESTADO.md) (in Spanish).
 
 **There are no BIOS, flash or game files in this repository, and none will be added.** Everyone uses their own dump of
@@ -142,6 +148,8 @@ the BIOS (`dc_boot.bin`, 2 MB) and of the flash (`dc_flash.bin`, 128 KB) and the
   console, or with "Reset". Pad A's VMU saves games to the SD card (`games/Dreamcast/boot2.vhd`), and they are still
   there after loading the core again. The SEGA license screen shows in colour (checked in the simulator; not noted on
   hardware).
+- **Since v0.4:** the FPU's square root takes 17 clocks instead of 30 (same result). On hardware, Crazy Taxi runs "a
+  tiny bit" smoother than on v0.3 (the owner).
 - Direct video output (DV1) or analog output to a 15 kHz CRT (RGB over SCART tested).
 
 **Games tested on hardware**, with the speed as the owner sees it (not measured), with the CPU at 73.6 MHz:
@@ -151,12 +159,12 @@ the BIOS (`dc_boot.bin`, 2 MB) and of the flash (`dc_flash.bin`, 128 KB) and the
 | Yukawa Treasure Hunt (GDI) | yes, since v0.1 | |
 | Power Stone | yes | about 80 % |
 | Marvel vs. Capcom 2 | yes | the demo about 90 %; the character select very slow |
-| Crazy Taxi | yes; saves to the VMU (v0.3) | the game about 50 %; the menus almost normal |
+| Crazy Taxi | yes; saves to the VMU (v0.3) | the game about 50 %; the menus almost normal; somewhat smoother with v0.4 |
 | Virtua Tennis | yes | the game about 60 %; with the CPU at 90 MHz somewhat better, at 115.7 the graphics break |
 
-More detail in [`docs/compatibilidad.md`](docs/compatibilidad.md) (in Spanish).
+In Crazy Taxi, a car can look half transparent when you get very close; it is not yet confirmed whether this is a game effect. More detail in [`docs/compatibilidad.md`](docs/compatibilidad.md) (in Spanish).
 
-## Why it is slow (measured in the simulator)
+## Why it is slow (measured in the simulator and on hardware)
 
 In the full-machine simulator, with a build that counts where the time goes (branch `claude/medir`,
 [`docs/medir.md`](https://github.com/K470r/DreamCast-MiSTer/blob/claude/medir/docs/medir.md)), Power Stone's first
@@ -165,13 +173,17 @@ one field (16.7 ms). The CPU works about 26 ms per picture, and almost half of t
 FPU, mostly in the loop that transforms the vertices. The renderer takes about 20 ms to draw it. Reaching 60 would need
 both: a CPU 55 % faster and a renderer 20 % faster.
 
+On hardware, with that same build, Crazy Taxi's demo runs at about 22 pictures a second and the renderer is busy half
+the time: there, the CPU is what holds it back.
+
 The console's SH-4 runs at 200 MHz and does up to two instructions per clock. This core's runs at 73.6 MHz (the OSD
 lets you raise it to 90, 101 or 115.7 MHz, not verified) and does one or fewer.
 
 ## What is missing or broken
 
 - The speed of 3D games (above).
-- The FPGA is almost full (96 % of the ALMs) and timing depends on the Fitter seed: v0.3 met timing with seed 5 of 8.
+- The FPGA is almost full (96 % of the ALMs) and timing depends on the Fitter seed: v0.3 met timing with seed 5 of 8, and v0.4
+  with seed 5, the first one tried.
   To make it fit, the video measurement for the MiSTer menu (`MISTER_NO_VIDEO_CALC`) and the "MiSTer time to flash"
   option were taken out.
 - No HDMI scaler or 31 kHz for now. The controller icon looks odd in the menu.
@@ -203,7 +215,7 @@ None of this is in the release or the repository: the BIOS and the flash come fr
 
 ## Install, build
 
-- Installing the release on the MiSTer and going back: [`docs/release-v0.3.md`](docs/release-v0.3.md) (in Spanish).
+- Installing the release on the MiSTer and going back: [`docs/release-v0.4.md`](docs/release-v0.4.md) (in Spanish).
 - Building: Quartus Prime Lite **17.0.2** (the version of the MiSTer framework). Open `Dreamcast.qpf` and compile, or
   try several Fitter seeds with `tools\timing\semillas.bat` (Windows). The design is at the limit: `docs/ESTADO.md`
   says which seed met timing in each version.

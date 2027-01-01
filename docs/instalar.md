@@ -19,7 +19,7 @@ Windows, en orden. Está escrita para la versión que cupo y cumplió los tiempo
 - La BIOS y la flash que ya están en la SD: `games/Dreamcast/boot0.rom`, `boot1.rom` y `boot1.vhd`.
 - El disco de prueba: el zip de Yukawa Treasure Hunt (`disc.gdi` y cuatro pistas). Ni la BIOS ni el disco van a git.
 
-En los pasos la SD del MiSTer es la unidad `E:` del PC. Si Windows le dio otra letra, se cambia la `E` en cada comando.
+En los pasos la SD del MiSTer es la unidad `F:` del PC (la del dueño desde el 2026-12-31; antes era `E:`). Si Windows le dio otra letra, se cambia la `F` en cada comando.
 Se supone que el programa MiSTer y el zip están en la carpeta Descargas.
 
 ## Instalar
@@ -34,27 +34,27 @@ Se supone que el programa MiSTer y el zip están en la carpeta Descargas.
 3. Guardar en la SD una copia del programa MiSTer oficial (la que sirve para volver):
 
    ```
-   copy E:\MiSTer E:\MiSTer.oficial
+   copy F:\MiSTer F:\MiSTer.oficial
    ```
 
 4. Pasar el `.rbf` de Dreamcast que hay ahora (el de 8bf4eea, el que funciona) a la carpeta de respaldo. Si está en otra
    carpeta de la SD que `_Console`, se usa esa:
 
    ```
-   move E:\_Console\Dreamcast*.rbf C:\respaldo-mister\
+   move F:\_Console\Dreamcast*.rbf C:\respaldo-mister\
    ```
 
 5. Poner el programa MiSTer nuevo:
 
    ```
-   copy /y %USERPROFILE%\Downloads\MiSTer E:\MiSTer
+   copy /y %USERPROFILE%\Downloads\MiSTer F:\MiSTer
    ```
 
 6. Comprobar su suma. Tiene que dar `d9c60e9161b9f43ab8c41a7f0b655ddf39b836e5f38bfa7fdae18f826d953417`; si da otra,
    volver a copiarlo:
 
    ```
-   certutil -hashfile E:\MiSTer SHA256
+   certutil -hashfile F:\MiSTer SHA256
    ```
 
 7. Poner el `.rbf` nuevo, el de la semilla 3:
@@ -64,31 +64,31 @@ Se supone que el programa MiSTer y el zip están en la carpeta Descargas.
    con su fecha (los pasos están en la guía de cada versión, `docs/probar-v0.3.md`).
 
    ```
-   copy C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_20261225.rbf
+   copy C:\dc-recorte\output_files\semilla_3\Dreamcast.rbf F:\_Console\Dreamcast_20261225.rbf
    ```
 
 8. Ver que la BIOS sigue en su lugar. Tienen que salir `boot0.rom`, `boot1.rom` y `boot1.vhd`:
 
    ```
-   dir E:\games\Dreamcast
+   dir F:\games\Dreamcast
    ```
 
 9. Crear la carpeta del disco:
 
    ```
-   mkdir E:\games\Dreamcast\Yukawa
+   mkdir F:\games\Dreamcast\Yukawa
    ```
 
 10. Sacar el disco del zip en esa carpeta:
 
     ```
-    tar -xf "%USERPROFILE%\Downloads\Yukawa_Treasure_Hunt_Max_VMU_Score_English_v1.0.zip" -C E:\games\Dreamcast\Yukawa
+    tar -xf "%USERPROFILE%\Downloads\Yukawa_Treasure_Hunt_Max_VMU_Score_English_v1.0.zip" -C F:\games\Dreamcast\Yukawa
     ```
 
 11. Ver que quedaron los cinco archivos (`disc.gdi`, `track01.iso`, `track02.raw`, `track03.iso`, `track04.iso`):
 
     ```
-    dir E:\games\Dreamcast\Yukawa
+    dir F:\games\Dreamcast\Yukawa
     ```
 
 12. Sacar la SD con "Expulsar" en Windows, ponerla en el MiSTer y encenderlo. Los demás cores siguen igual: el soporte
@@ -127,24 +127,24 @@ Los archivos ya guardados conservan su hora; los nuevos salen con la correcta.
 
 ## Volver atrás
 
-Con la SD en el PC, otra vez como la unidad `E:`:
+Con la SD en el PC, otra vez como la unidad `F:`:
 
 1. Poner el programa MiSTer oficial:
 
    ```
-   copy /y E:\MiSTer.oficial E:\MiSTer
+   copy /y F:\MiSTer.oficial F:\MiSTer
    ```
 
 2. Quitar el `.rbf` de la fase 2:
 
    ```
-   del E:\_Console\Dreamcast_2*.rbf
+   del F:\_Console\Dreamcast_2*.rbf
    ```
 
 3. Devolver el `.rbf` anterior:
 
    ```
-   move C:\respaldo-mister\Dreamcast*.rbf E:\_Console\
+   move C:\respaldo-mister\Dreamcast*.rbf F:\_Console\
    ```
 
 El disco puede quedarse en `games/Dreamcast/Yukawa`: el core anterior no lo usa. El actualizador de MiSTer (update_all o
