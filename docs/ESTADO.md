@@ -989,13 +989,62 @@ Informes en la carpeta del proyecto, `quartus-2027-01-01-fdiv-semilla5/` (`semil
   fallaba el sistema por −0,180): no está más apretado. Cableado medio 55,6 % contra 56,5 %, pico 77,6 % contra 79,4 %, 4.172 LAB
   contra 4.189, y el mismo retardo agregado por el hold (1,1 %). Las cinco multiplicadoras nuevas quedaron juntas en la columna
   X20 (Y10 a Y18), al lado de la FPU. Los módulos del sistema ocupan lo mismo que antes, con diferencias de decenas de ALM.
-- **Lo que no dice:** qué ruta del sistema falla. El cambio no toca ese reloj, y eso apunta a la colocación, sin confirmar.
-  Pero −0,759 es peor que cualquiera de las semillas compiladas desde los arreglos de tiempos del sistema (la peor de las
-  ocho de `claude/v0.3-tiempos` dio −0,280, `claude/fsqrt` −0,286 y la peor de `claude/medir` −0,512), así que conviene ver la ruta antes de gastar otra
-  semilla. Una pista, no una prueba: el ajustador movió muchos menos registros en `aw2d_core` (15 contra 143; entre ellos
-  `p7_c`, `p7_zv` y `p9_z`, que aquella vez sí repartió).
-- **Lo que sigue:** `tools\timing\rutas.tcl` en `C:\dc-fdiv`, sin compilar otra semilla antes (borra esta colocación), y
-  leer los archivos `cpu_` y `sys_`. Si la ruta es larga por cables, otra semilla; si es por lógica, un arreglo.
+- **Lo que no decía:** qué ruta del sistema falla. −0,759 es peor que cualquiera de las semillas compiladas desde los arreglos
+  de tiempos del sistema (la peor de las ocho de `claude/v0.3-tiempos` dio −0,280, `claude/fsqrt` −0,286 y la peor de
+  `claude/medir` −0,512), así que se sacaron las rutas antes de gastar otra semilla.
+
+**Las rutas de la semilla 5** (`rutas.tcl`, los ocho archivos `cpu_` y `sys_` en la misma carpeta): **es la colocación, no la
+división.** `sh4_fdiv` no sale en las 100 peores de la CPU ni en las del sistema, y el rtl del PowerVR es igual al de la v0.4.
+
+| Reloj | Rutas que fallan | De | A | La peor | Cable |
+|---|---|---|---|---|---|
+| Sistema | 38 | `holly_pvr` `bg_dv` (el fondo del cuadro tiene profundidad) | `aw2d_core` `p9_z` (profundidad del píxel) | −0,759 | 65 %, 7 niveles |
+| Sistema | 44 | `aw2d_core` `cb_need_q` (hace falta un libro de códigos VQ) | `aw2d_tex` `rq` (cola de pedidos a la memoria) | −0,687 | 70 %, 6 niveles |
+| Sistema | 1 | `aw2d_tex` `f_a[2][18]` | `aw2d_tex` `rq[3][4]` | −0,109 | |
+| CPU | 1 | etiqueta de la caché de datos | `rsp_rdata[2]` | −0,015 | 62 % |
+| CPU | 1 | `ma_seq` `req_sent_agu` | `ifid.pc[11]` | −0,002 | 61 % |
+
+- En la primera, un solo cable de 2,65 ns cruza de X19 Y44 (`holly_pvr`) a X39 Y68 (`aw2d_core`). En la segunda, dos cables de
+  2,3 ns van y vuelven entre X45 Y67, X33 Y47 y X42 Y56. El ajustador dejó lejos partes que se hablan en un solo reloj.
+- No son rutas nuevas: `bg_dv` salía en el informe del 24 de diciembre y `cb_need_q` en los del 22 y el 23. Por eso también hay
+  un plan B, abajo.
+- **Lo que sigue:** las semillas 3, 1, 2 y 4 en `C:\dc-fdiv` (`tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 3 1 2 4`),
+  sin cambiar nada, y subir `output_files\semillas.txt`. No se instala ninguna antes de revisar los tiempos.
+
+**Plan B, solo en papel (2027-01-01): si ninguna semilla cumple.** Dos registros en el PowerVR, sin tocar la CPU. El rtl no se ha
+cambiado; las holguras de abajo salen de restar tramos a las rutas de esta semilla, sin recolocar.
+
+1. **El fondo del cuadro, registrado antes de `aw2d_core`** (`holly_pvr.sv`, donde se instancia `u_core`).
+   - Hoy `bg_depth` llega como `bg_dv[dbuf] ? bg_depth[dbuf] : 0`, dos niveles de lógica y el cable largo, en el mismo reloj que la
+     comparación de profundidad. El arreglo es un registro `bgz_q` con ese valor, y otro igual para `bg_argb`, que tiene la misma forma.
+   - **La imagen no cambia:** `dbuf` solo cambia al empezar un dibujo (`swap_now` y `go_r` exigen `!rendering`) o cuando ya
+     terminó (`!c_busy`). Cambia en el mismo flanco que sube `c_start`; el registro queda listo un reloj después, y el núcleo
+     lo usa por primera vez dos relojes después (`ezc_busy`, al limpiar la copia de profundidades).
+   - **Único caso con diferencia:** un juego que repite STARTRENDER sobre el mismo cuadro mientras se dibuja reescribe su fondo a
+     medio dibujo; ese cambio se vería un reloj más tarde. Hoy ese cambio ya cae en un píxel cualquiera.
+   - **Costo:** 64 registros y casi ningún ALM (cada bit cabe con el multiplexor que ya existe). Ningún reloj más por cuadro.
+   - **Gana:** quita 2,5 ns de la ruta; con el mismo cable largo pasaría de −0,759 a cerca de +1,7.
+2. **El pedido del libro de códigos, decidido un reloj antes** (`aw2d_tex.sv`).
+   - Hoy, en un reloj: `cb_need` elige la dirección, se compara con 16 etiquetas, se decide si falta (`cb_start`), se
+     concede (`cb_grant`) y se escribe `rq`. El arreglo guarda la decisión y la dirección (`want_q`, `want_a`), y
+     `cb_grant`, `cb_tag` y `rq` salen de ahí. `cb_ready` se queda como está.
+   - **El cuidado que hace falta:** registrarlo sin más puede dañar la imagen. Un pedido adelantado de la primitiva siguiente
+     (`cb_hint`) podría concederse justo en el reloj en que la primitiva actual encuentra su libro (`cb_ready`), cuando
+     `cb_cur` todavía no lo protege, y borrarlo mientras se dibuja. Hoy no pasa, porque con `cb_need` arriba la dirección es la
+     de la primitiva actual. Se evita guardando quién pidió (`want_need`) y concediendo solo si `want_need == cb_need`.
+     También hay que borrar `want_q` en `rst`, en `flush` y en el reloj en que se concede.
+   - **La imagen no cambia;** el tiempo sí, apenas: cada libro empieza a cargarse un reloj más tarde, sobre una carga de 256
+     palabras.
+   - **Costo:** unos 23 registros y pocos ALM. **Gana:** parte la ruta en dos de unos 6,5 y 6 ns, contra 12,3 disponibles.
+   - **Lo descartado:** comparar las dos direcciones en paralelo y elegir al final (Shannon) no cambia ningún reloj, pero pide otros 16
+     comparadores de 21 bits, unos 100 ALM o más, y gana menos.
+3. **Lo que no cubre:** `f_a` a `rq` (−0,109) y las dos de la CPU (−0,015 y −0,002). Son de un solo bit y por poco; quedan para la semilla.
+
+- **Riesgo:** bajo en el primero, medio en el segundo por el cuidado de arriba.
+- **Cómo se probaría antes de compilar:** las imágenes de Crazy Taxi, Power Stone y la BIOS iguales cuadro a cuadro a las de hoy en el
+  simulador, y una comprobación en el banco de que nunca se conceda un libro en el reloj de `cb_ready`, ni sobre el que se
+  está dibujando. Después, otra síntesis y semillas desde cero.
+- **Cuándo:** solo si las semillas 3, 1, 2 y 4 no cumplen y fallan en estos grupos. Si fallan en otra parte, primero sus rutas.
 
 **Cómo se compiló** (una semilla, la 5, la que cerró la v0.3 y la v0.4). En la ventana de comandos (cmd) de Windows:
 
