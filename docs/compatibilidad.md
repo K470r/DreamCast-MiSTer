@@ -53,3 +53,21 @@ le manda el programa MiSTer, así que el MiSTer del dueño parece estar en UTC; 
 La que cumple todos los tiempos y va en el release v0.3 (`docs/release-v0.3.md`). Lo que dijo el dueño mientras la
 probaba en la placa: "va funcionando muy bien". Es el mismo comportamiento que la semilla 2 de arriba (los arreglos de
 la rama son lógica equivalente); falta anotar con qué juegos la probó.
+
+## La raíz rápida en la placa: `Dreamcast_raiz_20261231.rbf` (2026-12-31)
+
+La semilla 5 de `claude/fsqrt-raiz` (6cdde9a: la v0.3 con la raíz cuadrada a dos bits por reloj, que cumple todos los
+tiempos; `docs/ESTADO.md`), instalada al lado de la v0.3 y probada con Crazy Taxi. Lo que dijo el dueño, punto por
+punto:
+
+| Qué | Lo que vio el dueño |
+|---|---|
+| Fluidez | "Se nota un poquitín mas de fluidez que en la 0.3" |
+| Música | "la música de offspring de la intro va un poco mejor en nuestra nueva versión del core con las raices" |
+| Imagen | "Los fallos gráficos son los mismos entre las dos (algunos coches se hacen como invisibles)" |
+| Guardado en el VMU | "La partida sigue ahí luego de reiniciar" |
+
+Es su impresión, no una medida. En el simulador la raíz daba un 3 % más de trabajo hecho en la demostración y hasta un
+14 % en la escena de las distancias (`docs/ESTADO.md`, "La raíz cuadrada de dos bits por reloj"). Los coches que se
+hacen invisibles pasan igual en la v0.3: no son de la raíz.
+

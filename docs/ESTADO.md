@@ -782,6 +782,17 @@ DSP, unos 190 ALM más que la semilla 3 de la v0.3 (40.205). Informes en la carp
 junto a la v0.3, para probarla en la placa (Crazy Taxi a 73,6 MHz: imagen, guardado y fluidez). Falta esa prueba;
 después, unirla a `main` y el lanzamiento, si el dueño lo pide.
 
+Para instalarla (la SD en la unidad `F:`):
+
+```
+copy /y C:\dc-raiz\output_files\semilla_5\Dreamcast.rbf F:\_Console\Dreamcast_raiz_20261231.rbf
+```
+
+**En la placa (2026-12-31, el dueño, Crazy Taxi a 73,6 MHz):** "Se nota un poquitín mas de fluidez que en la 0.3";
+la música de la intro "va un poco mejor"; la partida guardada en el VMU "sigue ahí luego de reiniciar"; y "Los fallos
+gráficos son los mismos entre las dos (algunos coches se hacen como invisibles)". Detalle en `docs/compatibilidad.md`.
+Queda por decidir si sale como v0.4.
+
 ## Cuánto pesan FSCA y FSRRA en los juegos (2026-12-31)
 
 **Por qué:** las pruebas de sh4zam (rama `claude/sh4zam`, `docs/sh4zam.md`) vieron que FSCA (seno y coseno) y FSRRA
