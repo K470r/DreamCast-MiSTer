@@ -804,6 +804,13 @@ que siguen a 6cdde9a en la rama son solo documentación. El paquete se arma en l
 El `.rbf` que subió el dueño (`C:\dc-raiz\output_files\semilla_5\Dreamcast.rbf`, 4.622.196 bytes): SHA-256
 4dad13b45bc98be72e163765791e57b25465965dc5068415676acd75d3944158, comprobada tras copiarlo al paquete.
 
+**Publicada (2027-01-01, el dueño, en GitHub).** El PR #5 unido a `main` con un commit de unión; el tag `v0.4` es
+`main` en faa7611. Revisado desde aquí: título "v0.4 (versión de prueba)", marcada como pre-release (como la v0.1 y la
+v0.3, así que ninguna sale como "Latest"); las notas son las de `notas-release-v0.4.md`, en español e inglés, y el
+enlace a `docs/release-v0.4.md` existe en el tag; cuatro archivos, ninguno de más: `Dreamcast_20270101.rbf`
+(4dad13b4…), `MiSTer` (d9c60e91…), `boot2.vhd` (9e156552…) y `SHA256SUMS.txt` (165f839c…), con las sumas que da
+GitHub iguales a las del paquete.
+
 ## Cuánto pesan FSCA y FSRRA en los juegos (2026-12-31)
 
 **Por qué:** las pruebas de sh4zam (rama `claude/sh4zam`, `docs/sh4zam.md`) vieron que FSCA (seno y coseno) y FSRRA
