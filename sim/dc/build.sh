@@ -8,6 +8,8 @@
 #   VWAIVE=...            avisos de Verilator a ignorar (desde 2026-12-24 ya no hace falta ninguno; +define+AW_SNDRATE añade las trazas del sonido)
 #   FDIV_AB=1             la división de la CPU nueva y la de antes a la vez (sim/sh4/sh4_fdiv_ab.sv); dcsim --fdiv antes|nueva
 #                         dice de cuál toma la CPU el resultado y los relojes
+#   BGQ_CHECK=1           comprueba en cada reloj de dibujo que el fondo registrado del PowerVR (holly_pvr.sv, bga_q y bgz_q) sea el
+#                         directo; dice los relojes distintos al terminar
 #   MAP=dreamcast|compat  mapa de memoria (dreamcast: el core, con los macros de Dreamcast.qsf; compat: la rama
 #                         Atomiswave de aw_sys.sv con sim/dc/compat/, sin GD-ROM ni mando de Dreamcast)
 set -e
@@ -21,6 +23,7 @@ if [ "$MAP" = dreamcast ]; then
 	VD="$VD +define+DREAMCAST +define+SH4_ORA +define+CH2_YUV +define+SB_MMSEL1 +define+SH4_VER"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA="$R/dc_gdrom.sv $R/dc_vmu_sd.sv"
 else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
 [ -n "$FDIV_AB" ] && { VD="$VD +define+SH4_FDIV_AB"; CD="$CD -DDC_FDIV_AB"; EXTRA="$EXTRA $S/../sh4/sh4_fdiv_ab.sv"; }
+[ -n "$BGQ_CHECK" ] && VD="$VD +define+PVR_BGQ_CHECK"
 [ -n "$SAVABLE" ] && CD="$CD -DDC_SAVABLE"
 if [ -n "$TRACE" ]; then B=$S/obj_trace; EXE=dcsim_trace; TR="--trace-fst --trace-structs --trace-depth ${TRACE_DEPTH:-99}"; CD="$CD -DDC_TRACE"; else B=${BDIR:-$S/obj}; EXE=dcsim; TR=""; fi
 mkdir -p $B

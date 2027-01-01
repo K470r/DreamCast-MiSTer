@@ -1028,8 +1028,11 @@ removal +1,141). La v0.3 con sus arreglos cerró una de ocho semillas.
   El mismo rtl da las dos cosas, así que hay margen para una semilla que cumpla; no se sabe cuántas harían falta.
 - **El plan B no alcanza solo:** arregla rutas del PowerVR, pero la CPU falla en cuatro de las cinco (por 0,015 a 0,227), y el plan B no la toca.
   En la semilla 1, por ejemplo, no cambiaría nada.
-- **Lo que sigue:** las rutas de la semilla 4, la colocación que quedó en `C:\dc-fdiv`, para ver si sus fallas están en los grupos del
-  plan B o en otra parte. No hay más semillas en marcha.
+- **Las rutas de la semilla 4** (`quartus-2027-01-01-fdiv-semillas/semilla4_rutas/`): en el sistema fallan dos, de `sb24[21]` a `p9_z`
+  (−0,044 y −0,040). `sb24` lleva `dbuf`, el número del cuadro que se dibuja, así que es la misma ruta del fondo que falló en la
+  5, por otro extremo. El siguiente grupo del sistema queda en +0,297. En la CPU fallan 24: 17 de `fwd_dep_a` a `ifid_ptgt` e
+  `ifid.pc` (−0,227), 6 de la etiqueta de la caché de datos a `fetch_pc` y `br_mode_agu` (−0,076) y 1 de `fpscr_r` a `r_t_agu`
+  (−0,013). `sh4_fdiv` no sale en las 100 peores.
 
 - En la 3, los demás relojes cumplen: hold, el peor +0,232; recovery +4,792 y removal +1,686 (CPU); ancho de pulso +0,617. La CPU
   queda con más margen que en la v0.4 (+0,247). Pasar el sistema de −0,759 a −0,005 sin tocar el rtl confirma que la falla
@@ -1038,8 +1041,8 @@ removal +1,141). La v0.3 con sus arreglos cerró una de ocho semillas.
   73,6 MHz (fluidez, imagen y partida guardada). Falta su resultado. El −0,005 es del modelo lento a 100 °C.
 - **Para publicar** hace falta una semilla que cumpla todo.
 
-**Plan B, solo en papel (2027-01-01): si ninguna semilla cumple.** Dos registros en el PowerVR, sin tocar la CPU. El rtl no se ha
-cambiado; las holguras de abajo salen de restar tramos a las rutas de esta semilla, sin recolocar.
+**Plan B (2027-01-01), por si ninguna semilla cumplía.** Dos registros en el PowerVR, sin tocar la CPU. La parte 1 ya está hecha (abajo) y la 2 sigue
+en papel; las holguras de abajo salen de restar tramos a las rutas de esta semilla, sin recolocar.
 
 1. **El fondo del cuadro, registrado antes de `aw2d_core`** (`holly_pvr.sv`, donde se instancia `u_core`).
    - Hoy `bg_depth` llega como `bg_dv[dbuf] ? bg_depth[dbuf] : 0`, dos niveles de lógica y el cable largo, en el mismo reloj que la
@@ -1071,7 +1074,64 @@ cambiado; las holguras de abajo salen de restar tramos a las rutas de esta semil
 - **Cómo se probaría antes de compilar:** las imágenes de Crazy Taxi, Power Stone y la BIOS iguales cuadro a cuadro a las de hoy en el
   simulador, y una comprobación en el banco de que nunca se conceda un libro en el reloj de `cb_ready`, ni sobre el que se
   está dibujando. Después, otra síntesis y semillas desde cero.
-- **Cuándo:** se decide con las rutas de la semilla 4, entre más semillas y este arreglo. Si fallan en otra parte, primero esas rutas.
+- **Lo decidido (2027-01-01):** con la semilla 4 fallando también en la ruta del fondo, se hizo la parte 1. La 2 (el libro de códigos) queda en
+  papel: solo falló en la semilla 5 y es la de más riesgo.
+
+**La parte 1, hecha (2027-01-01):** `holly_pvr.sv` guarda el color y la profundidad del fondo en `bga_q` y `bgz_q`, un reloj antes de
+`aw2d_core`. Va en un commit propio; se revierte solo, sin tocar la división.
+
+- **La ruta queda cortada:** `dbuf`, `bg_dv`, `bg_av` y las dos MLAB ya solo llegan al núcleo por esos registros. `sb24` también entra como
+  `hdr_base`, pero de ahí solo va al registro `lm_addr`.
+- **Comprobación reloj a reloj** (`BGQ_CHECK=1 sim/dc/build.sh`): mientras el núcleo dibuja, el fondo registrado es siempre igual al directo.
+  Como es la única señal que cambia, todo lo demás sale igual, y en el mismo reloj.
+
+| Corrida | Cuadros comparados | Distintos | Dibujos | Relojes dibujando | Con el fondo distinto |
+|---|---|---|---|---|---|
+| BIOS, desde el encendido (logo y animación) | 320 | 0 | 359 | 81.480.579 | 0 |
+| Crazy Taxi, demostración (campo 2300) | 60 | 0 | 52 | 34.962.759 | 0 |
+| Crazy Taxi, carrera (campo 2900) | 40 | 0 | 34 | 27.268.210 | 0 |
+| Power Stone, primera pelea (campo 2300) | 40 | 0 | 40 | 30.349.174 | 0 |
+
+- Antes y después salen del mismo árbol, con la única diferencia de `holly_pvr.sv`. También dan las mismas instrucciones y los mismos relojes
+  en las cuatro corridas, y en la demostración las 7.335.977 líneas de la traza de instrucciones (campos 2300 a 2311) son iguales. `sim/dc/lint.sh` pasa.
+- En estos juegos el fondo casi no cambia: con un error puesto a propósito (el registro un reloj tarde), la comparación de valores lo señaló una
+  sola vez en 10 campos. Por eso la comprobación también cuenta si el cuadro o su fondo cambian mientras el núcleo dibuja, tengan el valor que
+  tengan: 0 veces en las cuatro corridas, con 485 dibujos.
+- **Sin cubrir:** el caso de un juego que repite STARTRENDER sobre el cuadro que se está dibujando no salió en estas corridas.
+- **Lo que no arregla:** la CPU, que falló en cuatro de las cinco semillas. Quita del sistema la ruta que falló en la 4 y en parte de la 5; en la
+  3 (−0,005) y la 2 (−0,163) no se sacaron las rutas, así que no se sabe si era la misma.
+
+**Para compilarlo** (en `C:\dc-fdiv`, ya clonada). Primero se guarda lo anterior, con el `.rbf` de la semilla 3, porque las semillas nuevas
+reemplazan esos archivos:
+
+1. Guardar los resultados de antes:
+
+```
+ren C:\dc-fdiv\output_files output_files_antes
+```
+
+2. Entrar:
+
+```
+cd /d C:\dc-fdiv
+```
+
+3. Traer el arreglo:
+
+```
+git pull
+```
+
+4. Compilar:
+
+```
+tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 3 5 1 2
+```
+
+Y subir `output_files\semillas.txt`. El orden es una apuesta: la 3 es la que más cerca quedó y la 5 cerró la v0.3 y la v0.4, pero al cambiar el
+rtl cada semilla coloca distinto. Cada una se guarda al terminar. La semilla 3 de antes queda en `output_files_antes\semilla_3\Dreamcast.rbf`,
+para probarla en la placa.
+Si se va la luz, se borran `db` e `incremental_db` (pasos, abajo) y se compila con las que falten.
 
 **Cómo se compiló** (una semilla, la 5, la que cerró la v0.3 y la v0.4). En la ventana de comandos (cmd) de Windows:
 

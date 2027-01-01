@@ -936,9 +936,43 @@ module holly_pvr
 	logic [23:0] rclk, rclk_last;
 	wire  [1:0]  dbuf = rtt_job ? rtt_buf : shown;     // the buffer being drawn
 	wire  [23:0] sb24 = {2'd0, dbuf, 20'd0};
+	// DREAMCAST (2027-01-01): the background of the buffer being drawn, a clock before the tile core. Its choice by dbuf
+	// (bg_dv, bg_av, the two MLABs) shared a clock with the core's depth test, far from here on the chip: of five
+	// placements the system clock missed there in seed 5 (bg_dv -> p9_z, -0.759 ns) and seed 4 (sb24, dbuf's own
+	// register -> p9_z, -0.044). dbuf changes only while the core is idle, at the latest at the edge that raises c_start;
+	// these follow a clock later, and the core first uses them two clocks after that (ezc_busy).
+	wire  [31:0] bga_w = bg_av[dbuf] ? bg_argb[dbuf] : 32'd0;
+	wire  [31:0] bgz_w = bg_dv[dbuf] ? bg_depth[dbuf] : 32'd0;
+	logic [31:0] bga_q, bgz_q;
+	always_ff @(posedge clk) begin bga_q <= bga_w; bgz_q <= bgz_w; end
+`ifdef PVR_BGQ_CHECK
+	// simulation (sim/dc/build.sh, BGQ_CHECK=1): while the core draws, the registered background is the direct one; and,
+	// whatever its values (most games keep one background), neither dbuf nor its words have just changed
+	int bgq_dif = 0, bgq_mov = 0, bgq_clk = 0, bgq_n = 0;
+	logic [1:0] dbuf_d;
+	logic       bgw_d;
+	always_ff @(posedge clk)
+	begin
+		dbuf_d <= dbuf;
+		bgw_d <= rb == dbuf && ((tst == T_BG1W && m_rvalid[5]) || (tst == T_BIAS && bias_done));
+		if (!rst && c_start) bgq_n <= bgq_n + 1;
+		if (!rst && c_busy)
+		begin
+			bgq_clk <= bgq_clk + 1;
+			if (dbuf != dbuf_d || bgw_d) bgq_mov <= bgq_mov + 1;
+			if (bga_q != bga_w || bgz_q != bgz_w)
+			begin
+				bgq_dif <= bgq_dif + 1;
+				$display("BGQ: distinto, cuadro %0d: %h %h, directo %h %h", dbuf, bga_q, bgz_q, bga_w, bgz_w);
+			end
+		end
+	end
+	final $display("BGQ: %0d dibujos, %0d relojes dibujando, %0d con el fondo distinto, %0d con el cuadro o su fondo recién cambiados",
+	               bgq_n, bgq_clk, bgq_dif, bgq_mov);
+`endif
 	aw2d_core #(.TB(VRAM_W + 3)) u_core (
-		.clk, .rst, .start(c_start), .field(c_field), .hdr_base(sb24), .bg_argb(bg_av[dbuf] ? bg_argb[dbuf] : 32'd0),
-		.bg_depth(bg_dv[dbuf] ? bg_depth[dbuf] : 32'd0), .busy(c_busy),
+		.clk, .rst, .start(c_start), .field(c_field), .hdr_base(sb24), .bg_argb(bga_q),
+		.bg_depth(bgz_q), .busy(c_busy),
 		.lm_req, .lm_addr, .lm_len, .lm_ack, .lm_valid, .lm_data(m_rdata),
 		.pal_ctrl(pal_ctrl_r), .text_stride(tstride_r), .pal_we, .pal_waddr, .pal_wdata,
 		.tx_req, .tx_addr, .tx_beats, .tx_ack, .tx_valid, .tx_data(m_rdata),
