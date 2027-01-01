@@ -94,7 +94,7 @@ jugar.
 
 ## Compilar e instalar
 
-Una sola semilla, como cada vez que hay lógica nueva (la SD como la unidad `E:`):
+Una sola semilla, como cada vez que hay lógica nueva (la SD como la unidad `F:`, la del dueño desde el 2026-12-31):
 
 1. Bajar la rama:
 
@@ -121,7 +121,7 @@ Una sola semilla, como cada vez que hay lógica nueva (la SD como la unidad `E:`
    `Dreamcast_medir` en el menú; la normal sigue como está):
 
    ```
-   copy /y C:\dc-medir\output_files\semilla_3\Dreamcast.rbf E:\_Console\Dreamcast_medir_20261230.rbf
+   copy /y C:\dc-medir\output_files\semilla_3\Dreamcast.rbf F:\_Console\Dreamcast_medir_20261230.rbf
    ```
 
 Las dos comparten `games/Dreamcast/` (el disco, `boot1.vhd`) y los ajustes del OSD. Para quitarla, se borra ese
@@ -221,3 +221,29 @@ demostración con el motor del juego, el taxi por la ciudad, en el campo 2070):
   con Virtua Tennis. Son estimaciones, sin probar.
 - **En la placa a 90 MHz** (2026-12-31, el dueño, con la semilla 5 de la v0.3, en la demostración): "Si, al poner el
   90 la fluidez se nota mejorada en algo". Es su impresión, no una medida, y va en la dirección de lo calculado.
+
+## La primera medición en la placa: Crazy Taxi, la demostración (2026-12-31)
+
+El dueño grabó con el teléfono la línea de números durante unos 3 minutos de la demostración de Crazy Taxi (desde el
+título sin tocar nada: el taxi por la ciudad y después la tabla de puntajes). Versión: la de medir de `e8a1dbb`, sin la
+raíz rápida; la única semilla que tenía instalada era la 5 (sis +0,049, CPU −0,054, no cumple del todo). Sin confirmar:
+el reloj de la CPU durante el video (se supone 73,6 MHz). El video y las lecturas están en la carpeta del proyecto,
+`placa-2026-12-31/` (`medir_video.mp4`, `medir_lecturas.csv`), fuera de git; las lecturas se copiaron a ojo de los
+fotogramas, una cada 4 s (44 lecturas), y el encuadre cortó la parte de arriba de la pantalla.
+
+| Tramo | IMG | DIB | MEM | TA | IPC |
+|---|---|---|---|---|---|
+| el título | 60 | 28 a 29 | | 0 | 64 a 72 |
+| la demostración (44 lecturas, promedio y extremos) | 22 (16 a 33) | 49 (18 a 78) | 8 (5 a 11) | 0 | 50 (48 a 52) |
+
+- **Salen unas 22 imágenes por segundo**, de 16 a 33. En el simulador, en un tramo corto de la demostración (campos
+  2100 a 2330), salían de 12 a 18: la placa recorre más escenas y algunas son más livianas.
+- **El dibujo de cada imagen tarda unos 23 ms** (DIB entre IMG; de 11 a 46 ms según la lectura). En el simulador daba
+  unos 20. Las seis lecturas en que pasa de 33 ms (DIB de 67 a 78, de los 120 s en adelante) caen en la tabla de
+  puntajes, con sus recuadros encima de la ciudad.
+- **IPC 50 y MEM 8, como en el simulador** (IPC 48 a 53, MEM 4 a 8): la CPU rinde lo mismo en la placa que en el modelo,
+  y casi no espera a la RAM. TA en 0: nunca espera para enviar triángulos.
+- **Qué frena**: en casi toda la demostración, la CPU (el renderizador pasa la mitad del tiempo sin nada que hacer). En
+  la tabla de puntajes el dibujo pesa más y se acerca a la CPU. Como IMG y DIB cuentan en ventanas distintas (60 campos y
+  0,65 s), cada lectura suelta es aproximada; los promedios son lo que vale.
+
