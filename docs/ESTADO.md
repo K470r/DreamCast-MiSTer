@@ -970,7 +970,34 @@ Hay que comprobar en el informe de síntesis que la tabla quedó en 3 M10K y la 
 su ruta más larga es más corta. El espacio que libera acercaría la FPU encadenada (200 a 400
 ALM), que no cabía. Compilar y unir a `main` lo decide el dueño.
 
-**Para compilarla** (una semilla, la 5, la que cerró la v0.3 y la v0.4). En la ventana de comandos (cmd) de Windows:
+**La compilación (2027-01-01, el dueño, `C:\dc-fdiv`, rama en b5d2689, semilla 5): no cumple los tiempos; no se instala.**
+Informes en la carpeta del proyecto, `quartus-2027-01-01-fdiv-semilla5/` (`semillas.txt`, `Dreamcast.fit.summary`,
+`Dreamcast.fit.rpt.gz`), fuera de git.
+
+| | v0.4 (semilla 5) | División con tabla (semilla 5) |
+|---|---|---|
+| Sistema (81 MHz), setup | +0,077 ns | **−0,759 ns** (TNS −35,363) |
+| CPU (73,6 MHz), setup | +0,247 ns | **−0,015 ns** (TNS −0,017) |
+| Hold, el peor | +0,128 ns | +0,249 ns |
+| ALM | 40.392 (96 %) | 39.718 (95 %) |
+| M10K | 534 | 537 |
+| DSP | 93 | 97 |
+
+- **El espacio sale como se esperaba o mejor:** 674 ALM menos que la v0.4. `sh4_fdiv` usa 194,7 ALM, 5 DSP y 3 M10K; la unidad
+  anterior usaba 588 (v0.3, semilla 3).
+- **Lo que dice el informe del ajuste, comparado con el de la v0.3 semilla 3** (el único reciente que tenemos entero; aquella
+  fallaba el sistema por −0,180): no está más apretado. Cableado medio 55,6 % contra 56,5 %, pico 77,6 % contra 79,4 %, 4.172 LAB
+  contra 4.189, y el mismo retardo agregado por el hold (1,1 %). Las cinco multiplicadoras nuevas quedaron juntas en la columna
+  X20 (Y10 a Y18), al lado de la FPU. Los módulos del sistema ocupan lo mismo que antes, con diferencias de decenas de ALM.
+- **Lo que no dice:** qué ruta del sistema falla. El cambio no toca ese reloj, y eso apunta a la colocación, sin confirmar.
+  Pero −0,759 es peor que cualquiera de las semillas compiladas desde los arreglos de tiempos del sistema (la peor de las
+  ocho de `claude/v0.3-tiempos` dio −0,280, `claude/fsqrt` −0,286 y la peor de `claude/medir` −0,512), así que conviene ver la ruta antes de gastar otra
+  semilla. Una pista, no una prueba: el ajustador movió muchos menos registros en `aw2d_core` (15 contra 143; entre ellos
+  `p7_c`, `p7_zv` y `p9_z`, que aquella vez sí repartió).
+- **Lo que sigue:** `tools\timing\rutas.tcl` en `C:\dc-fdiv`, sin compilar otra semilla antes (borra esta colocación), y
+  leer los archivos `cpu_` y `sys_`. Si la ruta es larga por cables, otra semilla; si es por lógica, un arreglo.
+
+**Cómo se compiló** (una semilla, la 5, la que cerró la v0.3 y la v0.4). En la ventana de comandos (cmd) de Windows:
 
 1. Bajar la rama a una carpeta nueva:
 
