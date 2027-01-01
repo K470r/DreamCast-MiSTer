@@ -226,8 +226,10 @@ demostración con el motor del juego, el taxi por la ciudad, en el campo 2070):
 
 El dueño grabó con el teléfono la línea de números durante unos 3 minutos de la demostración de Crazy Taxi (desde el
 título sin tocar nada: el taxi por la ciudad y después la tabla de puntajes). Versión: la de medir de `e8a1dbb`, sin la
-raíz rápida; la única semilla que tenía instalada era la 5 (sis +0,049, CPU −0,054, no cumple del todo). Sin confirmar:
-el reloj de la CPU durante el video (se supone 73,6 MHz). El video y las lecturas están en la carpeta del proyecto,
+raíz rápida; la única semilla que tenía instalada era la 5 (sis +0,049, CPU −0,054, no cumple del todo). La CPU a
+73,6 MHz: "El video estaba a 73.6 con la versión llamada medir, que esa versión no tiene el arreglo de raices" (el
+dueño). **Es la medida del "antes"**: la misma escena con la versión para medir con la raíz (`claude/medir-raiz`) es
+el "después". El video y las lecturas están en la carpeta del proyecto,
 `placa-2026-12-31/` (`medir_video.mp4`, `medir_lecturas.csv`), fuera de git; las lecturas se copiaron a ojo de los
 fotogramas, una cada 4 s (44 lecturas), y el encuadre cortó la parte de arriba de la pantalla.
 
