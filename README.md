@@ -34,7 +34,7 @@ BIOS (`dc_boot.bin`, 2 MB) y de la flash (`dc_flash.bin`, 128 KB) y sus propios 
 | Crazy Taxi | sí; guarda en el VMU (v0.3) | el juego cerca del 50 %; los menús casi normales; algo más fluido con la v0.4 |
 | Virtua Tennis | sí | el juego cerca del 60 %; con la CPU a 90 MHz algo mejor, a 115,7 se rompen los gráficos |
 
-Más detalle en [`docs/compatibilidad.md`](docs/compatibilidad.md).
+En Crazy Taxi, un coche puede verse medio transparente al acercarse mucho; falta confirmar si es un efecto del juego. Más detalle en [`docs/compatibilidad.md`](docs/compatibilidad.md).
 
 ## Por qué va lento (medido en el simulador y en la placa)
 
@@ -60,7 +60,6 @@ deja subirlo a 90, 101 o 115,7 MHz, sin comprobar) y hace una o menos.
 - Sin escalador HDMI ni 31 kHz por ahora. El icono del mando se ve raro en el menú.
 - El SH-4 no tiene FPU de doble precisión, y hay un desvío de color frente a Flycast. Juegos que necesiten video YUV,
   sombras o la MMU no van todavía.
-- En Crazy Taxi algunos coches se ven como invisibles (desde la v0.3 por lo menos); se busca la causa.
 - El VMU no muestra su pantalla. Discos CDI: pendientes, al final.
 
 ## Requisitos
@@ -163,7 +162,7 @@ the BIOS (`dc_boot.bin`, 2 MB) and of the flash (`dc_flash.bin`, 128 KB) and the
 | Crazy Taxi | yes; saves to the VMU (v0.3) | the game about 50 %; the menus almost normal; somewhat smoother with v0.4 |
 | Virtua Tennis | yes | the game about 60 %; with the CPU at 90 MHz somewhat better, at 115.7 the graphics break |
 
-More detail in [`docs/compatibilidad.md`](docs/compatibilidad.md) (in Spanish).
+In Crazy Taxi, a car can look half transparent when you get very close; it is not yet confirmed whether this is a game effect. More detail in [`docs/compatibilidad.md`](docs/compatibilidad.md) (in Spanish).
 
 ## Why it is slow (measured in the simulator and on hardware)
 
@@ -190,7 +189,6 @@ lets you raise it to 90, 101 or 115.7 MHz, not verified) and does one or fewer.
 - No HDMI scaler or 31 kHz for now. The controller icon looks odd in the menu.
 - The SH-4 has no double-precision FPU, and colours are slightly off compared with Flycast. Games that need YUV video,
   shadows or the MMU do not work yet.
-- In Crazy Taxi some cars look as if invisible (since v0.3 at least); the cause is being looked for.
 - The VMU does not show its screen. CDI discs: pending, last.
 
 ## Requirements

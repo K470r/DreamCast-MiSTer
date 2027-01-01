@@ -791,6 +791,9 @@ copy /y C:\dc-raiz\output_files\semilla_5\Dreamcast.rbf F:\_Console\Dreamcast_ra
 **En la placa (2026-12-31, el dueño, Crazy Taxi a 73,6 MHz):** "Se nota un poquitín mas de fluidez que en la 0.3";
 la música de la intro "va un poco mejor"; la partida guardada en el VMU "sigue ahí luego de reiniciar"; y "Los fallos
 gráficos son los mismos entre las dos (algunos coches se hacen como invisibles)". Detalle en `docs/compatibilidad.md`.
+Después precisó que fue en la partida, al acercarse demasiado a otro taxi, que se vio medio transparente, y que puede ser
+un efecto del juego; pidió no perseguirlo hasta mandar una foto o video. Lo descartado hasta entonces, en
+`docs/compatibilidad.md`.
 Queda por decidir si sale como v0.4.
 
 **Sale como v0.4 (2027-01-01).** El dueño: "Sí, prepara la v0.4". Es esta compilación (6cdde9a, semilla 5), con el

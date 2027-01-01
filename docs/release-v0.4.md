@@ -52,10 +52,11 @@ tiene las partidas; copiarlo otra vez encima las borra.
 Lo de la v0.3 (`docs/release-v0.3.md`). Con esta compilación, en la placa del dueño (2026-12-31): Crazy Taxi arranca,
 juega, y la partida guardada en el VMU "sigue ahí luego de reiniciar".
 
+En Crazy Taxi, un coche puede verse medio transparente al acercarse mucho; falta confirmar si es un efecto del juego. El
+dueño lo vio en la partida, al acercarse demasiado a otro taxi, igual en la v0.3 y en esta (`docs/compatibilidad.md`).
+
 ## Fallos conocidos
 
-- En Crazy Taxi algunos coches se hacen "como invisibles" (el dueño). Pasa igual en la v0.3: no es de la raíz. Se está
-  buscando la causa.
 - Los juegos 3D van más lentos que en la consola: a ojo del dueño, del 50 al 90 % según el juego. En la placa, con la
   versión para medir (`claude/medir`, sin la raíz), la demostración de Crazy Taxi sale a unas 22 imágenes por segundo y
   el renderizador está ocupado la mitad del tiempo: lo que frena es la CPU.

@@ -71,3 +71,27 @@ Es su impresión, no una medida. En el simulador la raíz daba un 3 % más de tr
 14 % en la escena de las distancias (`docs/ESTADO.md`, "La raíz cuadrada de dos bits por reloj"). Los coches que se
 hacen invisibles pasan igual en la v0.3: no son de la raíz.
 
+**Los coches "como invisibles": falta confirmar si es un efecto del juego (2027-01-01).** Lo que precisó el dueño: "En
+la partida / Cuando me acerqué demasiado a otro taxi / Se vió como medio transparente, a lo mejor es un efecto del juego
+para permitir ver lo que va por delante, por ello prefiero primero tener una buena foto o video del tema". Pidió no
+seguir buscándolo hasta mandar esa foto o video ("no persigamos lo de coches invisibles hasta que logre enviarte una
+evidencia"): grabar el CRT con su teléfono no da una imagen clara.
+
+Lo que ya se descartó en el simulador antes de parar (2027-01-01, con su volcado, la demostración desde el campo 2300 y
+la carrera desde el 2900, una sonda en el constructor de listas del simulador; sin tocar `rtl/`):
+
+- **Listas llenas:** ninguna entrada perdida por baldosa llena (`dropped` en 0), y los registros de una imagen ocupan
+  unas 39 mil palabras de las 587 mil que hay.
+- **Polígonos de dos volúmenes** (el constructor los salta enteros, `unsup`): el juego no manda ninguno en las listas
+  opaca y traslúcida. Sí manda volúmenes modificadores (lista 1, de 17 a 39 parámetros por imagen), que el core salta:
+  eso quita sombras, no coches.
+- **Campos con imágenes distintas:** campo a campo, las filas de cada paridad muestran la imagen que toca (`dpic` de
+  `holly_pvr`), en la demostración y en la carrera.
+- **Triángulos dejados fuera:** en 10 imágenes de la demostración, de 30.672 triángulos opacos, el 25 % no toca ningún
+  píxel (fuera de pantalla o muy pequeños), el 32 % se descarta por estar de espaldas (normal en modelos cerrados) y menos
+  de 12 por imagen salen como malos o lejanos.
+
+En las capturas del simulador no se vio. Quedaban por mirar, si hiciera falta: la precisión de la profundidad en los
+polígonos largos del suelo y el orden de los traslúcidos, que el core ordena por polígono y el chip por píxel. Si es un
+efecto del juego (hacer traslúcido un coche que tapa la cámara), lo que se vería es ese orden.
+
