@@ -249,3 +249,47 @@ fotogramas, una cada 4 s (44 lecturas), y el encuadre cortó la parte de arriba 
   la tabla de puntajes el dibujo pesa más y se acerca a la CPU. Como IMG y DIB cuentan en ventanas distintas (60 campos y
   0,65 s), cada lectura suelta es aproximada; los promedios son lo que vale.
 
+## La versión para medir con la raíz: el "después" (rama `claude/medir-raiz`, 2027-01-01)
+
+El tercer paso del orden de compilaciones que aprobó el dueño el 2026-12-31 (medir como está, la jugable con la raíz,
+medir con la raíz), ahora que la raíz sola cumplió los tiempos (la v0.4, `claude/fsqrt-raiz`). Es `claude/medir` con
+el `rtl/sh4_fpu.sv` de 6cdde9a, la raíz de dos bits por reloj sin las sumas cortas, y nada más; trae también la prueba
+de la raíz (`sim/sh4/run_fsqrt.sh` y `tb_fsqrt.cpp`).
+
+Comprobado: `run_fsqrt.sh` da 18.874.385 `fsqrt` y 4.194.321 `fsrra` iguales a la unidad anterior y a `sqrtf`
+(`fsqrt` 19 relojes desde el arranque, antes 32; `fsrra` 35, antes 48); `MEDIR=1 sim/dc/lint.sh` sin redes con dos
+manejadores y "lint OK". En el simulador esta misma combinación (medir más la raíz) ya se midió el 2026-12-31
+(`docs/ESTADO.md` de `claude/fsqrt`, "La raíz cuadrada de dos bits por reloj"): Crazy Taxi hace un 3,3 % más de trabajo
+en cuatro ventanas de la demostración y un 14 % en la escena de las distancias; Power Stone casi igual.
+
+Compilar, una semilla (la 5, la que cumplió en la v0.3 y en la v0.4; la medir de `e8a1dbb` quedó a −0,054 con ella),
+en una carpeta nueva:
+
+1. Bajar la rama:
+
+   ```
+   git clone -b claude/medir-raiz https://github.com/K470r/DreamCast-MiSTer C:\dc-mraiz
+   ```
+
+2. Entrar en ella:
+
+   ```
+   cd /d C:\dc-mraiz
+   ```
+
+3. Compilar la semilla 5:
+
+   ```
+   tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 5
+   ```
+
+4. Subir `output_files\semillas.txt` y `output_files\semilla_5\Dreamcast.fit.summary`.
+
+5. Ponerla al lado de las otras (la SD en la unidad `F:`), con otro nombre para no pisar la de medir sin la raíz:
+
+   ```
+   copy /y C:\dc-mraiz\output_files\semilla_5\Dreamcast.rbf F:\_Console\Dreamcast_medirraiz_20270101.rbf
+   ```
+
+Para comparar: la misma demostración de Crazy Taxi a 73,6 MHz, grabando la línea, como en el video del "antes".
+

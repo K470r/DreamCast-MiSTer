@@ -14,7 +14,7 @@
 // for a pipeline that throws the instruction away (an exception or interrupt ahead of it). The unit latches its
 // operands and op in every idle clock and works from the latch: after start it begins a clock later, after go (the
 // operands and op of this operation presented in the clock before as well, the unit idle in both) at once. Clocks from
-// go to done: compares and FTRC 1; mul and float 2; add and sub 4; fmac 4, or 5 when the exponents leave the order open; div 17 (two bits a clock); sqrt 30; from
+// go to done: compares and FTRC 1; mul and float 2; add and sub 4; fmac 4, or 5 when the exponents leave the order open; div 17 (two bits a clock); sqrt 17 (two bits a clock since 2026-12-31, 30 before); from
 // start one more. go is for the scalar operations (FIPR and FTRV take start) and may come with a cancel. The steps after the
 // arithmetic: the leading zeros counted and shifted out in one clock, the rounding in the next (the first two were a
 // clock each, and a clock before them did nothing but for the square root, when this was to close at 90 MHz alone).
@@ -28,7 +28,7 @@
 // FIPR FVm,FVn (fvn . fvm) and FTRV XMTRX,FVn (xmtrx x fvn; xmtrx the other bank, column-major, XF0-3 the first column)
 // go to sh4_fvec.sv, which computes them as the chip does, bit for bit (2026-11-29; they followed Flycast's double
 // precision sums before, 26 and 89 clocks): FIPR's result is res, FTRV's four res4 (FR n+0 in bits 31:0), kept until the
-// next FTRV. Clocks, at most: fsrra 47, fipr 10, ftrv 13; division takes two quotient bits a clock (sim/sh4/tb_fpu.cpp
+// next FTRV. Clocks, at most: fsrra 34 (47 before the two-bit root, 2026-12-31), fipr 10, ftrv 13; division takes two quotient bits a clock (sim/sh4/tb_fpu.cpp
 // checks them all).
 // Round toward zero (2026-12-05): rz (FPSCR.RM = 1, Toukon Retsuden 4 keeps FPSCR at 0x00040001) truncates every
 // rounded result, and an overflow gives the largest finite number of its sign instead of infinity (as the PC's SSE
@@ -341,15 +341,29 @@ module sh4_fpu #(parameter bit DIVU = 1'b0) (
 				end
 			end
 			S_SQRT: if (DIVU) begin
-				// restoring square root, a root bit a clock: 27 bits of sqrt(N)
-				logic [28:0] rr, tt;
-				rr = {srem[26:0], sr[53:52]};
-				tt = {sq, 2'b01};
-				if (rr >= tt) begin srem <= rr - tt; sq <= {sq[25:0], 1'b1}; end
-				else begin srem <= rr; sq <= {sq[25:0], 1'b0}; end
-				sr <= {sr[51:0], 2'b00};
-				it <= it + 6'd1;
-				if (it == 6'd26) st <= S_NORM;  // the last bit lands this clock: S_NORM takes sq and srem
+				// restoring square root, two root bits a clock (two steps in a row, as the division; 2026-12-31): 27 bits
+				// of sqrt(N), the 27th alone in the last clock. Each step is the one-bit step it was: the same remainder and
+				// root after every bit, so the result is the one-bit-a-clock unit's, bit for bit.
+				logic [28:0] rr1, tt1, rem1, rr2, tt2;
+				logic [26:0] sq1;
+				logic        ge1, ge2;
+				rr1 = {srem[26:0], sr[53:52]};
+				tt1 = {sq, 2'b01};
+				ge1 = rr1 >= tt1;
+				rem1 = ge1 ? rr1 - tt1 : rr1;
+				sq1 = {sq[25:0], ge1};
+				rr2 = {rem1[26:0], sr[51:50]};
+				tt2 = {sq1, 2'b01};
+				ge2 = rr2 >= tt2;
+				if (it == 6'd26) begin          // the 27th bit: one step, then S_NORM takes sq and srem
+					srem <= rem1; sq <= sq1;
+					st <= S_NORM;
+				end
+				else begin
+					srem <= ge2 ? rr2 - tt2 : rr2; sq <= {sq1[25:0], ge2};
+					sr <= {sr[49:0], 4'b0000};
+					it <= it + 6'd2;
+				end
 			end
 			S_NORM: if (DIVU) begin
 				if (o == FSQRT || (o == FSRRA && !ph)) begin
