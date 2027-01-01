@@ -1015,17 +1015,28 @@ división.** `sh4_fdiv` no sale en las 100 peores de la CPU ni en las del sistem
 
 | Semilla | Sistema (81 MHz) | CPU (73,6 MHz) | |
 |---|---|---|---|
-| 5 | −0,759 ns (TNS −35,363) | −0,015 ns (TNS −0,017) | no se instala |
-| **3** | **−0,005 ns** (TNS −0,014) | **+0,287 ns** | la mejor hasta ahora: para probar en la placa, no para publicar |
-| 1, 2, 4 | pendientes | pendientes | el archivo del 2027-01-01 solo trae la 5 y la 3 |
+| 1 | +0,349 ns | −0,048 ns (TNS −0,082) | falla solo la CPU |
+| 2 | −0,163 ns (TNS −0,322) | −0,048 ns (TNS −0,048) | fallan las dos |
+| **3** | **−0,005 ns** (TNS −0,014) | **+0,287 ns** | la mejor: para probar en la placa, no para publicar |
+| 4 | −0,044 ns (TNS −0,084) | −0,227 ns (TNS −2,550) | fallan las dos |
+| 5 | −0,759 ns (TNS −35,363) | −0,015 ns (TNS −0,017) | fallan las dos |
+
+**Ninguna de las cinco cumple todo.** En todas, los demás relojes y el hold quedan en positivo (hold, el peor +0,218; recovery +4,792;
+removal +1,141). La v0.3 con sus arreglos cerró una de ocho semillas.
+
+- **Cada reloj cumple por separado, nunca los dos a la vez:** el sistema solo en la 1 (+0,349) y la CPU solo en la 3 (+0,287).
+  El mismo rtl da las dos cosas, así que hay margen para una semilla que cumpla; no se sabe cuántas harían falta.
+- **El plan B no alcanza solo:** arregla rutas del PowerVR, pero la CPU falla en cuatro de las cinco (por 0,015 a 0,227), y el plan B no la toca.
+  En la semilla 1, por ejemplo, no cambiaría nada.
+- **Lo que sigue:** las rutas de la semilla 4, la colocación que quedó en `C:\dc-fdiv`, para ver si sus fallas están en los grupos del
+  plan B o en otra parte. No hay más semillas en marcha.
 
 - En la 3, los demás relojes cumplen: hold, el peor +0,232; recovery +4,792 y removal +1,686 (CPU); ancho de pulso +0,617. La CPU
   queda con más margen que en la v0.4 (+0,247). Pasar el sistema de −0,759 a −0,005 sin tocar el rtl confirma que la falla
   de la 5 era de colocación.
 - **En la placa:** se le propuso al dueño copiar la 3 como `Dreamcast_fdiv_20270101.rbf`, al lado de la v0.4, y comparar Crazy Taxi a
   73,6 MHz (fluidez, imagen y partida guardada). Falta su resultado. El −0,005 es del modelo lento a 100 °C.
-- **Para publicar** hace falta una semilla que cumpla todo. Si se cortó la luz, se retoma con `1 2 4` tras borrar `db` e `incremental_db`
-  (los pasos, abajo).
+- **Para publicar** hace falta una semilla que cumpla todo.
 
 **Plan B, solo en papel (2027-01-01): si ninguna semilla cumple.** Dos registros en el PowerVR, sin tocar la CPU. El rtl no se ha
 cambiado; las holguras de abajo salen de restar tramos a las rutas de esta semilla, sin recolocar.
@@ -1060,7 +1071,7 @@ cambiado; las holguras de abajo salen de restar tramos a las rutas de esta semil
 - **Cómo se probaría antes de compilar:** las imágenes de Crazy Taxi, Power Stone y la BIOS iguales cuadro a cuadro a las de hoy en el
   simulador, y una comprobación en el banco de que nunca se conceda un libro en el reloj de `cb_ready`, ni sobre el que se
   está dibujando. Después, otra síntesis y semillas desde cero.
-- **Cuándo:** solo si las semillas 1, 2 y 4 tampoco cumplen (la 3 falló por 0,005) y fallan en estos grupos. Si fallan en otra parte, primero sus rutas.
+- **Cuándo:** se decide con las rutas de la semilla 4, entre más semillas y este arreglo. Si fallan en otra parte, primero esas rutas.
 
 **Cómo se compiló** (una semilla, la 5, la que cerró la v0.3 y la v0.4). En la ventana de comandos (cmd) de Windows:
 
