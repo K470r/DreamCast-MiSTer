@@ -1008,8 +1008,24 @@ división.** `sh4_fdiv` no sale en las 100 peores de la CPU ni en las del sistem
   2,3 ns van y vuelven entre X45 Y67, X33 Y47 y X42 Y56. El ajustador dejó lejos partes que se hablan en un solo reloj.
 - No son rutas nuevas: `bg_dv` salía en el informe del 24 de diciembre y `cb_need_q` en los del 22 y el 23. Por eso también hay
   un plan B, abajo.
-- **Lo que sigue:** las semillas 3, 1, 2 y 4 en `C:\dc-fdiv` (`tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 3 1 2 4`),
-  sin cambiar nada, y subir `output_files\semillas.txt`. No se instala ninguna antes de revisar los tiempos.
+- **Lo que siguió:** las semillas 3, 1, 2 y 4 en `C:\dc-fdiv` (`tools\timing\semillas.bat "C:\intelFPGA_lite\17.0\quartus\bin64" 3 1 2 4`),
+  sin cambiar nada.
+
+**Las otras semillas** (mismo rtl; `quartus-2027-01-01-fdiv-semillas/semillas.txt` en la carpeta del proyecto, fuera de git):
+
+| Semilla | Sistema (81 MHz) | CPU (73,6 MHz) | |
+|---|---|---|---|
+| 5 | −0,759 ns (TNS −35,363) | −0,015 ns (TNS −0,017) | no se instala |
+| **3** | **−0,005 ns** (TNS −0,014) | **+0,287 ns** | la mejor hasta ahora: para probar en la placa, no para publicar |
+| 1, 2, 4 | pendientes | pendientes | el archivo del 2027-01-01 solo trae la 5 y la 3 |
+
+- En la 3, los demás relojes cumplen: hold, el peor +0,232; recovery +4,792 y removal +1,686 (CPU); ancho de pulso +0,617. La CPU
+  queda con más margen que en la v0.4 (+0,247). Pasar el sistema de −0,759 a −0,005 sin tocar el rtl confirma que la falla
+  de la 5 era de colocación.
+- **En la placa:** se le propuso al dueño copiar la 3 como `Dreamcast_fdiv_20270101.rbf`, al lado de la v0.4, y comparar Crazy Taxi a
+  73,6 MHz (fluidez, imagen y partida guardada). Falta su resultado. El −0,005 es del modelo lento a 100 °C.
+- **Para publicar** hace falta una semilla que cumpla todo. Si se cortó la luz, se retoma con `1 2 4` tras borrar `db` e `incremental_db`
+  (los pasos, abajo).
 
 **Plan B, solo en papel (2027-01-01): si ninguna semilla cumple.** Dos registros en el PowerVR, sin tocar la CPU. El rtl no se ha
 cambiado; las holguras de abajo salen de restar tramos a las rutas de esta semilla, sin recolocar.
@@ -1044,7 +1060,7 @@ cambiado; las holguras de abajo salen de restar tramos a las rutas de esta semil
 - **Cómo se probaría antes de compilar:** las imágenes de Crazy Taxi, Power Stone y la BIOS iguales cuadro a cuadro a las de hoy en el
   simulador, y una comprobación en el banco de que nunca se conceda un libro en el reloj de `cb_ready`, ni sobre el que se
   está dibujando. Después, otra síntesis y semillas desde cero.
-- **Cuándo:** solo si las semillas 3, 1, 2 y 4 no cumplen y fallan en estos grupos. Si fallan en otra parte, primero sus rutas.
+- **Cuándo:** solo si las semillas 1, 2 y 4 tampoco cumplen (la 3 falló por 0,005) y fallan en estos grupos. Si fallan en otra parte, primero sus rutas.
 
 **Cómo se compiló** (una semilla, la 5, la que cerró la v0.3 y la v0.4). En la ventana de comandos (cmd) de Windows:
 
