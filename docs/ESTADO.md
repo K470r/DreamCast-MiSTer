@@ -1281,7 +1281,24 @@ dibujo.
 Para cualquiera de las tres últimas hace falta espacio: el VMU espera también. Las opciones de quitar funciones están
 en "Opciones para que quepa".
 
-**La versión para medir (propuesta del 2026-12-30, sin escribir; la elige el dueño).** Una rama aparte, solo para
+**Medido en el simulador (2026-12-31, `docs/medir.md`, "Los juegos del dueño en el simulador")**: en la primera pelea
+de Power Stone salen 30 imágenes por segundo (una cada dos campos), y ni la CPU ni el renderizador caben en un campo:
+la CPU trabaja unos 26 ms por imagen (casi la mitad esperando a la memoria y a la FPU, sobre todo en el bucle de los
+vértices) y el dibujo tarda unos 20. Para llegar a 60 harían falta las dos cosas: la CPU un 55 % más rápida y el
+renderizador un 20 %. En la demostración de Crazy Taxi salen de 12 a 18 imágenes por segundo y frena solo la CPU
+(unos 70 ms por imagen contra unos 20 de dibujo): la mitad del tiempo calcula distancias, y la raíz cuadrada de la FPU
+(30 relojes, un bit por reloj) es por sí sola el 21 % de los relojes. La pantalla amarilla tras "Arcade" dura unos 6 s
+y sigue sola.
+
+**La versión para medir (abajo), su primera compilación que pasa el análisis (2026-12-31, semilla 3, e8a1dbb, `C:\dc-medir`):** coloca pero no cumple,
+sistema −0,368 ns (TNS −0,539) y CPU −0,208 (TNS −0,856); los demás relojes y el hold cumplen. Falta su
+`Dreamcast.fit.summary`. Informe en `quartus-2026-12-31-medir/semillas.txt`; detalles en `docs/medir.md`. No instalarla;
+lo siguiente son las semillas 1, 2, 4 y 5.
+Las semillas 5, 1, 2 y 4 (2026-12-31) tampoco cumplen todo; la mejor es la 5 (sistema +0,049, CPU −0,054, TNS
+−0,280), sugerida solo para medir y sin publicar. Ocupación de la 4: 40.068 ALM (96 %), 534 de 553 bloques de RAM. La
+tabla está en `docs/medir.md`; los informes en `quartus-2026-12-31-medir/semillas_3_5_1_2_4/`.
+
+**La versión para medir (propuesta del 2026-12-30; el dueño eligió quitar el VMU y quedó escrita en la rama `claude/medir`, `docs/medir.md`, con sus pruebas en el simulador).** Una rama aparte, solo para
 medir, que no reemplaza la versión que el dueño tiene puesta. Una línea de números sobre la imagen, abajo, que se
 prende y se apaga en el OSD ("Medir velocidad", el bit libre `status[19]`), puesta al día unas tres veces por segundo:
 

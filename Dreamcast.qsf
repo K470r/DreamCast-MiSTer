@@ -54,6 +54,9 @@ set_global_assignment -name SEED 5
 
 # el core de Dreamcast: el RTL compartido (aw_*) con el mapa de memoria de Dreamcast (docs/dreamcast.md)
 set_global_assignment -name VERILOG_MACRO "DREAMCAST=1"
+# the speed-measuring build (branch claude/medir only, docs/medir.md): the line of numbers, without the VMU for room
+set_global_assignment -name VERILOG_MACRO "DC_MEDIR=1"
+set_global_assignment -name VERILOG_MACRO "DC_NO_VMU=1"
 # lo que la Dreamcast comparte con la NAOMI: la RAM del caché de operandos (CCR.ORA), el conversor YUV de CH2,
 # SB_MMSEL en 1 tras el reset y el registro de versión de la CPU en 0xFF000030
 set_global_assignment -name VERILOG_MACRO "SH4_ORA=1"

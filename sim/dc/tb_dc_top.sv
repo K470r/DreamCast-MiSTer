@@ -90,7 +90,17 @@ module tb_dc_top (
 	output logic [31:0] dbg_exc_ev,
 	output logic [31:0] dbg_exc_aa,     // the faulting access's address (address errors)
 	output logic        dbg_scif_valid,
-	output logic [7:0]  dbg_scif_data
+	output logic [7:0]  dbg_scif_data,
+	// the speed-measuring build (DC_MEDIR, rtl/dc_medir.sv): its numbers and probes, for dcsim.cpp's own count
+	input  logic        med_on,
+	output logic [59:0] med_v,          // {img, dib, mem, ta, ipc}, BCD, as the line on screen shows them
+	output logic [2:0]  med_cev,        // en clk_cpu: {ta, mem, ret}
+	output logic        med_clast,
+	output logic [35:0] med_cl,
+	output logic        med_draw,       // en clk
+	output logic        med_pic,
+	output logic        med_slast,
+	output logic        med_ilast
 `ifdef AW_SDRAM_PINS
 	,
 	output logic [12:0] sd_a,
@@ -126,12 +136,19 @@ module tb_dc_top (
 	string       vsd_file;
 	logic        vsd_on = 1'b0;
 	initial if ($value$plusargs("vmusd=%s", vsd_file)) begin $readmemh(vsd_file, vsd_img); vsd_on = 1'b1; end
+`ifdef DC_NO_VMU
+	// the speed-measuring build: no VMU, as Dreamcast.sv with DC_NO_VMU (image 2 is mounted but asked nothing)
+	assign vsd_lba = '0; assign vsd_rd_sd = 1'b0; assign vsd_wr_sd = 1'b0; assign vsd_bdin = '0; assign vsd_req = 1'b0;
+	assign vsd_mrd = 1'b0; assign vsd_mwe = 1'b0; assign vsd_word = '0; assign vsd_wdata = '0;
+	assign vsd_present = 1'b0;   // (vsd_own, vsd_mark y vsd_mark_sec salen de aw_sys: no se manejan aquí)
+`else
 	dc_vmu_sd #(.IDLE_W(24)) u_vsd (.clk, .osd(1'b0), .img_mounted(vsd_mnt), .img_readonly(1'b0), .img_size(64'd131072),
 		.sd_lba(vsd_lba), .sd_rd(vsd_rd_sd), .sd_wr(vsd_wr_sd), .sd_ack(vsd_ack), .sd_buff_addr(vsd_baddr),
 		.sd_buff_dout(vsd_bdout), .sd_buff_din(vsd_bdin), .sd_buff_wr(vsd_bwr),
 		.m_req(vsd_req), .own(vsd_own), .m_rd(vsd_mrd), .m_we(vsd_mwe), .m_word(vsd_word), .m_wdata(vsd_wdata),
 		.m_busy(vsd_busy), .m_rvalid(vsd_rvalid), .m_rdata(vsd_rdata), .mark(vsd_mark), .mark_sec(vsd_mark_sec),
 		.present(vsd_present));
+`endif
 	// hps_io and Main_MiSTer, as tb_vmu_sd.sv's: the mount a while after the reset, then each sector a byte every
 	// three clocks with ack up
 	logic [23:0] vsd_t = '0;
@@ -164,6 +181,18 @@ module tb_dc_top (
 		vsd_pres_q <= vsd_present;
 	end
 `endif
+	logic [23:0] rgb_m;
+`ifdef DC_MEDIR
+	dc_medir_ovl u_medovl (.clk, .on(med_on), .ce_pix, .hblank, .vblank, .img(med_v[59:48]), .dib(med_v[47:36]),
+		.mem(med_v[35:24]), .ta(med_v[23:12]), .ipc(med_v[11:0]), .rgb_in(rgb_m), .rgb_out(rgb));
+	assign med_cev = u_sys.u_med.c_ev; assign med_clast = u_sys.u_med.c_last; assign med_cl = u_sys.u_med.c_l;
+	assign med_draw = u_sys.snap_hold; assign med_pic = u_sys.snap_flip; assign med_slast = u_sys.u_med.s_last;
+	assign med_ilast = u_sys.u_med.i_last;
+`else
+	assign rgb = rgb_m;
+	assign med_cev = '0; assign med_clast = 1'b0; assign med_cl = '0; assign med_draw = 1'b0; assign med_pic = 1'b0;
+	assign med_slast = 1'b0; assign med_ilast = 1'b0;
+`endif
 	aw_sys u_sys (.clk_cpu, .pclk_num(9'd50), .clk, .rst_mem, .rst, .hdr_ok, .pad(pads), .pad_present,
 `ifdef DREAMCAST
 		.pad_trig(trigs), .pad_axis(axes), .cable, .vmu(vmu | {3'd0, vsd_present}), .rtc_ld, .rtc_ld_val,
@@ -174,7 +203,7 @@ module tb_dc_top (
 `endif
 		.coin,
 		.p240, .swap(1'b0), .filt(1'b0), .flip(1'b0), .elastic(1'b0), .ta_late(1'b0), .ddr_wovr(3'b000), .spg_fast,
-		.l2_dis(1'b0), .ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb,
+		.l2_dis(1'b0), .ce_pix, .hblank, .vblank, .hsync, .vsync, .field, .rgb(rgb_m), .med(med_v),
 		.audio_l, .audio_r, .audio_att, .ld_we, .ld_addr, .ld_data, .ld_be, .ld_busy,
 		.nv_clr, .nv_dl, .nv_wr, .nv_ul, .nv_addr, .nv_wdata, .nv_rdata, .nv_stall, .sram_wr,
 		.ddr_busy, .ddr_burst, .ddr_addr, .ddr_dout, .ddr_dout_ready, .ddr_rd, .ddr_din, .ddr_be, .ddr_we,

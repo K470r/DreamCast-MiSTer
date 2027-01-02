@@ -10,6 +10,7 @@
 #                         dice de cuál toma la CPU el resultado y los relojes
 #   BGQ_CHECK=1           comprueba en cada reloj de dibujo que el fondo registrado del PowerVR (holly_pvr.sv, bga_q y bgz_q) sea el
 #                         directo; dice los relojes distintos al terminar
+#   MEDIR=1               la versión para medir la velocidad (DC_MEDIR y DC_NO_VMU: la línea de números, sin el VMU)
 #   MAP=dreamcast|compat  mapa de memoria (dreamcast: el core, con los macros de Dreamcast.qsf; compat: la rama
 #                         Atomiswave de aw_sys.sv con sim/dc/compat/, sin GD-ROM ni mando de Dreamcast)
 set -e
@@ -21,6 +22,8 @@ case $MEM in snd) VD=+define+AW_SND_SDRAM; CD=-DAW_SND_SDRAM;; main) VD=+define+
 if [ "$MAP" = dreamcast ]; then
 	# los macros de Dreamcast.qsf que tocan el RTL (como sim/dc/lint.sh)
 	VD="$VD +define+DREAMCAST +define+SH4_ORA +define+CH2_YUV +define+SB_MMSEL1 +define+SH4_VER"; CD="$CD -DDC_MAP_DREAMCAST"; EXTRA="$R/dc_gdrom.sv $R/dc_vmu_sd.sv"
+	# MEDIR=1: the speed-measuring build (branch claude/medir, docs/medir.md): the line of numbers, without the VMU
+	if [ -n "$MEDIR" ]; then VD="$VD +define+DC_MEDIR +define+DC_NO_VMU"; CD="$CD -DDC_MEDIR"; EXTRA="$EXTRA $R/dc_medir.sv $R/dc_medir_ovl.sv"; fi
 else EXTRA="$S/compat/aw_cart.sv $S/compat/aw_io.sv"; fi
 [ -n "$FDIV_AB" ] && { VD="$VD +define+SH4_FDIV_AB"; CD="$CD -DDC_FDIV_AB"; EXTRA="$EXTRA $S/../sh4/sh4_fdiv_ab.sv"; }
 [ -n "$BGQ_CHECK" ] && VD="$VD +define+PVR_BGQ_CHECK"

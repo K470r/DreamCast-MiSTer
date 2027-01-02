@@ -120,6 +120,9 @@ localparam CONF_STR = {
 	"-;",
 	"O[15:14],Audio level,0 dB,-6 dB,-12 dB,-18 dB;",
 	"O[18:17],Video cable,RGB,Composite,VGA;",
+`ifdef DC_MEDIR
+	"O[19],Medir velocidad,Off,On;",         // the speed-measuring build (docs/medir.md)
+`endif
 	"-;",
 `ifndef MISTER_DEBUG_NOHDMI
 	"O[122:121],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
@@ -283,12 +286,27 @@ wire        vsd_req, vsd_own, vsd_mrd, vsd_mwe, vsd_busy, vsd_rvalid, vsd_mark, 
 wire [13:0] vsd_word;
 wire [63:0] vsd_wdata, vsd_rdata;
 wire  [7:0] vsd_mark_sec;
+`ifdef DC_NO_VMU
+// the speed-measuring build goes without the VMU, for room (docs/medir.md): boot2.vhd is never read, written or erased
+// (image 2 asks nothing of the SD), and pad A has no VMU
+assign vsd_lba = 32'd0;
+assign vsd_rd = 1'b0;
+assign vsd_wr = 1'b0;
+assign vsd_buff_din = 8'd0;
+assign vsd_req = 1'b0;   // (vsd_own sale de aw_sys, que la deja en 0 sin pedido: no se maneja aquí)
+assign vsd_mrd = 1'b0;
+assign vsd_mwe = 1'b0;
+assign vsd_word = 14'd0;
+assign vsd_wdata = 64'd0;
+assign vsd_present = 1'b0;
+`else
 dc_vmu_sd u_vsd (.clk(clk_sys), .osd(OSD_STATUS), .img_mounted(img_mounted[2]), .img_readonly(img_readonly),
 	.img_size(img_size), .sd_lba(vsd_lba), .sd_rd(vsd_rd), .sd_wr(vsd_wr), .sd_ack(sd_ack[2]), .sd_buff_addr(sd_buff_addr),
 	.sd_buff_dout(sd_buff_dout), .sd_buff_din(vsd_buff_din), .sd_buff_wr(sd_buff_wr),
 	.m_req(vsd_req), .own(vsd_own), .m_rd(vsd_mrd), .m_we(vsd_mwe), .m_word(vsd_word), .m_wdata(vsd_wdata),
 	.m_busy(vsd_busy), .m_rvalid(vsd_rvalid), .m_rdata(vsd_rdata), .mark(vsd_mark), .mark_sec(vsd_mark_sec),
 	.present(vsd_present));
+`endif
 always @(posedge clk_sys)
 begin
 	bios_dl_d <= bios_dl;
@@ -361,6 +379,7 @@ wire  [1:0] cable = (status[18:17] == 2'd1) ? 2'd3 : (status[18:17] == 2'd2) ? 2
 
 wire        ce_pix, hblank, vblank, hsync, vsync, field;
 wire [23:0] rgb;
+wire [59:0] med;                     // the speed-measuring build's numbers (DC_MEDIR; 0 otherwise)
 wire [255:0] dbg;
 wire [191:0] dbg2;
 wire [31:0] dbg3;
@@ -391,7 +410,7 @@ aw_sys #(.PCLK_NUM(275), .PCLK_DEN(405), .PCLK_RT(1), .CLK_HZ(81_000_000)) u_sys
 `ifdef AW_SDRAM_PINS
 	.sd_a, .sd_ba, .sd_cmd, .sd_dq_o, .sd_dq_oe, .sd_dq_i(SDRAM_DQ),
 `endif
-	.dbg, .dbg2, .dbg3, .dbg_reg(), .dbg_reg_we(), .dbg_reg_addr(), .dbg_reg_wdata(), .dbg_ta()
+	.dbg, .dbg2, .dbg3, .dbg_reg(), .dbg_reg_we(), .dbg_reg_addr(), .dbg_reg_wdata(), .dbg_ta(), .med(med)
 );
 assign DDRAM_CLK = clk_sys;
 
@@ -402,7 +421,15 @@ assign AUDIO_R = audio_r;
 
 // (status bits 5 and 7 were the diagnostic overlay and the second-level cache's switch, taken out 2026-11-29 for the
 // room they took, as on the Atomiswave core: the debug builds' register log, AW_DBGLOG, shows what the overlay did)
+`ifdef DC_MEDIR
+// the speed-measuring build's line of numbers (dc_medir_ovl.sv, OSD "Medir velocidad")
+wire [23:0] med_rgb;
+dc_medir_ovl u_medovl (.clk(clk_sys), .on(status[19]), .ce_pix(ce_pix), .hblank(hblank), .vblank(vblank),
+	.img(med[59:48]), .dib(med[47:36]), .mem(med[35:24]), .ta(med[23:12]), .ipc(med[11:0]), .rgb_in(rgb), .rgb_out(med_rgb));
+wire [23:0] ovl_rgb = hold ? 24'd0 : med_rgb;
+`else
 wire [23:0] ovl_rgb = hold ? 24'd0 : rgb;
+`endif
 
 wire        vga_de_mix;
 assign CLK_VIDEO = clk_sys;
