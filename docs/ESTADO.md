@@ -1134,20 +1134,20 @@ para probarla en la placa.
 Si se va la luz, se borran `db` e `incremental_db` (pasos, abajo) y se compila con las que falten.
 
 **Las semillas con el arreglo (2027-01-01, el dueño, `C:\dc-fdiv`, rama en 800417b): la semilla 1 cumple todos los tiempos.** Informe en
-la carpeta del proyecto, `quartus-2027-01-01-fdiv-fondo/semillas.txt`, fuera de git.
+la carpeta del proyecto, `quartus-2027-01-01-fdiv-fondo/semillas_3_5_1_2.txt`, fuera de git (`semillas.txt`, al lado, es la entrega anterior, sin la 2).
 
 | Semilla | Sistema (81 MHz) | CPU (73,6 MHz) | Hold, el peor | |
 |---|---|---|---|---|
 | **1** | **+0,333 ns** | **+0,222 ns** | +0,091 | **cumple todo** |
 | 3 | −0,009 ns (TNS −0,010) | +0,173 ns | +0,236 | falla el sistema por poco |
 | 5 | −0,367 ns (TNS −2,127) | +0,023 ns | +0,151 | falla el sistema |
-| 2 | | | | no salió en el archivo |
+| 2 | −0,422 ns (TNS −2,333) | −0,443 ns (TNS −0,588) | +0,091 | fallan los dos; llegó en la segunda entrega |
 
 - En la 1, todo lo demás queda en positivo: recovery +5,633, removal +1,347 (CPU), ancho de pulso +0,617. Para comparar, la v0.4 dio +0,077 en el
   sistema y +0,247 en la CPU.
-- La CPU cumple en las tres, y antes del arreglo solo cumplía en una de cinco. El arreglo no toca la CPU y cada semilla coloca distinto, así que
-  tres semillas no bastan para decir que sea por él.
-- No se sabe en qué rutas falla el sistema en la 3 y la 5: no se pidieron, porque la 1 cumple.
+- La CPU cumple en tres de cuatro, y antes del arreglo solo cumplía en una de cinco. El arreglo no toca la CPU y cada semilla coloca distinto, así que
+  cuatro semillas no bastan para decir que sea por él. La 2 quedó peor que antes del arreglo en los dos relojes (eran −0,163 y −0,048).
+- No se sabe en qué rutas fallan la 2, la 3 y la 5: no se pidieron, porque la 1 cumple.
 - **Lo que sigue:** probar la 1 en la placa (`Dreamcast_fdiv_20270101.rbf`) y guardar su `.rbf` y su `Dreamcast.fit.summary`, que faltan. Unirla a
   `main` y publicarla lo decide el dueño. La versión para medir con estos cambios es la rama `claude/medir-fdiv` (`docs/medir.md`).
 
